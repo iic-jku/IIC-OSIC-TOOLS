@@ -190,6 +190,7 @@ COPY images/iic-osic-tools/skel /
 #    git clone --depth=1 https://github.com/iic-jku/SKY130_PLL1.git ${EXAMPLES}/SKY130_PLL1 && \
 #    git clone --depth=1 https://github.com/mabrains/Analog_blocks.git ${EXAMPLES}/SKY130_ANALOG-BLOCKS
 RUN bash /headless/scripts/install_eda.sh && \
+    bash /headless/scripts/install_tool_rcs.sh && \
     git clone --depth=1 https://github.com/mole99/ota-5t.git ${EXAMPLES}/cace/ota-5t && \
     git clone --depth=1 https://github.com/iic-jku/analog-circuit-design ${EXAMPLES}/analog-course && \
     find ${EXAMPLES} -type d -name .git -prune -exec rm -rf {} + && \

@@ -651,7 +651,7 @@ DOCKER_EXTRA_PARAMS="--security-opt label=disable" ./start_x.sh
 [Distrobox](https://distrobox.it) is a *fancy wrapper around Podman or Docker to create and start containers highly integrated with the hosts*. Like the `start_x` scripts, Distrobox manages the forwarding of X11/Wayland to the container, but allows for even more tight integration, by also forwarding the users home directory, and seamlessly integration other services like the systemd journal, D-Bus etc...
 Distrobox specifically mentions that its main focus lies on integration, and not on sandboxing and security.
 
-The IIC-OSIC-TOOLS support the usage of Distrobox, even though the usage is slightly different, compared to the start scripts. Noteably, the /headless is not the in-container-user's home directory, and /foss/designs will not be mounted. But `/home/<username>` will have full access to the users home directory.
+The IIC-OSIC-TOOLS support the usage of Distrobox, even though the usage is slightly different, compared to the start scripts. Notably, the /headless is not the in-container-user's home directory, and /foss/designs will not be mounted. But `/home/<username>` will have full access to the users home directory. Desktop and tool configuration loads from system locations instead, so it applies regardless of HOME. When upgrading the image, customizations previously made to the per-user dotfiles under `/headless` (`.bashrc`, `.spiceinit`, `.magicrc`, `.xschem/`) no longer apply.
 
 A IIC-OSIC-TOOLS Distrobox can be started and accessed with:
 
