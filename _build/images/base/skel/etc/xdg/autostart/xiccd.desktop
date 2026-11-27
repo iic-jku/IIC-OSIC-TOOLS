@@ -1,0 +1,6 @@
+[Desktop Entry]
+# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-License-Identifier: Apache-2.0
+# Masks the packaged xiccd autostart entry because no color daemon is wanted in the container.
+Type=Application
+Hidden=true

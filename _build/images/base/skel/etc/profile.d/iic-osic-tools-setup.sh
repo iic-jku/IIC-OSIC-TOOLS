@@ -4,8 +4,9 @@
 # shellcheck shell=dash
 #
 # Single source of truth for the IIC-OSIC-TOOLS shell environment.
-# This file is sourced from /etc/profile (login shells) and from
-# /headless/.bashrc (interactive shells); a guard prevents double init.
+# This file is sourced from /etc/profile (login shells), from /etc/bash.bashrc
+# (interactive shells) and from ui_startup.sh (VNC/X11 startup).
+# A guard prevents double init.
 # Keep it parseable by dash: the login shell can be /bin/sh (Podman adds a
 # passwd entry with /bin/sh for the container UID), and a syntax error aborts
 # `sh -l`, which PyOPUS spawns to read the environment (pyopus/misc/env.py).
@@ -58,6 +59,18 @@ _add_resolution() {
 }
 
 if [ -z "${FOSS_INIT_DONE+x}" ]; then
+    # Add additional display resolutions (for VNC mode). The helper itself is
+    # a no-op outside of VNC sessions.
+    # POSIX type (no -t) so the dash-sourced file stays silent
+    if type _add_resolution >/dev/null 2>&1; then
+        _add_resolution 2048 1152
+        _add_resolution 2560 1080
+        _add_resolution 2560 1440
+        _add_resolution 2560 1600
+        _add_resolution 3440 1440
+        _add_resolution 3840 2160
+    fi
+
     _path_add_tool          "kactus2"
     _path_add_tool          "klayout"
     _path_add_tool_custom   "osic-multitool"
@@ -90,6 +103,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export EDITOR="gedit"
     export PYTHONPYCACHEPREFIX="/tmp/pycache"
     export KLAYOUT_HOME="/headless/.klayout"
+    # verylup toolchain dir: XDG_DATA_HOME follows the host home under distrobox
+    export VERYLUP_HOME=/headless/.local/share/veryl
     export SHELL=/bin/bash
     export UVM_HOME="${TOOLS}/verilator/share/uvm"
 
@@ -183,8 +198,8 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "/tmp/host-wayland/${WAYLAND_DISPLAY}" 
 fi
 
 # XDG_DATA_HOME is intentionally left at its spec default ($HOME/.local/share).
-# It was once forced to a custom directory for a pre-installed Veryl toolchain;
-# since only verylup is shipped, tools create the default directory on demand.
+# The pre-installed Veryl toolchain is reached through VERYLUP_HOME instead, so
+# verylup finds it even when distrobox points XDG_DATA_HOME at the host home.
 
 #----------------------------------------
 # Source user configs from $DESIGNS
