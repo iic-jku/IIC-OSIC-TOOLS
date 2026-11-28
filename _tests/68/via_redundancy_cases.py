@@ -121,6 +121,51 @@ def black_box(c, ly):
     label(c, ly, M1_TEXT, "A", 0.25, 0.25)
 
 
+def pinless(c, ly):
+    # the parent lands a via on the Metal2 of a black-box cell that has no pin shapes: the black box drops that
+    # metal, the via dangles, and the report names the cell
+    cell = ly.create_cell("nopins")
+    box(cell, ly, M2, 0, 0, 2, 2)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M1, 0, 0, 22, 0.5)
+    via(c, ly, 21, 0.25)
+    label(c, ly, M1_TEXT, "A", 0.25, 0.25)
+
+
+def ring(c, ly):
+    # a black-box ring without pin shapes around a via that misses its Metal2: the ring's box holds the via, its
+    # metal does not, so the via dangles on its own and the ring is not named
+    cell = ly.create_cell("ring")
+    for x1, y1, x2, y2 in ((-5, -5, 35, -4), (-5, 4, 35, 5), (-5, -5, -4, 5), (34, -5, 35, 5)):
+        box(cell, ly, M2, x1, y1, x2, y2)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans()))
+    dangling(c, ly)
+
+
+def landing(c, ly):
+    # the parent's Metal2 strap lands on a black box's Metal2 stripe that is no pin shape and touches none of its
+    # pins: the black box drops the stripe, and the report counts the overlap
+    cell = ly.create_cell("bbl")
+    box(cell, ly, M2, 0, 6, 2, 10)
+    box(cell, ly, M2_PIN, 0, 6, 2, 10)
+    label(cell, ly, M2_TEXT, "VDD", 1, 8)
+    box(cell, ly, M2, 8, 0, 10, 10)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 4, 29, 5)
+    label(c, ly, M2_TEXT, "A", 0.25, 4.5)
+
+
+def landing_pin(c, ly):
+    # a pin shape covers only part of its stripe and the parent strap overlaps both: the connection holds
+    cell = ly.create_cell("bbp")
+    box(cell, ly, M2, 0, 0, 2, 10)
+    box(cell, ly, M2_PIN, 0, 0, 2, 5)
+    label(cell, ly, M2_TEXT, "VDD", 1, 2.5)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 4, 21, 7)
+    label(c, ly, M2_TEXT, "A", 0.25, 5.5)
+
+
 CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra arguments
     ("single_no_room", single_no_room, 1, 0, 0, []),
     ("single_room", single_room, 1, 1, 0, []),
@@ -130,6 +175,10 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("contacts", contacts, 1, 0, 0, []),
     ("dangling", dangling, 0, 0, 1, []),
     ("black_box", black_box, 0, 0, 0, ["-b", "bb"]),
+    ("pinless", pinless, 0, 0, 1, ["-b", "nopins"]),
+    ("ring", ring, 0, 0, 1, ["-b", "ring"]),
+    ("landing", landing, 0, 0, 0, ["-b", "bbl"]),
+    ("landing_pin", landing_pin, 0, 0, 0, ["-b", "bbp"]),
 ]
 
 def run(args):
@@ -156,6 +205,18 @@ def main():
             errors += 1
         elif not os.path.isfile(os.path.join(out, f"{name}_via_redundancy.lyrdb")):
             print(f"[ERROR] case {name}: no marker database")
+            errors += 1
+        elif name == "pinless" and body.get("dangling_on_pinless_black_boxes") != {"nopins": 1}:
+            print(f"[ERROR] case pinless: {body.get('dangling_on_pinless_black_boxes')}, want the cell nopins once")
+            errors += 1
+        elif name == "ring" and body.get("dangling_on_pinless_black_boxes"):
+            print(f"[ERROR] case ring: {body.get('dangling_on_pinless_black_boxes')}, want none")
+            errors += 1
+        elif name == "landing" and body.get("parent_on_black_box_metal") != {"bbl": 1}:
+            print(f"[ERROR] case landing: {body.get('parent_on_black_box_metal')}, want the cell bbl once")
+            errors += 1
+        elif name != "landing" and body.get("parent_on_black_box_metal"):
+            print(f"[ERROR] case {name}: parent metal on black boxes {body.get('parent_on_black_box_metal')}")
             errors += 1
     # --strict fails on a cut with room, and only then
     code, _o, _e = run(["--strict", "-t", "ihp-sg13g2", "-w", out, os.path.join(out, "single_room.gds")])

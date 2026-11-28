@@ -137,6 +137,52 @@ def pad(ly, c):
     label(c, ly, TM2_TEXT, "L", 39, 5)
 
 
+def two_pads(ly, c):
+    """Two pads feed a 3 um TopMetal2 line through 2 um of TopMetal2 inside an IO cell each, the load sits near the
+    first: 8.4 squares to it against 28.4 to the second, so the first pad carries 77 % and its IO cell fails first."""
+    io = ly.create_cell("sg13g2_IOPadVdd")
+    box(io, ly, TM2, 0, 4, 10, 6)
+    for x in (10, 100):
+        c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(x, 0))))
+    for x in (0, 110):
+        box(c, ly, TM2, x, 0, x + 10, 10)
+        box(c, ly, PASSIV, x + 1, 1, x + 9, 9)
+        label(c, ly, TM2_TEXT, "P", x + 5, 5)
+    box(c, ly, TM2, 20, 3.5, 100, 6.5)
+    label(c, ly, TM2_TEXT, "L", 30, 5)
+
+
+def pad_neck(ly, c):
+    """A pad whose own metal narrows to 2 um of TopMetal2 (32 mA) before a 3 um strip in its IO cell (48 mA)."""
+    io = ly.create_cell("sg13g2_IOPadVdd")
+    box(io, ly, TM2, 0, 3.5, 10, 6.5)
+    c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(22, 0))))
+    box(c, ly, TM2, 0, 0, 20, 20)
+    box(c, ly, PASSIV, 1, 1, 19, 19)
+    label(c, ly, TM2_TEXT, "P", 10, 10)
+    box(c, ly, TM2, 20, 4, 22, 6)
+    box(c, ly, TM2, 32, 3.5, 60, 6.5)
+    label(c, ly, TM2_TEXT, "L", 59, 5)
+
+
+def analog_pad(ly, c):
+    """An analog IO cell: its pad pin on the TopMetal2 of a pad feeds a 4 um line to Q, its padres pin (behind the
+    series resistor, no pad of its own) a 0.2 um Metal2 line to L."""
+    io = ly.create_cell("sg13g2_IOPadAnalog")
+    box(io, ly, TM2, 0, 0, 20, 6)
+    label(io, ly, TM2_TEXT, "pad", 10, 3)
+    box(io, ly, M2, 2, 14, 18, 16)
+    label(io, ly, M2_TEXT, "padres", 10, 15)
+    c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans()))
+    box(c, ly, TM2, -14, -4, 0, 10)
+    box(c, ly, PASSIV, -13, -3, -1, 9)
+    label(c, ly, TM2_TEXT, "P", -7, 3)
+    box(c, ly, TM2, 20, 1, 60, 5)
+    label(c, ly, TM2_TEXT, "Q", 59, 3)
+    box(c, ly, M2, 18, 14.9, 40, 15.1)
+    label(c, ly, M2_TEXT, "L", 39.9, 15)
+
+
 def rail(ly, c):
     """Five black-box cells whose Metal1 pin shapes form a 0.44 um rail, fed from the source label at one end."""
     cell = ly.create_cell("sc")
@@ -272,6 +318,47 @@ def main():
     # a pad as the source: 40 mA through 2 um of TopMetal2 (32 mA)
     check_case("pad", pad, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 40, source: test}\n", 1, "fail",
                "solve", 40 / 32, tol=0.03, net="P")
+    # two pads share 45 mA unevenly: the near one carries 77 % (34.7 mA) through 2 um of TopMetal2 (32 mA) inside
+    # its IO cell, both pads reach their limit at 32 mA, and the fail asks for another pad
+    body = check_case("two_pads", two_pads, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 45, source: test}\n",
+                      1, "fail", "solve", 0.7713 * 45 / 32, tol=0.04, net="P")
+    entry = net_of(body, "P") or {}
+    pads = sorted(entry.get("pads", []), key=lambda p: p["at_um"][0])
+    chk.expect(len(pads) == 2 and all(p["io_cell"] == "sg13g2_IOPadVdd" for p in pads),
+               f"two_pads: pads {pads}, want two in sg13g2_IOPadVdd")
+    if len(pads) == 2:
+        total = pads[0]["current_ma"] + pads[1]["current_ma"]
+        chk.expect(abs(total - 45) < 0.01 * 45 and 0.74 < pads[0]["current_ma"] / total < 0.80,
+                   f"two_pads: pad currents {[p['current_ma'] for p in pads]}, want 45 mA with 74 to 80 % on the first")
+        chk.expect(all(p["limit_ma"] is not None and abs(p["limit_ma"] - 32) < 0.05 * 32 for p in pads),
+                   f"two_pads: pad limits {[p['limit_ma'] for p in pads]}, want 32 mA")
+    chk.expect(any("add a pad" in n for n in entry.get("notes", [])), f"two_pads: notes {entry.get('notes')}")
+    # the pad's limit counts its own metal up to the IO cell: the 2 um neck (32 mA), not the 3 um strip (48 mA)
+    body = check_case("pad_neck", pad_neck, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 40, source: test}\n",
+                      1, "fail", "solve", 40 / 32, tol=0.03, net="P")
+    entry = net_of(body, "P") or {}
+    pads = entry.get("pads", [])
+    chk.expect(len(pads) == 1 and pads[0]["limit_ma"] is not None and abs(pads[0]["limit_ma"] - 32) < 0.05 * 32,
+               f"pad_neck: pads {pads}, want one with a limit of 32 mA")
+    chk.expect(any("add a pad" in n for n in entry.get("notes", [])), f"pad_neck: notes {entry.get('notes')}")
+    # the analog pad: 1 mA on padres (0.6 mA) fails, the net solved from the padres pin as its source, and 30 mA on
+    # pad (27 mA) fails although its wide metal passes the screen
+    analog = "nets:\n  L:\n    loads:\n      - {label: L, current_ma: %s, source: test}\n" \
+             "  P:\n    loads:\n      - {label: Q, current_ma: %s, source: test}\n"
+    body = check_case("analog_fail", analog_pad, analog % ("1.0", "30"), 1, "fail", "solve", 1.0 / 0.6, tol=0.02,
+                      net="L")
+    entry = net_of(body, "L") or {}
+    chk.expect(any("connect the net to pad" in n for n in entry.get("notes", [])),
+               f"analog_fail: notes on L {entry.get('notes')}")
+    entry = net_of(body, "P") or {}
+    chk.expect(entry.get("verdict") == "fail" and entry.get("stage") == "screen"
+               and abs((entry.get("worst_ratio") or 0) - 30 / 27) < 1e-6,
+               f"analog_fail: P {entry.get('verdict')} at {entry.get('stage')}, ratio {entry.get('worst_ratio')}")
+    body = check_case("analog_pass", analog_pad, analog % ("0.5", "20"), 0, "pass", "screen", 0.5 / 0.6, tol=1e-6,
+                      net="L")
+    ratios = sorted((p["pin"], p["ratio"]) for p in body.get("rated_pins", []))
+    chk.expect(len(ratios) == 2 and abs(ratios[0][1] - 20 / 27) < 1e-3 and abs(ratios[1][1] - 0.5 / 0.6) < 1e-3,
+               f"analog_pass: rated pins {ratios}")
     # 2 mA spread over five cells of a 0.44 um rail (0.44 mA): close to 2 mA flows past the source
     body = check_case("rail", rail, "black_box: [sc]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
                       "      - {cells: [sc], pin: VDD, current_ma: 2, source: test}\n", 1, "fail", "solve")

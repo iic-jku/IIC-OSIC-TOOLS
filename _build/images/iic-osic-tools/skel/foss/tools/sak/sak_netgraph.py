@@ -38,7 +38,9 @@ Terminals are the nodes where a net meets a device or the outside:
   - pin shapes of black-box instances
 
 A black-box cell is not read. Only its pin shapes (the pin datatype, named by the label inside them) are added to
-the conductors at every instance, so the wiring of the parent still connects to them.
+the conductors at every instance, so the wiring of the parent still connects to them. Parent metal that lands on a
+black box's metal outside its pins loses that connection: it is counted per cell (cells placed at most 50 times),
+and so are dangling cuts on black boxes without any pin shape.
 """
 
 import fnmatch
@@ -49,6 +51,9 @@ try:
     import pya
 except ImportError:
     import klayout.db as pya
+
+
+LANDING_CHECK_MAX = 50  # black-box cells placed more often are not flattened for the landing check
 
 
 class LayoutError(Exception):
@@ -168,6 +173,9 @@ class Extraction:
         self.pins: list[list] = []
         self.labels: list[tuple[str, int, int, int, int, int]] = []  # text, conductor, x, y, node, cell depth
         self.pads: list[tuple[int, object]] = []  # node, pad region (polygon under the passivation opening)
+        self.pinless: set[int] = set()  # black-box cells without pin shapes, which leave nothing behind
+        self.cell_pins: dict = {}  # black-box cell index: [(pin name, conductor, polygon)] in cell coordinates
+        self.lost_landings: dict[str, int] = defaultdict(int)  # cell: overlaps of parent metal and its non-pin metal
 
         bb_pins = self._read_black_boxes()
         self._read_conductors(bb_pins)
@@ -285,7 +293,7 @@ class Extraction:
         per_cond = [[] for _ in self.conductors]
         if not self.black_box:
             return per_cond
-        cell_pins = {}
+        cell_pins = self.cell_pins
         contains = self._contains_black_box()
         todo = [(self.top.cell_index(), pya.ICplxTrans())]
         while todo:
@@ -300,6 +308,7 @@ class Extraction:
                         if child not in cell_pins:
                             cell_pins[child] = self._cell_pins(self.layout.cell(child))
                         if not cell_pins[child]:
+                            self.pinless.add(child)
                             continue  # fill and logo cells: nothing of them stays
                         k = len(self.bb_instances)
                         self.bb_instances.append((self.layout.cell(child).name, full))
@@ -321,6 +330,8 @@ class Extraction:
                 body_layers = self._region(cond["body"])
                 body = region & body_layers
                 region -= body_layers
+            region.merge()
+            self._check_landings(ci, cond, region)
             for poly in bb_pins[ci]:
                 region.insert(poly)
             region.merge()
@@ -341,6 +352,39 @@ class Extraction:
             pin[4] = self.index[pin[2]].find(x, y)
             if pin[4] >= 0:
                 self.node_terms[pin[4]].append(("pin", f"{self.bb_instances[pin[0]][0]}/{pin[1]}"))
+
+    def _check_landings(self, ci: int, cond: dict, parent) -> None:
+        """Count where a parent polygon (merged) overlaps a black box's metal outside its pin shapes and touches none
+        of its pins: the black box drops that metal, so the connection is lost. Only cells placed at most
+        LANDING_CHECK_MAX times (macros), since the standard cells of a chip are too many to flatten."""
+        by_cell = defaultdict(list)
+        for name, trans in self.bb_instances:
+            by_cell[name].append(trans)
+        placed = pya.Region()
+        pins = pya.Region()
+        boxes = []  # (instance box, cell name), to name the cell of each overlap
+        for name, transes in by_cell.items():
+            if len(transes) > LANDING_CHECK_MAX:
+                continue
+            cell = self.layout.cell(name)
+            metal = self._region(cond["layers"], cell)
+            if metal.is_empty():
+                continue
+            own = pya.Region([poly for _n, c, poly in self.cell_pins.get(cell.cell_index(), []) if c == ci])
+            metal -= own
+            for trans in transes:
+                here = metal.transformed(trans)
+                placed.insert(here)
+                pins.insert(own.transformed(trans))
+                boxes.append((here.bbox(), name))
+        if placed.is_empty():
+            return
+        # one boolean against the whole parent per conductor, not one per cell. A parent polygon that also touches a
+        # pin keeps its connection (a pin's metal often reaches past its pin shape).
+        lost = parent.interacting(placed).not_interacting(pins)
+        for poly in (lost & placed).merged().each():
+            c = poly.bbox().center()
+            self.lost_landings[next((n for b, n in boxes if b.contains(c)), "?")] += 1
 
     def _mark_interacting(self, ci: int, region, other, name: str) -> None:
         for poly in region.interacting(other).each():
@@ -442,9 +486,12 @@ class Extraction:
             return
         for n in self.cond_nodes[ci]:
             area = pya.Region(self.node_poly[n]) & opening
-            if not area.is_empty():
-                self.pads.append((n, area))
-                self.node_terms[n].append(("pad", ""))
+            if area.is_empty():
+                continue
+            # one pad per opening: pads joined by their metal (a ring band) still feed the net each on its own
+            for poly in area.each_merged():
+                self.pads.append((n, pya.Region(poly)))
+            self.node_terms[n].append(("pad", ""))
 
     # --- nets ----------------------------------------------------------------------------------------------------
 
@@ -508,6 +555,35 @@ class Extraction:
     def dangling_cuts(self) -> list[int]:
         """Cuts that miss a conductor polygon on one side (or both)."""
         return [c for c in range(len(self.cut_spec)) if self.cut_lower[c] < 0 or self.cut_upper[c] < 0]
+
+    def cuts_on_pinless_black_boxes(self, cuts: list[int], limit: int = 5000) -> dict[str, int]:
+        """Of these cuts, those on a black-box cell without pin shapes, by cell name. The parent wires into such a
+        cell, and the black box drops that metal, so keep the cell or give it pins. Only the first ``limit`` cuts."""
+        found = defaultdict(int)
+        if not self.pinless:
+            return found
+        for c in cuts[:limit]:
+            x, y = self.cut_center[c]
+            spec = self.cut_specs[self.cut_spec[c]]
+            missing = (spec["lower"] if self.cut_lower[c] < 0 else []) + ([spec["upper"]] if self.cut_upper[c] < 0 else [])
+            layers = [self._layer_index(s) for name in missing if name in self.cond_index
+                      for s in self.conductors[self.cond_index[name]]["layers"]]
+            layers = [li for li in layers if li is not None]
+            it = self.top.begin_instances_rec_touching(pya.Box(x, y, x, y))
+            it.targets = sorted(self.pinless)
+            names = set()
+            while not it.at_end():
+                # only where the cell has metal of the missing conductor under the cut, not anywhere in its box
+                # (a seal ring's box is the whole die)
+                inv = (it.trans() * it.inst_trans()).inverted()
+                p = inv * pya.Point(x, y)
+                cell = it.inst_cell()
+                if any(not cell.begin_shapes_rec_touching(li, pya.Box(p, p)).at_end() for li in layers):
+                    names.add(cell.name)
+                it.next()
+            for name in names:
+                found[name] += 1
+        return dict(sorted(found.items(), key=lambda kv: -kv[1]))
 
     def unattached_labels(self) -> list[tuple]:
         """Labels of the top cell that sit on no polygon of their conductor."""

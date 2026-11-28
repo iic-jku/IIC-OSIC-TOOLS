@@ -95,6 +95,9 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 # flat_um wide, ma_per_um x width above, None if the PDK publishes no limit).
 # Cut keys: layers (joined), and_layers (intersected), minus, lower (conductor names), upper, r (Ohm per cut),
 # imax (mA per cut), size, space, enc_lower and enc_upper as (all sides, endcap on two opposite sides).
+# Pad keys: io_cells (pattern of the IO cells, a pad belongs to the one it touches), pin_ratings (published DC
+# ratings of IO cell pins, found by their labels: cell, pin, limit_ma, series (behind a series resistor, so its net
+# has no pad and the pin is the net's source)), pin_ratings_source.
 
 _IHP_LIMIT_M1 = {"flat_ma": 0.36, "flat_um": 0.36, "ma_per_um": 1.0}
 _IHP_LIMIT_MN = {"flat_ma": 0.6, "flat_um": 0.3, "ma_per_um": 2.0}
@@ -137,6 +140,12 @@ _IHP_VMIM = {"name": "Vmim", "layers": [(129, 0), (125, 0)], "and_layers": [(36,
              "enc_lower": None, "enc_upper": None}
 _IHP_VIA_ENC = (0.005, 0.05)  # Mn.c, Mn.c1 and Vn.c, Vn.c1
 
+
+def _ihp_pin_ratings(lib: str) -> list[dict]:
+    """The analog pad of the IHP IO library: 27 mA on pad, 600 uA on padres (behind the secondary protection)."""
+    return [{"cell": f"{lib}_IOPadAnalog", "pin": "pad", "limit_ma": 27.0, "series": False},
+            {"cell": f"{lib}_IOPadAnalog", "pin": "padres", "limit_ma": 0.6, "series": True}]
+
 STACKS = {
     "ihp-sg13g2": {
         "limits_source": "SG13G2 Process Specification Rev. 1.2, section 2.15 (11 years at 105 C)",
@@ -144,6 +153,9 @@ STACKS = {
         "rules_source": "SG13G2 Layout Rules Rev. 0.4",
         "temperature_c": 105,
         "pad": {"layers": [(9, 0)], "conductor": "TopMetal2"},
+        "io_cells": "sg13g2_IOPad*",
+        "pin_ratings": _ihp_pin_ratings("sg13g2"),
+        "pin_ratings_source": "sg13g2_io.v, cell_description of sg13g2_IOPadAnalog",
         "conductors": [
             *_IHP_FEOL,
             _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1),
@@ -176,6 +188,9 @@ STACKS = {
         "rules_source": "SG13CMOS5L Layout Rules Rev. 0.1",
         "temperature_c": 105,
         "pad": {"layers": [(9, 0)], "conductor": "TopMetal1"},
+        "io_cells": "sg13cmos5l_IOPad*",
+        "pin_ratings": _ihp_pin_ratings("sg13cmos5l"),
+        "pin_ratings_source": "sg13cmos5l_io.v, cell_description of sg13cmos5l_IOPadAnalog",
         "conductors": [
             *_IHP_FEOL,
             _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1),

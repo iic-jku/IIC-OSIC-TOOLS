@@ -5,7 +5,7 @@ This document summarizes the most important changes of the individual releases o
 ## 2026.12
 
 * [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2` and `ihp-sg13cmos5l`)
-* [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, and writes current views (`ihp-sg13g2` and `ihp-sg13cmos5l`)
+* [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current of each pad and holds the rated pins of the IO cells against their ratings, and writes current views (`ihp-sg13g2` and `ihp-sg13cmos5l`)
 
 ## 2026.11
 
