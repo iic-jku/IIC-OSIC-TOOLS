@@ -130,7 +130,7 @@ def summary_body(findings: list, ext, nets: int) -> dict:
         "by_net": dict(by_net.most_common()),
         "dangling_cuts": dict(sorted(dangling_by_layer.items())),
         "dangling_on_pinless_black_boxes": ext.cuts_on_pinless_black_boxes(dangling),
-        "parent_on_black_box_metal": dict(sorted(ext.lost_landings.items(), key=lambda kv: -kv[1])),
+        "parent_on_black_box_metal": ext.lost_landings(),
         "unattached_labels": sorted({lab[0] for lab in ext.unattached_labels()}),
     }
 

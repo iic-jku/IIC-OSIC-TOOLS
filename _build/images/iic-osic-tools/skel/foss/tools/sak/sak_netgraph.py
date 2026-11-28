@@ -175,7 +175,7 @@ class Extraction:
         self.pads: list[tuple[int, object]] = []  # node, pad region (polygon under the passivation opening)
         self.pinless: set[int] = set()  # black-box cells without pin shapes, which leave nothing behind
         self.cell_pins: dict = {}  # black-box cell index: [(pin name, conductor, polygon)] in cell coordinates
-        self.lost_landings: dict[str, int] = defaultdict(int)  # cell: overlaps of parent metal and its non-pin metal
+        self.lost_spots: list[tuple] = []  # (cell, conductor, x, y) of each overlap of parent and non-pin metal
 
         bb_pins = self._read_black_boxes()
         self._read_conductors(bb_pins)
@@ -383,8 +383,8 @@ class Extraction:
         # pin keeps its connection (a pin's metal often reaches past its pin shape).
         lost = parent.interacting(placed).not_interacting(pins)
         for poly in (lost & placed).merged().each():
-            c = poly.bbox().center()
-            self.lost_landings[next((n for b, n in boxes if b.contains(c)), "?")] += 1
+            x, y = inner_point(poly)
+            self.lost_spots.append((next((n for b, n in boxes if b.contains(pya.Point(x, y))), "?"), ci, x, y))
 
     def _mark_interacting(self, ci: int, region, other, name: str) -> None:
         for poly in region.interacting(other).each():
@@ -583,6 +583,17 @@ class Extraction:
                 it.next()
             for name in names:
                 found[name] += 1
+        return dict(sorted(found.items(), key=lambda kv: -kv[1]))
+
+    def lost_landings(self, nets: set | None = None) -> dict[str, int]:
+        """Overlaps of parent metal with a black box's metal outside its pins, by cell, on these nets (default all)."""
+        found = defaultdict(int)
+        for name, ci, x, y in self.lost_spots:
+            if nets is not None:
+                n = self.index[ci].find(x, y)
+                if n < 0 or self.node_net[n] not in nets:
+                    continue
+            found[name] += 1
         return dict(sorted(found.items(), key=lambda kv: -kv[1]))
 
     def unattached_labels(self) -> list[tuple]:

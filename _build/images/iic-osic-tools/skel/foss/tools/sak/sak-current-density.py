@@ -1550,17 +1550,19 @@ def cmd_check(args) -> None:
             if own["cell"] != top.name:
                 raise BudgetError(f"view {args.view} is for cell {own['cell']}, the layout's cell is {top.name}")
             cases, left_out, warnings = build_view_cases(ext, own), [], []
-        lost = ext.cuts_on_pinless_black_boxes(ext.dangling_cuts())
+        checked = {case.net.index for case in cases}
+        lost = ext.cuts_on_pinless_black_boxes([c for c in ext.dangling_cuts() if any(
+            n >= 0 and ext.node_net[n] in checked for n in (ext.cut_lower[c], ext.cut_upper[c]))])
         if lost:
             warnings.append(f"{sum(lost.values())} cuts land on black boxes without pin shapes, whose metal the black "
                             f"box drops, so those connections are lost: "
                             + ", ".join(f"{k} {v}" for k, v in list(lost.items())[:5])
                             + " (keep those cells or give them pins)")
-        if ext.lost_landings:
-            warnings.append("parent metal lands on black boxes outside their pin shapes, so those connections are "
-                            "lost and the current takes the pins: "
-                            + ", ".join(f"{k} {v}" for k, v in sorted(ext.lost_landings.items(),
-                                                                        key=lambda kv: -kv[1])[:5])
+        landed = ext.lost_landings(checked)
+        if landed:
+            warnings.append("parent metal of a checked net lands on black boxes outside their pin shapes, so those "
+                            "connections are lost and the current takes the pins: "
+                            + ", ".join(f"{k} {v}" for k, v in list(landed.items())[:5])
                             + " (keep those cells, read their sub-blocks as black boxes, or extend their pins)")
         floor = floor_ma(stack)
         for case in cases:

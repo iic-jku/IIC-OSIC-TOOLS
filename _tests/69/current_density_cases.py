@@ -183,6 +183,22 @@ def analog_pad(ly, c):
     label(c, ly, M2_TEXT, "L", 39.9, 15)
 
 
+def landing(ly, c):
+    """A black box whose non-pin Metal2 meets the strap of the checked net S and the strap of the unchecked net X."""
+    bb = ly.create_cell("lb")
+    box(bb, ly, M2, 0, 0, 2, 2)
+    box(bb, ly, M2_PIN, 0, 0, 2, 2)
+    label(bb, ly, M2_TEXT, "P", 1, 1)
+    box(bb, ly, M2, 4, 0, 5, 10)
+    box(bb, ly, M2, 7, 0, 8, 10)
+    c.insert(pya.DCellInstArray(bb.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 4, 24.5, 5)
+    label(c, ly, M2_TEXT, "S", 0.25, 4.5)
+    label(c, ly, M2_TEXT, "L", 10, 4.5)
+    box(c, ly, M2, 26.5, 6, 27.5, 6.5)
+    label(c, ly, M2_TEXT, "X", 26.6, 6.25)
+
+
 def rail(ly, c):
     """Five black-box cells whose Metal1 pin shapes form a 0.44 um rail, fed from the source label at one end."""
     cell = ly.create_cell("sc")
@@ -341,6 +357,11 @@ def main():
     chk.expect(len(pads) == 1 and pads[0]["limit_ma"] is not None and abs(pads[0]["limit_ma"] - 32) < 0.05 * 32,
                f"pad_neck: pads {pads}, want one with a limit of 32 mA")
     chk.expect(any("add a pad" in n for n in entry.get("notes", [])), f"pad_neck: notes {entry.get('notes')}")
+    # a black box drops parent metal outside its pins on S and on X, and only the landing on the checked net S warns
+    body = check_case("landing", landing, "black_box: [lb]\n" + ONE_LOAD % "0.2", 0, "pass", "floor")
+    chk.expect(any("lb 1" in w for w in body.get("warnings", [])) and
+               not any("lb 2" in w for w in body.get("warnings", [])),
+               f"landing: warnings {body.get('warnings')}, want lb once")
     # the analog pad: 1 mA on padres (0.6 mA) fails, the net solved from the padres pin as its source, and 30 mA on
     # pad (27 mA) fails although its wide metal passes the screen
     analog = "nets:\n  L:\n    loads:\n      - {label: L, current_ma: %s, source: test}\n" \
