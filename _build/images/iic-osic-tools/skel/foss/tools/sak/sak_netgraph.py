@@ -37,10 +37,10 @@ Terminals are the nodes where a net meets a device or the outside:
   - pads: polygons of the pad conductor under a passivation opening
   - pin shapes of black-box instances
 
-A black-box cell is not read. Only its pin shapes (the pin datatype, named by the label inside them) are added to
-the conductors at every instance, so the wiring of the parent still connects to them. Parent metal that lands on a
-black box's metal outside its pins loses that connection: it is counted per cell (cells placed at most 50 times),
-and so are dangling cuts on black boxes without any pin shape.
+A black-box cell is not read. Only its pin shapes (the pin datatype, named by the label inside them, grown by the
+cell's shapes of their layer that touch them) are added to the conductors at every instance, so the wiring of the
+parent still connects to them. Parent metal on a black box's metal outside its pins loses that connection: it is
+counted per cell (cells placed at most 50 times), and so are dangling cuts on black boxes without any pin shape.
 """
 
 import fnmatch
