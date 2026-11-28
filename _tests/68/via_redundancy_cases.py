@@ -18,7 +18,7 @@ except ImportError:
     import klayout.db as pya
 
 ACTIV, CONT, M1, VIA1, M2 = (1, 0), (6, 0), (8, 0), (19, 0), (10, 0)
-M1_TEXT, M2_PIN, M2_TEXT = (8, 25), (10, 2), (10, 25)
+M1_PIN, M1_TEXT, M2_PIN, M2_TEXT = (8, 2), (8, 25), (10, 2), (10, 25)
 
 
 def box(cell, layout, layer, x1, y1, x2, y2):
@@ -142,6 +142,19 @@ def ring(c, ly):
     dangling(c, ly)
 
 
+def grown(c, ly):
+    # a black box whose pin shape covers only the top of its Metal1 stripe, and a via from the parent's Metal2 onto
+    # the bottom: the pin grows to its stripe, so the via is the one connection to the pin, not a dangling cut
+    cell = ly.create_cell("bbg")
+    box(cell, ly, M1, 0, 0, 2, 10)
+    box(cell, ly, M1_PIN, 0, 6, 2, 10)
+    label(cell, ly, M1_TEXT, "A", 1, 8)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 2, 20.6, 2.5)
+    via(c, ly, 20.3, 2.25)
+    label(c, ly, M2_TEXT, "B", 0.25, 2.25)
+
+
 def landing(c, ly):
     # the parent's Metal2 strap lands on a black box's Metal2 stripe that is no pin shape and touches none of its
     # pins: the black box drops the stripe, and the report counts the overlap
@@ -177,6 +190,7 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("black_box", black_box, 0, 0, 0, ["-b", "bb"]),
     ("pinless", pinless, 0, 0, 1, ["-b", "nopins"]),
     ("ring", ring, 0, 0, 1, ["-b", "ring"]),
+    ("grown", grown, 1, 0, 0, ["-b", "bbg"]),
     ("landing", landing, 0, 0, 0, ["-b", "bbl"]),
     ("landing_pin", landing_pin, 0, 0, 0, ["-b", "bbp"]),
 ]

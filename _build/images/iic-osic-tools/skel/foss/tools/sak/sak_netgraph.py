@@ -254,7 +254,25 @@ class Extraction:
                 it.next()
         if any(not name for name, _ci, _poly in pins):
             pins = self._name_by_connectivity(cell, pins)
-        return pins
+        return self._grow_pins(cell, pins)
+
+    def _grow_pins(self, cell, pins: list) -> list:
+        """Grow each pin shape by the cell's shapes of its layer that touch its box, merged.
+
+        A pin shape can cover only part of its metal (the GDS pin shapes of IHP's standard cells are a subset of their
+        LEF pins), and a router lands on any of it. Inside a black box a pin is one ideal node, so its metal is too.
+        """
+        grown = []
+        for name, ci, poly in pins:
+            own = pya.Region(poly)
+            near = pya.Region()
+            for spec in self.conductors[ci]["layers"]:
+                li = self._layer_index(spec)
+                if li is not None:
+                    near.insert(pya.RecursiveShapeIterator(self.layout, cell, li, poly.bbox(), False))
+            for g in (near.merged().interacting(own) + own).merged().each():
+                grown.append((name, ci, g))
+        return grown
 
     def _name_by_connectivity(self, cell, pins: list) -> list:
         """Name unlabelled pin shapes after the labelled pins they connect to inside the cell.
