@@ -185,6 +185,9 @@
 - name: xcircuit
   repo: https://github.com/RTimothyEdwards/XCircuit.git
   commit: eab56ebad351650b4050fcde85cda9919844ed58
+- name: xezim
+  repo: https://github.com/aionhw/xezim.git
+  commit: 0.11.7
 - name: xschem
   repo: https://github.com/StefanSchippers/xschem.git
   commit: 8d8999f9f6fd73cd14ed34e4d61b613f69e88574
