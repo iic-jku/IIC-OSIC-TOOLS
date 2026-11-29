@@ -95,9 +95,10 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 # flat_um wide, ma_per_um x width above, None if the PDK publishes no limit).
 # Cut keys: layers (joined), and_layers (intersected), minus, lower (conductor names), upper, r (Ohm per cut),
 # imax (mA per cut), size, space, enc_lower and enc_upper as (all sides, endcap on two opposite sides).
-# Pad keys: io_cells (pattern of the IO cells, a pad belongs to the one it touches), pin_ratings (published DC
-# ratings of IO cell pins, found by their labels: cell, pin, limit_ma, series (behind a series resistor, so its net
-# has no pad and the pin is the net's source)), pin_ratings_source.
+# Stack keys for pads: io_cells (pattern of the IO cells, a pad belongs to the nearest within a quarter of its
+# opening's size), pin_ratings (published DC ratings of IO cell pins, found by their labels: cell, pin, limit_ma,
+# series (behind a series resistor, so a net on it alone has no pad and the pin is its source)),
+# pin_ratings_source.
 
 _IHP_LIMIT_M1 = {"flat_ma": 0.36, "flat_um": 0.36, "ma_per_um": 1.0}
 _IHP_LIMIT_MN = {"flat_ma": 0.6, "flat_um": 0.3, "ma_per_um": 2.0}

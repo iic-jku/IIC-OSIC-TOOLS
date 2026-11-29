@@ -58,14 +58,18 @@ Pads and IO cells (chip budgets):
     by the worst ratio between its opening and the far side of that IO cell
     (the bond pad's metal included), so the current it carries when that path
     reaches its limit with all loads scaled. A failing element there, whose
-    metal the chip cannot change, asks for one more pad of the net. A net that passes at the floor or
-    the screen passes at every pad, since no pad carries more than the net.
+    metal the chip cannot change, asks for one more pad of the net. A net
+    that passes at the floor or the screen passes at every pad, since no pad
+    carries more than the net.
   - Rated pins: IO cell pins with a published DC rating in the stack (the
     analog pad of IHP: 27 mA on pad, 0.6 mA on padres) are found by their
     labels in each instance and held against it, with the pad current from the
     solve or else the whole net current. A pin behind a series resistor (padres)
-    is the source of its net, which has no pad of its own, and above its rating
-    the net belongs on the pin without the resistor (pad).
+    on a net without any other source is that net's source and is rated, and
+    above its rating, or where the IO cell's own wiring to it fails first, the
+    net belongs on the pin without the resistor (pad). On a net with a pad or
+    a named source the current through the resistor is not known and the pin
+    is not rated.
 
 A macro checked on its own knows the currents of its pins, not of its devices.
 A net that reaches a diffusion or a resistor or inductor body can carry up to
@@ -322,6 +326,9 @@ class Case:
         self.notes: list[str] = []
         self.ir_mv: dict[str, float] = {}
         self.source_ma: list[float] = []  # per entry of sources, after a solve
+        self.pad_spans: list[dict] = []  # per pad source: its IO cell and the span from its opening to the cell
+        self.span_worst: list = []  # per pad span: the worst row inside it, from the unreduced rows of the solve
+        self.series_fed = False  # the net's only sources are series pins of IO cells (padres)
         self.pads: list[dict] = []
 
     @property
@@ -364,16 +371,20 @@ def default_sources(ext, case) -> None:
 
 
 def named_sources(ext, case, wanted: list) -> None:
-    pads = defaultdict(list)
+    openings = defaultdict(list)  # node: its pad indices
     for p in case.net.pads:
-        pads[ext.pads[p][0]].append(ext.pads[p][1])
+        openings[ext.pads[p][0]].append(p)
+    taken = set()
     for text, _ci, x, y, node, _depth in ext.labels:
         if text in wanted and node >= 0 and ext.node_net[node] == case.net.index:
-            if node in pads:
-                # the opening under the label, or all openings of the polygon if the label sits beside them
-                own = [r for r in pads[node] if r.bbox().contains(pya.Point(x, y))]
-                region = own[0] if own else sum(pads[node][1:], pads[node][0].dup())
-                case.sources.append((node, region, None, text))
+            if node in openings:
+                # the opening under the label, or every opening of the polygon if the label sits beside them, each
+                # its own source so that the pad table splits them
+                own = [p for p in openings[node] if ext.pads[p][1].bbox().contains(pya.Point(x, y))]
+                for p in own or openings[node]:
+                    if p not in taken:
+                        taken.add(p)
+                        case.sources.append((node, ext.pads[p][1], None, text))
             else:
                 case.sources.append((node, None, (x, y), text))
 
@@ -383,6 +394,7 @@ def series_sources(case, rated: list) -> None:
     for pin in rated:
         if pin["series"] and pin["net"] == case.net.index:
             case.sources.append((pin["node"], None, pin["point"], f"{pin['cell']}/{pin['pin']}"))
+            case.series_fed = True
 
 
 # --- IO cells -------------------------------------------------------------------------------------------------------
@@ -456,23 +468,30 @@ def pad_cell(box, ios: list):
     return min(near, key=lambda x: x[0])[1:] if near else None
 
 
-def pad_table(case, ios: list) -> list[dict]:
-    """Per pad of a solved net: its current, its IO cell and the current at which the worst element between its
-    opening and the far side of that cell reaches its limit (all loads scaled, which scales every current of the
-    solve alike). The span covers the bond pad's own metal, which can be the weaker part."""
-    pads = []
-    for (_node, region, _point, name), ma in zip(case.sources, case.source_ma):
+def pad_spans(case, ios: list) -> list[dict]:
+    """Per pad source: its IO cell and the span from its opening to the far side of that cell, which covers the bond
+    pad's own metal (it can be the weaker part). Known before the solve, so that the solve keeps each span's worst."""
+    spans = []
+    for k, (_node, region, _point, name) in enumerate(case.sources):
         if region is None:
             continue
         box = region.bbox()
         cell = pad_cell(box, ios)
-        worst, span = None, None
-        if cell:
-            span = cell[1] + box
-            inside = [r for r in case.rows if r["element"] in ("wire", "cut") and span.contains(r["box"].center())]
-            worst = max(inside, key=lambda r: r["ratio"], default=None)
-        pads.append({"name": name, "box": box, "cell": cell, "span": span, "current_ma": ma, "worst": worst,
-                     "limit_ma": ma / worst["ratio"] if worst and worst["ratio"] > 0 else None})
+        spans.append({"source": k, "name": name, "box": box, "cell": cell, "span": cell[1] + box if cell else None})
+    return spans
+
+
+def pad_table(case) -> list[dict]:
+    """Per pad of a solved net: its current, its IO cell and the current at which the worst element of its span
+    reaches its limit (all loads scaled, which scales every current of the solve alike)."""
+    if not case.source_ma:
+        return []
+    pads = []
+    for k, pad in enumerate(case.pad_spans):
+        ma = case.source_ma[pad["source"]]
+        worst = case.span_worst[k] if k < len(case.span_worst) else None
+        pads.append(dict(pad, current_ma=ma, worst=worst,
+                         limit_ma=ma / worst["ratio"] if worst and worst["ratio"] > 0 else None))
     return pads
 
 
@@ -483,8 +502,12 @@ def rate_pins(ext, case, rated: list) -> None:
     for pin in rated:
         if pin["net"] != case.net.index:
             continue
-        if pin["series"] and case.net.pads:
-            continue  # the chip joins the pin to its pad, so the resistor between them sees no voltage
+        if pin["series"] and not case.series_fed:
+            # the current through the resistor follows from what feeds the other side: nothing when the chip joins
+            # the pin to its own pad, unknown when the net has another source
+            own_pad = any(q["net"] == case.net.index and q["box"] == pin["box"] and not q["series"] for q in rated)
+            pin["skip"] = "no DC (joined to its own pad)" if own_pad else "not rated (the net has another source)"
+            continue
         ma, how = case.total_ma, "the net's whole current"
         if not pin["series"]:
             own = [p for p in case.pads if p["cell"] and p["cell"][1] == pin["box"]]
@@ -515,17 +538,26 @@ def hint_io_cell(ext, case, ios: list) -> None:
     """A failing element in a pad or its IO cell cannot be widened by the chip, the net needs another pad."""
     if case.status != "fail":
         return
-    rows = [r for r in case.rows if r["element"] in ("wire", "cut") and r["ratio"] > 1.0]
-    if not rows:
+    spans = [(p["cell"][0], p["span"]) for p in case.pad_spans if p["span"] is not None] + ios
+    # the worst failing element inside a pad or IO cell, also when something worse fails elsewhere
+    inside = []
+    for r in case.rows:
+        if r["element"] in ("wire", "cut") and r["ratio"] > 1.0:
+            cell = next((n for n, b in spans if b.contains(r["box"].center())), None)
+            if cell:
+                inside.append((r["ratio"], r, cell))
+    if not inside:
         return
-    worst = max(rows, key=lambda r: r["ratio"])
+    _ratio, worst, cell = max(inside, key=lambda x: x[0])
     c = worst["box"].center()
-    spans = [(p["cell"][0], p["span"]) for p in case.pads if p["span"] is not None] + ios
-    cell = next((n for n, b in spans if b.contains(c)), None)
-    if cell:
-        case.notes.append(f"the worst element ({worst['layer']} at ({c.x * ext.dbu:.2f}, {c.y * ext.dbu:.2f}), "
-                          f"ratio {worst['ratio']:.2f}) lies in a pad or its IO cell {cell}, whose metal the chip "
-                          f"cannot change: add a pad of this net")
+    where = (f"the worst element ({worst['layer']} at ({c.x * ext.dbu:.2f}, {c.y * ext.dbu:.2f}), ratio "
+             f"{worst['ratio']:.2f}) lies in a pad or IO cell {cell}, whose metal the chip cannot change")
+    if case.series_fed:
+        # no pad of its own: the current leaves through a series pin, whose path in the cell is the limit
+        case.notes.append(where + ": the net has no pad and leaves through a series pin, move it to the pin "
+                          "without the resistor")
+    else:
+        case.notes.append(where + ": add a pad of this net")
 
 
 def check_views_against_chip(ext, views: list) -> list[str]:
@@ -764,9 +796,8 @@ def screen(ext, case, current_ma: float) -> list[dict]:
         need_dbu = int(math.ceil(need / ext.dbu))
         # a polygon whose bounding box is narrower than that is narrower everywhere across it: the screen fails
         # without width_check, which is slow at the large distances a big net current asks for
-        thin = next((n for n in nodes if min(ext.node_poly[n].bbox().width(), ext.node_poly[n].bbox().height())
-                     < need_dbu), None)
-        if thin is not None:
+        thin = min(nodes, key=lambda n: min(ext.node_poly[n].bbox().width(), ext.node_poly[n].bbox().height()))
+        if min(ext.node_poly[thin].bbox().width(), ext.node_poly[thin].bbox().height()) < need_dbu:
             failures.append({"element": f"{cond['name']} narrower than {need:.3f} um",
                              "box": ext.node_poly[thin].bbox()})
             continue
@@ -1089,7 +1120,7 @@ class Mesh:
                                           np.array(vg), np.array(vpair, dtype=np.int64), np.array(vlen), pairs), \
             (join_a, join_b), unions
 
-    def solve(self) -> list[dict]:
+    def solve(self, spans: list = ()) -> list[dict]:
         ext, case = self.ext, self.case
         (ha, hb, hg, hs, hcol, hlen), (va, vb, vg, vpair, vlen, pairs), (join_a, join_b), unions = self._links()
         cut_ids, cut_a, cut_b, cut_g = [], [], [], []
@@ -1203,7 +1234,30 @@ class Mesh:
         case.source_ma = self._source_currents(src_idx, alias, am, bm, current, inject_m)
         rows_h = self._h_sections(current[:n_h], hs, hcol, hlen, unions)
         rows_v = self._v_sections(current[n_h:n_h + n_v], vpair, vlen, pairs)
-        return self._worst_per_tile(rows_h + rows_v) + self._cut_rows(current[n_h + n_v:], cut_ids)
+        rows_c = self._cut_rows(current[n_h + n_v:], cut_ids)
+        case.span_worst = self._span_worst(rows_h + rows_v + rows_c, list(spans))
+        kept = self._worst_per_tile(rows_h + rows_v)
+        # a span's worst section can lose its tile to a worse one outside the span, keep it for the report
+        ids = {id(r) for r in kept + rows_c}
+        kept += [r for r in case.span_worst if r is not None and id(r) not in ids]
+        return kept + rows_c
+
+    @staticmethod
+    def _span_worst(rows: list, spans: list) -> list:
+        """The worst row whose center lies in each span (None for no span or no row), from the unreduced rows."""
+        if not rows or not any(s is not None for s in spans):
+            return [None] * len(spans)
+        cx = np.array([r["box"].center().x for r in rows])
+        cy = np.array([r["box"].center().y for r in rows])
+        ratio = np.array([r["ratio"] for r in rows])
+        found = []
+        for span in spans:
+            if span is None:
+                found.append(None)
+                continue
+            hit = np.nonzero((cx >= span.left) & (cx <= span.right) & (cy >= span.bottom) & (cy <= span.top))[0]
+            found.append(rows[int(hit[np.argmax(ratio[hit])])] if len(hit) else None)
+        return found
 
     @staticmethod
     def _source_currents(src_idx, alias, am, bm, current, inject_m) -> list[float]:
@@ -1329,7 +1383,7 @@ class Mesh:
 
 # --- check ----------------------------------------------------------------------------------------------------------
 
-def judge(ext, case, floor: float, pixel_um: float, max_nodes: int) -> None:
+def judge(ext, case, floor: float, pixel_um: float, max_nodes: int, ios: list = ()) -> None:
     if case.bound is None and not case.injections:
         case.status, case.stage = "no load", "-"
         return
@@ -1348,8 +1402,9 @@ def judge(ext, case, floor: float, pixel_um: float, max_nodes: int) -> None:
         case.rows = [{"element": f["element"], "layer": "", "width_um": None, "cuts": None, "current_ma": total,
                       "limit_ma": None, "ratio": None, "box": f["box"]} for f in failures]
         return
+    case.pad_spans = pad_spans(case, list(ios))
     mesh = Mesh(ext, case, pixel_um, max_nodes)
-    case.rows = mesh.solve()
+    case.rows = mesh.solve([pad["span"] for pad in case.pad_spans])
     unjudged = [f for f in failures if f.get("cut") is not None and not mesh.solves_cut(f["cut"])]
     if unjudged:
         case.notes.append(f"{len(unjudged)} cuts to device layers (contacts) fail the screen and are not in the "
@@ -1401,8 +1456,7 @@ def pad_lines(ext, cases, rated) -> list[str]:
         for pin in sorted(rated, key=lambda p: (p["cell"], p["pin"], p["point"])):
             row = pin.get("row")
             net = ext.nets[pin["net"]].name
-            current = fmt(row["current_ma"], 4) if row else ("no DC (joined to its pad)" if pin["series"] and
-                                                              ext.nets[pin["net"]].pads else "no current in the budget")
+            current = fmt(row["current_ma"], 4) if row else pin.get("skip", "no current in the budget")
             lines.append(f"| {pin['cell']}/{pin['pin']} | {at_um(ext, pya.Point(*pin['point']))} | {net} | {current} | "
                          f"{pin['limit_ma']} | {fmt(row['ratio'] if row else None, 2)} |")
     return lines
@@ -1557,7 +1611,8 @@ def cmd_check(args) -> None:
             warnings.append(f"{sum(lost.values())} cuts land on black boxes without pin shapes, whose metal the black "
                             f"box drops, so those connections are lost: "
                             + ", ".join(f"{k} {v}" for k, v in list(lost.items())[:5])
-                            + " (keep those cells or give them pins)")
+                            + " (keep those cells or give them pins)"
+                            + (" (the first 5000 dangling cuts looked at)" if ext.pinless_truncated else ""))
         landed = ext.lost_landings(checked)
         if landed:
             warnings.append("parent metal of a checked net lands on black boxes outside their pin shapes, so those "
@@ -1566,8 +1621,8 @@ def cmd_check(args) -> None:
                             + " (keep those cells, read their sub-blocks as black boxes, or extend their pins)")
         floor = floor_ma(stack)
         for case in cases:
-            judge(ext, case, floor[0], args.pixel, args.max_nodes)
-            case.pads = pad_table(case, ios)
+            judge(ext, case, floor[0], args.pixel, args.max_nodes, ios)
+            case.pads = pad_table(case)
             rate_pins(ext, case, rated)
             hint_io_cell(ext, case, ios)
             debug(args, start, f"{case.net.name}: {case.total_ma:.4f} mA, {case.status} at {case.stage}")

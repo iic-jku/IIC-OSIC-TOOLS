@@ -19,6 +19,7 @@ except ImportError:
     import klayout.db as pya
 
 ACTIV, CONT, M1, VIA1, M2, TM2, PASSIV = (1, 0), (6, 0), (8, 0), (19, 0), (10, 0), (134, 0), (9, 0)
+M1_RES, M3, M3_TEXT = (8, 29), (30, 0), (30, 25)
 M1_PIN, M1_TEXT, M2_PIN, M2_TEXT, TM2_TEXT = (8, 2), (8, 25), (10, 2), (10, 25), (134, 25)
 RS_M1 = 0.135  # Ohm/sq of Metal1 in the stack (sg13g2_tech.lef)
 
@@ -40,6 +41,8 @@ def write_gds(path, name, build):
     layout.dbu = 0.001
     cell = layout.create_cell(name)
     build(layout, cell)
+    renamed = [c.name for c in layout.each_cell() if "$" in c.name]
+    assert not renamed, f"{name}: cells renamed by a name clash: {renamed}"
     layout.write(path)
 
 
@@ -153,14 +156,16 @@ def two_pads(ly, c):
 
 
 def pad_neck(ly, c):
-    """A pad whose own metal narrows to 2 um of TopMetal2 (32 mA) before a 3 um strip in its IO cell (48 mA)."""
+    """A pad whose own metal narrows to 2 um of TopMetal2 (32 mA), then widens to 4 um before a 3 um strip in its IO
+    cell (48 mA): the neck is part of the pad's span but not of the IO cell or its edge."""
     io = ly.create_cell("sg13g2_IOPadVdd")
     box(io, ly, TM2, 0, 3.5, 10, 6.5)
     c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(22, 0))))
     box(c, ly, TM2, 0, 0, 20, 20)
     box(c, ly, PASSIV, 1, 1, 19, 19)
     label(c, ly, TM2_TEXT, "P", 10, 10)
-    box(c, ly, TM2, 20, 4, 22, 6)
+    box(c, ly, TM2, 20, 4, 21, 6)
+    box(c, ly, TM2, 21, 3, 22, 7)
     box(c, ly, TM2, 32, 3.5, 60, 6.5)
     label(c, ly, TM2_TEXT, "L", 59, 5)
 
@@ -197,6 +202,95 @@ def landing(ly, c):
     label(c, ly, M2_TEXT, "L", 10, 4.5)
     box(c, ly, M2, 26.5, 6, 27.5, 6.5)
     label(c, ly, M2_TEXT, "X", 26.6, 6.25)
+
+
+def pad_tile(ly, c):
+    """pad_neck plus a 1.5 um neck in the core, 2 um past the pad's span but in the same 20 um tile as its 2 um neck."""
+    io = ly.create_cell("sg13g2_IOPadVdd")
+    box(io, ly, TM2, 0, 3.5, 10, 6.5)
+    c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(22, 0))))
+    box(c, ly, TM2, 0, 0, 20, 20)
+    box(c, ly, PASSIV, 1, 1, 19, 19)
+    label(c, ly, TM2_TEXT, "P", 10, 10)
+    box(c, ly, TM2, 20, 4, 22, 6)
+    box(c, ly, TM2, 32, 3.5, 34, 6.5)
+    box(c, ly, TM2, 34, 4.25, 40, 5.75)
+    box(c, ly, TM2, 40, 3.5, 60, 6.5)
+    label(c, ly, TM2_TEXT, "L", 59, 5)
+
+
+def named_beside(ly, c):
+    """two_pads with the source label P only on each pad's metal beside its opening, none inside."""
+    io = ly.create_cell("sg13g2_IOPadVdd")
+    box(io, ly, TM2, 0, 4, 10, 6)
+    for x in (10, 100):
+        c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(x, 0))))
+    for x in (0, 110):
+        box(c, ly, TM2, x, 0, x + 10, 10)
+        box(c, ly, PASSIV, x + 1, 1, x + 9, 9)
+    for x in (0.5, 119.5):
+        label(c, ly, TM2_TEXT, "P", x, 0.5)
+    box(c, ly, TM2, 20, 3.5, 100, 6.5)
+    label(c, ly, TM2_TEXT, "L", 30, 5)
+
+
+def two_analog(ly, c):
+    """Two analog IO cells, each with its pad, joined by a 2 um TopMetal2 line with the load in the middle."""
+    io = ly.create_cell("sg13g2_IOPadAnalog")
+    box(io, ly, TM2, 0, 0, 20, 6)
+    label(io, ly, TM2_TEXT, "pad", 10, 3)
+    for x in (0, 100):
+        c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(x, 0))))
+    box(c, ly, TM2, -14, -4, 0, 10)
+    box(c, ly, PASSIV, -13, -3, -1, 9)
+    box(c, ly, TM2, 120, -4, 134, 10)
+    box(c, ly, PASSIV, 121, -3, 133, 9)
+    label(c, ly, TM2_TEXT, "P", -7, 3)
+    box(c, ly, TM2, 20, 2, 100, 4)
+    label(c, ly, TM2_TEXT, "Q", 60, 3)
+
+
+def own_pad(ly, c):
+    """An analog IO cell whose padres label sits on its pad's metal: the chip joins padres to its own pad."""
+    io = ly.create_cell("sg13g2_IOPadAnalog")
+    box(io, ly, TM2, 0, 0, 20, 6)
+    label(io, ly, TM2_TEXT, "pad", 10, 3)
+    label(io, ly, TM2_TEXT, "padres", 15, 3)
+    c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans()))
+    box(c, ly, TM2, -14, -4, 0, 10)
+    box(c, ly, PASSIV, -13, -3, -1, 9)
+    label(c, ly, TM2_TEXT, "P", -7, 3)
+    box(c, ly, TM2, 20, 1, 60, 5)
+    label(c, ly, TM2_TEXT, "Q", 59, 3)
+
+
+def tie(ly, c):
+    """A leaf black box whose Metal1 bar carries a resistor marker between its pins A and B, wired to NA and NB."""
+    bb = ly.create_cell("tiec")
+    box(bb, ly, M1, 0, 0, 10, 1)
+    box(bb, ly, M1_RES, 4, 0, 6, 1)
+    box(bb, ly, M1_PIN, 0, 0, 1, 1)
+    label(bb, ly, M1_TEXT, "A", 0.5, 0.5)
+    box(bb, ly, M1_PIN, 9, 0, 10, 1)
+    label(bb, ly, M1_TEXT, "B", 9.5, 0.5)
+    c.insert(pya.DCellInstArray(bb.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M1, 10, 0, 20.5, 1)
+    label(c, ly, M1_TEXT, "NA", 11, 0.5)
+    box(c, ly, M1, 29.5, 0, 40, 1)
+    label(c, ly, M1_TEXT, "NB", 39, 0.5)
+
+
+def write_analog_real(path):
+    """IHP's sg13g2_IOPadAnalog from the PDK with a Metal3 wire from its padres pin to the load label L."""
+    layout = pya.Layout()
+    layout.read(os.path.join(os.environ["PDK_ROOT"], "ihp-sg13g2", "libs.ref", "sg13g2_io", "gds", "sg13g2_io.gds"))
+    top = layout.create_cell("analog_real")
+    top.insert(pya.DCellInstArray(layout.cell("sg13g2_IOPadAnalog").cell_index(), pya.DTrans()))
+    box(top, layout, M3, 57.3, 179.5, 57.9, 200)
+    label(top, layout, M3_TEXT, "L", 57.6, 199.5)
+    options = pya.SaveLayoutOptions()
+    options.add_cell(top.cell_index())
+    layout.write(path, options)
 
 
 def rail(ly, c):
@@ -362,6 +456,50 @@ def main():
     chk.expect(any("lb 1" in w for w in body.get("warnings", [])) and
                not any("lb 2" in w for w in body.get("warnings", [])),
                f"landing: warnings {body.get('warnings')}, want lb once")
+    # the pad's limit comes from the unreduced rows of its span: its 2 um neck (32 mA, 33 mA there) is the limit
+    # although a narrower neck outside the span shares its 20 um tile, and the fail asks for another pad
+    body = check_case("pad_tile", pad_tile, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 33, source: test}\n",
+                      1, "fail", "solve", net="P")
+    entry = net_of(body, "P") or {}
+    pads = entry.get("pads", [])
+    chk.expect(len(pads) == 1 and pads[0]["limit_ma"] is not None and abs(pads[0]["limit_ma"] - 32) < 0.05 * 32,
+               f"pad_tile: pads {pads}, want one with a limit of 32 mA")
+    chk.expect(any("add a pad" in n for n in entry.get("notes", [])), f"pad_tile: notes {entry.get('notes')}")
+    # a named source beside the openings makes each opening of its polygon a source of its own
+    body = check_case("named_beside", named_beside, "nets:\n  P:\n    sources: [P]\n    loads:\n"
+                      "      - {label: L, current_ma: 45, source: test}\n", 1, "fail", "solve", net="P")
+    pads = sorted((net_of(body, "P") or {}).get("pads", []), key=lambda p: p["at_um"][0])
+    chk.expect(len(pads) == 2 and 0.74 < pads[0]["current_ma"] / 45 < 0.80
+               and all(p["limit_ma"] and abs(p["limit_ma"] - 32) < 0.05 * 32 for p in pads),
+               f"named_beside: pads {pads}, want two, 74 to 80 % on the first, limits of 32 mA")
+    # two analog pads share 40 mA: each pad pin is held against its own pad's current, not the net's 40 mA
+    body = check_case("two_analog", two_analog, "nets:\n  P:\n    loads:\n      - {label: Q, current_ma: 40, source: test}\n",
+                      0, "pass", "solve", net="P")
+    ratios = [p["ratio"] for p in body.get("rated_pins", []) if p["pin"].endswith("/pad")]
+    chk.expect(len(ratios) == 2 and all(abs(r - 20 / 27) < 0.05 for r in ratios),
+               f"two_analog: pad pin ratios {ratios}, want about {20 / 27:.3f} each")
+    # padres joined to its own pad carries no DC and is not rated
+    body = check_case("own_pad", own_pad, "nets:\n  P:\n    loads:\n      - {label: Q, current_ma: 20, source: test}\n",
+                      0, "pass", "screen", net="P")
+    padres = [p for p in body.get("rated_pins", []) if p["pin"].endswith("/padres")]
+    chk.expect(len(padres) == 1 and padres[0]["current_ma"] is None,
+               f"own_pad: padres {padres}, want it unrated")
+    # a resistor marker in a leaf black box keeps its two pins apart, so NB is no load of NA
+    body = check_case("tie", tie, "black_box: [tiec]\nnets:\n  NA:\n    sources: [NA]\n    loads:\n"
+                      "      - {label: NB, current_ma: 0.2, source: test}\n", 2)
+    chk.expect("not on this net" in body.get("error", ""), f"tie: {body.get('error')}")
+    # IHP's analog pad: its padres pin reaches its Metal2 through one Via2, so 0.5 mA entered on Metal3 fails at
+    # that via (0.4 mA) although the pin's rating is 0.6 mA, and the note asks to move the net to pad
+    real = os.path.join(out, "analog_real.gds")
+    write_analog_real(real)
+    write_text(os.path.join(out, "analog_real.yaml"),
+               "nets:\n  L:\n    loads:\n      - {label: L, current_ma: 0.5, source: test}\n")
+    code, body, err = run(["check", *common, "-c", "analog_real", "-b", os.path.join(out, "analog_real.yaml"), real])
+    entry = net_of(body, "L") or {}
+    notes = " ".join(entry.get("notes", []))
+    chk.expect(code == 1 and entry.get("worst_ratio") is not None and abs(entry["worst_ratio"] - 1.25) < 0.03
+               and "move it to the pin without the resistor" in notes and "add a pad" not in notes,
+               f"analog_real: exit {code}, ratio {entry.get('worst_ratio')}, notes {entry.get('notes')} {err.strip()}")
     # the analog pad: 1 mA on padres (0.6 mA) fails, the net solved from the padres pin as its source, and 30 mA on
     # pad (27 mA) fails although its wide metal passes the screen
     analog = "nets:\n  L:\n    loads:\n      - {label: L, current_ma: %s, source: test}\n" \

@@ -38,8 +38,8 @@ Terminals are the nodes where a net meets a device or the outside:
   - pin shapes of black-box instances
 
 A black-box cell is not read. Only its pin shapes (the pin datatype, named by the label inside them, in a leaf cell
-grown by its shapes of their layer that overlap them) are added to the conductors at every instance, so the wiring
-of the parent still connects to them. Parent metal on a black box's metal outside its pins loses that connection: it is
+grown to the merged metal of their conductor that they sit on) are added to the conductors at every instance, so
+the wiring of the parent still connects to them. Parent metal on a black box's metal outside its pins loses that connection: it is
 counted per cell (cells placed at most 50 times), and so are dangling cuts on black boxes without any pin shape.
 """
 
@@ -174,6 +174,7 @@ class Extraction:
         self.labels: list[tuple[str, int, int, int, int, int]] = []  # text, conductor, x, y, node, cell depth
         self.pads: list[tuple[int, object]] = []  # node, pad region (polygon under the passivation opening)
         self.pinless: set[int] = set()  # black-box cells without pin shapes, which leave nothing behind
+        self.pinless_truncated = False  # cuts_on_pinless_black_boxes looked at only the first cuts
         self.cell_pins: dict = {}  # black-box cell index: [(pin name, conductor, polygon)] in cell coordinates
         self.lost_spots: list[tuple] = []  # (cell, conductor, x, y) of each overlap of parent and non-pin metal
 
@@ -257,23 +258,32 @@ class Extraction:
         return self._grow_pins(cell, pins)
 
     def _grow_pins(self, cell, pins: list) -> list:
-        """Grow the pin shapes of a leaf cell by the cell's shapes of their layer that overlap them.
+        """Grow the pin shapes of a leaf cell to the merged metal of their conductor that they sit on.
 
         The GDS pin shapes of IHP's standard cells cover only part of their LEF pins, and a router lands on the rest.
-        Inside a black box a pin is one ideal node, so its metal is too. Macros (cells with subcells) keep their pin
-        shapes: growing them pulls their internal grid into the mesh, and the landing check covers them.
+        Inside a black box a pin is one ideal node, so its metal is too. The metal is the conductor as derived for the
+        nets (minus slits and device bodies), so two pins across a resistor stay apart. Macros (cells with subcells)
+        keep their pin shapes: growing them pulls their internal grid into the mesh, and the landing check covers them.
         """
         if cell.child_cells():
             return pins
         grown = []
-        metal = {}
+        by_cond = defaultdict(list)
         for name, ci, poly in pins:
-            if ci not in metal:
-                metal[ci] = self._region(self.conductors[ci]["layers"], cell)
-                metal[ci].merged_semantics = False
-            own = pya.Region(poly)
-            for g in (metal[ci].overlapping(own) + own).merged().each():
-                grown.append((name, ci, g))
+            by_cond[ci].append((name, poly))
+        for ci, items in by_cond.items():
+            cond = self.conductors[ci]
+            metal = self._region(cond["layers"], cell)
+            if cond.get("minus"):
+                metal -= self._region(cond["minus"], cell)
+            if cond.get("body"):
+                metal -= self._region(cond["body"], cell)
+            metal.merge()
+            near = metal.interacting(pya.Region([poly for _name, poly in items]))
+            for name, poly in items:
+                own = pya.Region(poly)
+                for g in (near.interacting(own) + own).merged().each():
+                    grown.append((name, ci, g))
         return grown
 
     def _name_by_connectivity(self, cell, pins: list) -> list:
@@ -597,8 +607,11 @@ class Extraction:
         """Of these cuts, those on a black-box cell without pin shapes, by cell name. The parent wires into such a
         cell, and the black box drops that metal, so keep the cell or give it pins. Only the first ``limit`` cuts."""
         found = defaultdict(int)
+        self.pinless_truncated = len(cuts) > limit
         if not self.pinless:
             return found
+        # a pinless cell inside a black box that has pins is that black box's business, not the parent's
+        inside = sorted(self.black_box - self.pinless)
         for c in cuts[:limit]:
             x, y = self.cut_center[c]
             spec = self.cut_specs[self.cut_spec[c]]
@@ -608,6 +621,8 @@ class Extraction:
             layers = [li for li in layers if li is not None]
             it = self.top.begin_instances_rec_touching(pya.Box(x, y, x, y))
             it.targets = sorted(self.pinless)
+            if inside:
+                it.unselect_cells(inside)
             names = set()
             while not it.at_end():
                 # only where the cell has metal of the missing conductor under the cut, not anywhere in its box

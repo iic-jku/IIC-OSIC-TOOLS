@@ -130,6 +130,7 @@ def summary_body(findings: list, ext, nets: int) -> dict:
         "by_net": dict(by_net.most_common()),
         "dangling_cuts": dict(sorted(dangling_by_layer.items())),
         "dangling_on_pinless_black_boxes": ext.cuts_on_pinless_black_boxes(dangling),
+        "dangling_checked_for_black_boxes": min(len(dangling), 5000),
         "parent_on_black_box_metal": ext.lost_landings(),
         "unattached_labels": sorted({lab[0] for lab in ext.unattached_labels()}),
     }
@@ -154,8 +155,8 @@ def report_lines(body: dict, findings: list, limit: int, header: list) -> list:
         lines.append("Cuts that miss a conductor on one side (not checked): "
                      + ", ".join(f"{k} {v}" for k, v in body["dangling_cuts"].items()))
     if body["dangling_on_pinless_black_boxes"]:
-        lines.append("  of them on black boxes without pin shapes, whose metal the black box drops (keep them with "
-                     "-k or give them pins): " + ", ".join(f"{k} {v}" for k, v in
+        lines.append(f"  of the first {body['dangling_checked_for_black_boxes']}, on black boxes without pin "
+                     "shapes, whose metal the black box drops (keep them with -k or give them pins): " + ", ".join(f"{k} {v}" for k, v in
                                                          list(body["dangling_on_pinless_black_boxes"].items())[:10]))
     if body["parent_on_black_box_metal"]:
         lines.append("Parent metal on black boxes outside their pin shapes, a connection the black box drops (keep "

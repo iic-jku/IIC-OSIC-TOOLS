@@ -38,6 +38,8 @@ def case(out_dir, name, build):
     layout.dbu = 0.001
     cell = layout.create_cell(name)
     build(cell, layout)
+    renamed = [c.name for c in layout.each_cell() if "$" in c.name]
+    assert not renamed, f"case {name}: cells renamed by a name clash: {renamed}"
     path = os.path.join(out_dir, f"{name}.gds")
     layout.write(path)
     return path
@@ -135,7 +137,7 @@ def pinless(c, ly):
 def ring(c, ly):
     # a black-box ring without pin shapes around a via that misses its Metal2: the ring's box holds the via, its
     # metal does not, so the via dangles on its own and the ring is not named
-    cell = ly.create_cell("ring")
+    cell = ly.create_cell("sealr")
     for x1, y1, x2, y2 in ((-5, -5, 35, -4), (-5, 4, 35, 5), (-5, -5, -4, 5), (34, -5, 35, 5)):
         box(cell, ly, M2, x1, y1, x2, y2)
     c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans()))
@@ -153,6 +155,70 @@ def grown(c, ly):
     box(c, ly, M2, 0, 2, 20.6, 2.5)
     via(c, ly, 20.3, 2.25)
     label(c, ly, M2_TEXT, "B", 0.25, 2.25)
+
+
+def grown_merged(c, ly):
+    # as grown, but the stripe is two raw shapes and the pin shape overlaps only the upper one: the pin grows to
+    # the merged metal, so the via on the lower shape still reaches it
+    cell = ly.create_cell("bbm")
+    box(cell, ly, M1, 0, 6, 2, 10)
+    box(cell, ly, M1, 0, 0, 2, 6.5)
+    box(cell, ly, M1_PIN, 0, 8, 2, 10)
+    label(cell, ly, M1_TEXT, "A", 1, 9)
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 2, 20.6, 2.5)
+    via(c, ly, 20.3, 2.25)
+    label(c, ly, M2_TEXT, "B", 0.25, 2.25)
+
+
+def macro_landing(c, ly):
+    # a macro (it has a subcell, so its pins do not grow): strap A lands on its first stripe below the pin shape
+    # and touches no pin, strap B overlaps the second stripe over its pin shape and beyond it, so only A is lost
+    sub = ly.create_cell("macl_sub")
+    box(sub, ly, M1, 0, 0, 1, 1)
+    mac = ly.create_cell("macl")
+    mac.insert(pya.DCellInstArray(sub.cell_index(), pya.DTrans(pya.DVector(4, 4))))
+    box(mac, ly, M2, 0, 0, 2, 10)
+    box(mac, ly, M2_PIN, 0, 6, 2, 10)
+    label(mac, ly, M2_TEXT, "VDD", 1, 8)
+    box(mac, ly, M2, 8, 0, 10, 10)
+    box(mac, ly, M2_PIN, 8, 0, 10, 4)
+    label(mac, ly, M2_TEXT, "VSS", 9, 2)
+    c.insert(pya.DCellInstArray(mac.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    box(c, ly, M2, 0, 2, 21, 3)
+    label(c, ly, M2_TEXT, "A", 0.25, 2.5)
+    box(c, ly, M2, 24, 3, 29, 6)
+    label(c, ly, M2_TEXT, "B", 24.25, 4.5)
+
+
+def many(c, ly):
+    # a cell placed 51 times, one strap over all of their non-pin stripes: above the landing check's 50
+    cell = ly.create_cell("manyc")
+    box(cell, ly, M2, 0, 0, 1, 1)
+    box(cell, ly, M2_PIN, 0, 0, 1, 1)
+    label(cell, ly, M2_TEXT, "P", 0.5, 0.5)
+    box(cell, ly, M2, 2, 0, 3, 3)
+    for k in range(51):
+        c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(4 * k, 0))))
+    box(c, ly, M2, 0, 2, 204, 2.5)
+    label(c, ly, M2_TEXT, "S", 0.25, 2.25)
+
+
+def pinless_inside(c, ly):
+    # a via that misses its Metal2 over a pinless cell inside a macro that has pins: the macro's inside is not the
+    # parent's, so the pinless cell is not named
+    fill = ly.create_cell("fillp")
+    box(fill, ly, M2, 0, 0, 2, 2)
+    mac = ly.create_cell("macp")
+    box(mac, ly, M2, 8, 0, 10, 10)
+    box(mac, ly, M2_PIN, 8, 0, 10, 10)
+    label(mac, ly, M2_TEXT, "VDD", 9, 5)
+    mac.insert(pya.DCellInstArray(fill.cell_index(), pya.DTrans()))
+    c.insert(pya.DCellInstArray(mac.cell_index(), pya.DTrans(pya.DVector(20, 0))))
+    c.insert(pya.DCellInstArray(fill.cell_index(), pya.DTrans(pya.DVector(60, 0))))  # so fillp is a known black box
+    box(c, ly, M1, 0, 0, 22, 0.5)
+    via(c, ly, 21, 0.25)
+    label(c, ly, M1_TEXT, "A", 0.25, 0.25)
 
 
 def landing(c, ly):
@@ -189,10 +255,14 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("dangling", dangling, 0, 0, 1, []),
     ("black_box", black_box, 0, 0, 0, ["-b", "bb"]),
     ("pinless", pinless, 0, 0, 1, ["-b", "nopins"]),
-    ("ring", ring, 0, 0, 1, ["-b", "ring"]),
+    ("ring", ring, 0, 0, 1, ["-b", "sealr"]),
     ("grown", grown, 1, 0, 0, ["-b", "bbg"]),
     ("landing", landing, 0, 0, 0, ["-b", "bbl"]),
     ("landing_pin", landing_pin, 0, 0, 0, ["-b", "bbp"]),
+    ("grown_merged", grown_merged, 1, 0, 0, ["-b", "bbm"]),
+    ("macro_landing", macro_landing, 0, 0, 0, ["-b", "macl"]),
+    ("many", many, 0, 0, 0, ["-b", "manyc"]),
+    ("pinless_inside", pinless_inside, 0, 0, 1, ["-b", "macp", "-b", "fillp"]),
 ]
 
 def run(args):
@@ -229,7 +299,13 @@ def main():
         elif name == "landing" and body.get("parent_on_black_box_metal") != {"bbl": 1}:
             print(f"[ERROR] case landing: {body.get('parent_on_black_box_metal')}, want the cell bbl once")
             errors += 1
-        elif name != "landing" and body.get("parent_on_black_box_metal"):
+        elif name == "macro_landing" and body.get("parent_on_black_box_metal") != {"macl": 1}:
+            print(f"[ERROR] case macro_landing: {body.get('parent_on_black_box_metal')}, want the cell macl once")
+            errors += 1
+        elif name == "pinless_inside" and body.get("dangling_on_pinless_black_boxes"):
+            print(f"[ERROR] case pinless_inside: {body.get('dangling_on_pinless_black_boxes')}, want none")
+            errors += 1
+        elif name not in ("landing", "macro_landing") and body.get("parent_on_black_box_metal"):
             print(f"[ERROR] case {name}: parent metal on black boxes {body.get('parent_on_black_box_metal')}")
             errors += 1
     # --strict fails on a cut with room, and only then
