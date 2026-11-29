@@ -21,7 +21,7 @@
   commit: 23c3867bb9c227ec395e2812b318379ffb9a0df9
 - name: door
   repo: https://github.com/IHP-GmbH/Door.git
-  commit: 102f605665bbc7e289a5cfdfbb36c5838b9b4b2e
+  commit: 92af12c8f8f124e2c270e17ed421b34289671671
 - name: gaw3-xschem
   repo: https://github.com/StefanSchippers/xschem-gaw.git
   commit: 731be0d9c99e33d66ab6ba074fcf598c940fa02d
@@ -30,7 +30,7 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: 39bd39022684411317f5903dd8c0723b22e3618f
+  commit: caeeb5f29b98f34a96dab759246a8c478663e17f
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
   commit: c21051d6e5a18b70d0ef7ce398758d7fbec5068e
@@ -42,23 +42,23 @@
   commit: 00da9c3e6ceff056248e3451dd6fd3210d6ceec9
 - name: ics55_openpdk
   repo: https://github.com/ckdur/icsprout55-openpdk.git
-  commit: efc7dfd61023f27cd3778f0dd7b19b63aa7bb17e
+  commit: 751060ab44e6340b1e6775180d7612375dd25f9e
 - name: ics55_pdk
   repo: https://github.com/openecos-projects/icsprout55-pdk.git
-  commit: 10054695f86cf26a96ea8aba69f7ec414afde593
+  commit: daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e
   hold: the Liberty and GDS release assets are pinned by tag (ICS55_PDK_ASSET_TAG in open_pdks/scripts/install_ics55.sh) and checked against the SHA-256 list of this commit, bump together
 - name: irsim
   repo: https://github.com/rtimothyedwards/irsim.git
   commit: 037a1b97086ef8425bdd9379e38f6aada4f327e7
 - name: iverilog
   repo: https://github.com/steveicarus/iverilog.git
-  commit: 24acba16baba765484df7b3f29c8fa931c10e6ec
+  commit: a2f4a3ac1bb7b63722787c93db3ecf60b2ea52ec
 - name: kactus2
   repo: https://github.com/kactus2/kactus2dev.git
   commit: v3.14.2
 - name: kepler-formal
   repo: https://github.com/keplertech/kepler-formal.git
-  commit: ae3b53892cedfddcd56d0dd0dc70c98c38075e95
+  commit: 3f1648b8981367ab5656c1d3a287421596e8c606
 - name: klayout
   repo: https://github.com/KLayout/klayout.git
   commit: v0.30.14-1
@@ -67,13 +67,13 @@
   commit: b3ed0cebfe5d5922f3484aabd32aed452b8433ea
 - name: magic
   repo: https://github.com/rtimothyedwards/magic.git
-  commit: 8.3.708
+  commit: 8.3.709
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
   commit: 1.5.334
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: c54af70bc479eebfbf3df546eb86a4b8f694bc20
+  commit: 87109b99fcd2b64561ec79bc13aa699a56322ae2
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -85,7 +85,7 @@
   commit: r1.23.1
 - name: open_pdks
   repo: https://github.com/RTimothyEdwards/open_pdks.git
-  commit: 1689ac3f2dc763876eaf967227c7dfe831b031ae
+  commit: 2fdf40d5736413bb321c31418462aefc17b919b8
   hold: sky130A and gf180mcuD are installed through ciel, bump together with the PDK versions LibreLane expects
 - name: opencdc
   repo: https://github.com/Ayoubbelguellaoui/CDC.git
@@ -95,10 +95,10 @@
   commit: f1d021db79acbd644ebcc899247bec72d0f55f9d
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 9a6ae2e63d27b768cc9c090e42a367dd00677b54
+  commit: 66a862c61e21698ea618ff16f5070f7dfae29938
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
-  commit: 7aee0ab06c2d77b794ed8ae8f21883af676ce8d0
+  commit: 8ba54e723175036fbe1a3541c7a1141cfc4f83b9
 - name: openroad-librelane
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
   commit: c4d317e4fa2398b9880920a1411c20258a2175a9
@@ -115,13 +115,13 @@
   commit: 17fba2638142baa4dc6e2a0b18cb1cd542017e16
 - name: palace
   repo: https://github.com/awslabs/palace.git
-  commit: e6802b482d7ef9801946fccac757b8703abfea66
+  commit: b816d6edbd648ebdbd4bc29a81ae638016a263dc
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 2d12005ab9703ff60603d7ae91dca254939e671f
 - name: pyopus
   repo: https://codeberg.org/arpadbuermen/PyOPUS.git
-  commit: 9b3c6ab584f87ac8efd857c6d6bd5c337e50f74a
+  commit: 12253943081e937c1eeee563cefbe2188a32aa24
 - name: qflow
   repo: https://github.com/RTimothyEdwards/qflow.git
   commit: 52ecda1053bcbd2f6ec88b8379c8179e2a849f7a
@@ -148,7 +148,7 @@
   commit: 9c61d29846d8521d9487a57739330f9682d5b542
 - name: slang
   repo: https://github.com/MikePopoloski/slang.git
-  commit: c441ab91ca32512700ab46c62463257a08e4ccc9
+  commit: 8970e0b1e3a9a142817e62079ea3c3b22ac3def0
 - name: slang-yosys-plugin
   repo: https://github.com/povik/yosys-slang.git
   commit: 35b689f58d20de64b2ea5a933e1f48d1383de104
@@ -157,10 +157,10 @@
   commit: 668b9a6a1b474f7b5181b5caed915e8d0a1505bd
 - name: spike
   repo: https://github.com/riscv-software-src/riscv-isa-sim.git
-  commit: 6e18887745c63f33048e4be3d880c65a72aad0df
+  commit: c54717c22e89de5338e2b30ec540b7035ac6c634
 - name: surelog
   repo: https://github.com/chipsalliance/Surelog.git
-  commit: v1.90
+  commit: v1.92
 - name: surfer
   repo: https://gitlab.com/surfer-project/surfer.git
   commit: v0.7.0
@@ -175,7 +175,7 @@
   commit: 0.13.10
 - name: vacask
   repo: https://codeberg.org/arpadbuermen/VACASK.git
-  commit: 2a432c7ce8f1ace6a709c6090dcd3efa7e9a9491
+  commit: 560fb67738109e50431cd9167fece17abf2a44c3
 - name: verilator
   repo: https://github.com/verilator/verilator.git
   commit: v5.054
@@ -187,7 +187,7 @@
   commit: eab56ebad351650b4050fcde85cda9919844ed58
 - name: xschem
   repo: https://github.com/StefanSchippers/xschem.git
-  commit: 83c7a06ce8c075f53c84c444dbdc482eb212b5c5
+  commit: 8d8999f9f6fd73cd14ed34e4d61b613f69e88574
 - name: xyce
   repo: https://github.com/Xyce/Xyce.git
   commit: Release-7.10.0
@@ -197,7 +197,7 @@
   hold: Xyce builds against the Trilinos 12.12 series
 - name: yices2
   repo: https://github.com/SRI-CSL/yices2.git
-  commit: 821be75e3a818a1e5f006665f7fbd978c10949b3
+  commit: ff992c1b568647aa7de12f4709f19d891fa34930
 - name: yosys
   repo: https://github.com/YosysHQ/yosys.git
   commit: v0.71
