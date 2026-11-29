@@ -792,6 +792,8 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		# default and then requires a labelled layout net for every schematic port. It always names the substrate SUB, so a
 		# bulk pin such as VPW of an untapped standard cell can never match. check_ports=false keeps the port handling of
 		# Magic+Netgen LVS. The other switches below match what the wrapper would pass.
+		# combine=true (run_lvs.py --combine) folds parallel devices into one in both netlists. The deck defaults to false,
+		# and then every finger of a multi-finger MOS (nf > 1) is a device of its own and cannot match the schematic.
 		# The metal stack follows the variant letter of the PDK name (e.g. gf180mcuD -> D), with D as fallback.
 		GF180_VARIANT=$(printf '%s' "$PDK" | sed 's/.*[Gg][Ff]180[Mm][Cc][Uu]//' | cut -c1 | tr 'a-z' 'A-Z')
 		case "$GF180_VARIANT" in
@@ -814,6 +816,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 			-rd spice_net_names=true \
 			-rd spice_comments=false \
 			-rd check_ports=false \
+			-rd combine=true \
 			> "$KLAYOUT_LOG" 2>&1
 	elif echo "$PDK" | grep -q -i "asap7"; then
 		# The asap7 deck compares the standard cells inside a design at transistor level, except those whose layout does

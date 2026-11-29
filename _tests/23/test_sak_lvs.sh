@@ -344,6 +344,17 @@ SED_CDL=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s/$
 lvs_error_classes "gf180" "w"
 lvs_schematic "gf180" 's/^W=0.82u$/W=1.64u/'
 
+# an NMOS with 4 fingers: one device with nf=4 in the schematic, four parallel devices in the layout, which the KLayout
+# deck folds into one only with combine=true. With the width doubled both engines still have to fail.
+W8=$W/nf4
+mkdir -p "$W8/wide"
+check "gf180: -k xschem schematic with 4 fingers + GDS" 0 "$SAK" -k -s "$D/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8"
+check "gf180: -m xschem schematic with 4 fingers + GDS" 0 "$SAK" -m -s "$D/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8"
+if mutate w "$D/nf4.sch" "$W8/wide/nf4.sch" 's/^W=1.68u$/W=3.36u/'; then
+    check "gf180: -k 4 fingers with the width doubled" 1 "$SAK" -k -s "$W8/wide/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8/wide"
+    check "gf180: -m 4 fingers with the width doubled" 1 "$SAK" -m -s "$W8/wide/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8/wide"
+fi
+
 # ============================================================================
 # sky130A
 # note: the Magic+Netgen run for a .sch schematic and a .mag layout is covered by test 02
