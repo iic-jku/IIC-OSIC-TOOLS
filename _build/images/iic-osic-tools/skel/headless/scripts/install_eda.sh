@@ -115,6 +115,16 @@ LIBRELANE_TOOLBOX="${LIBRELANE_SITE}/librelane/common/toolbox.py"
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-get-lib-voltage-gzip.patch
 python3 -m py_compile "$LIBRELANE_TOOLBOX"
 
+# librelane runs its Yosys scripts with plain python3 as soon as a pyosys
+# module is importable there, and pip installs a pyosys wheel as a dependency
+# of nl2bench (fault-dft). That wheel has no ghdl and slang plugins and is not
+# the Yosys built for the image, so make librelane prefer "yosys -y" (see the
+# patch header). Test 07 fails without this. Like the patch above, it stops
+# the build when a librelane bump changes the patched code.
+echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
+patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
+python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
+
 # The five packages pulling in PySide6 (chipify, prep-ic, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
 # PySide6-Essentials. The rest is not imported by anything in the image, so
