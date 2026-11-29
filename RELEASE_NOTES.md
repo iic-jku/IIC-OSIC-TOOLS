@@ -4,14 +4,17 @@ This document summarizes the most important changes of the individual releases o
 
 ## 2026.12
 
+* [Adding] [`xezim`](https://github.com/aionhw/xezim) `0.11.7`, a SystemVerilog simulator with UVM, DPI, VPI and a `cocotb` runner (`import xezim_runner`)
 * [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current of each pad and holds the rated pins of the IO cells against their ratings, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
+* [Update] `kpex` `0.12.0` (was `klayout-pex` `0.11.1`)
+* [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*` `0.3.0`
 
 ## 2026.11
 
 * [Adding] [`prep-ic`](https://github.com/iic-jku/prep-ic), a GUI and Python API to plan the pad ring, pinout and early floorplan of an IC
 * [Adding] `KQCircuits` for standalone layout generation and simulation input export
-* [Adding] `kpex-plugin-kqcircuits` `0.3.0`, a development scaffold that does not translate scenes yet
+* [Adding] `klayout-pex-plugin-kqcircuits` `0.1.1`, a development scaffold that does not translate scenes yet
 * [Adding] KLayout plugin [`klayout_em_export`](https://github.com/VolkerMuehlhaus/klayout_em_export) (menu `EM`), which sets up a Palace or openEMS simulation of a layout region
 * [Adding] the UVM 2020-3.2 library for Verilator in `$UVM_HOME`
 * [Adding] `universal-ctags` for go-to-definition in editors
@@ -28,8 +31,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `sak-drc.sh -j <n>` limits the number of KLayout DRC processes (default `min(4, nproc)`), and a crashed rule deck exits with 7
 * [Update] `sak-pex.sh -k` extracts with the `kpex` 2.5D engine instead of Magic, with the new options `-S` (schematic for the device check), `-R` (full-RC reduction) and `-g` (substrate tie net)
 * [Update] `sak-pex.sh -c <fF>` sets the capacitance threshold of the Magic engine, below which a parasitic capacitor is left out of the netlist (default `0.01`, the 10 aF it used before)
-* [Update] `kpex` `0.12.0` (was `klayout-pex` `0.6.8`), with non-rectangular capacitance extraction, updated PDK coefficients and `kpex calibrate`
-* [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*` `0.3.0`
+* [Update] `klayout-pex` `0.11.1` (was `0.6.8`), with non-rectangular capacitance extraction, updated PDK coefficients and `kpex calibrate`
 * [Update] `kpex` retains unmapped LVS devices in netlists with `--unmapped-devices keep`, with simulation models supplied separately
 * [Update] FasterCap `6.4.0` (was `6.0.7`) from the [IIC-JKU fork](https://github.com/iic-jku/FasterCap), with BLAS acceleration and full-precision JSON reports (`--report`)
 * [Update] `yosys` `0.71` with `eqy`, `sby`, `mcy` and the GHDL and Slang plugins, which no longer drops a unary operator in front of a size cast

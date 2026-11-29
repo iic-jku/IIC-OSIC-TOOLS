@@ -321,6 +321,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [vlog2verilog](https://github.com/RTimothyEdwards/qflow) Verilog file conversion
 - [vlsirtools](https://github.com/Vlsir/Vlsir) interchange formats for chip design.
 - [xcircuit](https://github.com/RTimothyEdwards/XCircuit) schematic editor
+- [xezim](https://github.com/aionhw/xezim) SystemVerilog simulator (IEEE 1800-2023, UVM, DPI and VPI, `cocotb` runner `xezim_runner`)
 - [xschem](https://github.com/StefanSchippers/xschem) schematic editor
 - [xyce](https://github.com/Xyce/Xyce) fast parallel SPICE simulator
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
