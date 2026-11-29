@@ -254,7 +254,7 @@ def stack_layers(stack: dict) -> set:
     """The layers that make up the conductors, device bodies and cuts of a stack (not pins, labels or markers)."""
     layers = set()
     for item in stack["conductors"] + stack["cuts"]:
-        for key in ("layers", "minus", "body", "and_layers", "terminal_with"):
+        for key in ("layers", "minus", "body", "metal_body", "and_layers", "terminal_with"):
             layers.update(tuple(spec) for spec in item.get(key) or [])
     return layers
 

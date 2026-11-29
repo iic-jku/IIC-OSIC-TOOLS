@@ -333,6 +333,24 @@ def split_pin(ly, c):
     label(c, ly, M2_TEXT, "S", 0.5, 4.5)
 
 
+def metal_res(ly, c):
+    """A 20 um Metal1 line, 1 um wide, with a resistor marker across its middle between the source S and the load L."""
+    box(c, ly, M1, 0, 0, 20, 1)
+    box(c, ly, M1_RES, 9, 0, 11, 1)
+    label(c, ly, M1_TEXT, "S", 0.5, 0.5)
+    label(c, ly, M1_TEXT, "L", 19.5, 0.5)
+
+
+def sky_ring(ly, c):
+    """sky130A: a met3 plate whose island, the source S, sits inside a ring-shaped metal resistor marker (as in the
+    supply pads of sky130_fd_io), with the load L outside the ring."""
+    box(c, ly, (70, 20), 0, 0, 20, 20)
+    for x1, y1, x2, y2 in ((7.9, 7.9, 12.1, 8), (7.9, 12, 12.1, 12.1), (7.9, 8, 8, 12), (12, 8, 12.1, 12)):
+        box(c, ly, (70, 13), x1, y1, x2, y2)
+    label(c, ly, (70, 5), "S", 10, 10)
+    label(c, ly, (70, 5), "L", 19.5, 10)
+
+
 def sky_strip(ly, c):
     """sky130A: a 20 um met1 line, 0.5 um wide, source S and load L at its ends."""
     box(c, ly, (68, 20), 0, 0, 20, 0.5)
@@ -675,6 +693,9 @@ def main():
     code, body, err = run(["check", "--json", "-t", "asap7", "-w", out, "-v", vm_view, "-s", "active", vm_gds])
     chk.expect(code == 3, f"PDK without a metal stack: exit {code}, want 3")
 
+    # a metal resistor is metal: the current flows through it and its 1 um of Metal1 (1 mA) is judged, 1.2 mA is 1.2
+    check_case("metal_res", metal_res, ONE_LOAD % "1.2", 1, "fail", "solve", 1.2)
+
     # sky130A (tech LEF at Tj = 90 C): 0.5 um of met1 holds 2.8 x 0.5 = 1.4 mA, so 2 mA is 1.429 of it, and the
     # 19.5 um between the labels are 0.125 * 19.5 / 0.5 = 4.875 Ohm
     common[4] = "sky130A"
@@ -682,6 +703,8 @@ def main():
     check_case("sky_strip_pass", sky_strip, ONE_LOAD % "1.0", 0, "pass", "screen")
     # two mcons share 1 mA through the solve of li1 (12.8 Ohm/sq): 0.5 mA each against 0.36 mA
     check_case("sky_mcon", sky_mcon, ONE_LOAD % "1.0", 1, "fail", "solve", 0.5 / 0.36, tol=0.03)
+    # the island inside a ring-shaped resistor marker belongs to the plate's net, 5 mA through 20 um of met3 pass
+    check_case("sky_ring", sky_ring, ONE_LOAD % "5.0", 0, "pass", "screen")
     # gf180mcuD (design manual at 125 C): 0.5 um of Metal1 holds 0.67 x 0.5 = 0.335 mA, and the line is
     # 0.09 * 19.5 / 0.5 = 3.51 Ohm. Below one Poly2 contact (0.14 mA, the floor) nothing is looked at.
     common[4] = "gf180mcuD"

@@ -89,7 +89,9 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 # Lengths in um, currents in mA (time-averaged DC), resistances in Ohm.
 #
 # Conductor keys: layers (joined), minus (subtracted), body (device bodies cut out of the conductor, a polygon that
-# touches one is a device terminal that passes DC), terminal ("all": every polygon is a device terminal),
+# touches one is a device terminal that passes DC), metal_body (markers of metal resistors and inductors: the metal
+# stays in the net and carries current, as it is metal, and is a device terminal that passes DC, but the pins of a
+# black box stay apart across one, as LVS keeps them), terminal ("all": every polygon is a device terminal),
 # dc_terminal (those terminals pass DC: the diffusion), terminal_with (a polygon that interacts with these layers is
 # a device terminal without DC, a gate or a capacitor plate), pin and label (pin shapes and net labels), rs (sheet
 # resistance in Ohm/sq, None keeps the conductor out of the resistive solve), min_width, limit (flat_ma up to
@@ -107,9 +109,9 @@ _IHP_LIMIT_MN = {"flat_ma": 0.6, "flat_um": 0.3, "ma_per_um": 2.0}
 
 def _ihp_metal(name: str, layer: int, rs: float, min_width: float, limit: dict | None, body: tuple = (),
                terminal_with: tuple = ()) -> dict:
-    """An IHP metal: drawing plus filler minus slit, its resistor marker (datatype 29) as device body."""
-    return {"name": name, "layers": [(layer, 0), (layer, 22)], "minus": [(layer, 24)],
-            "body": [(layer, 29), *body], "terminal_with": list(terminal_with), "pin": (layer, 2),
+    """An IHP metal: drawing plus filler minus slit, its resistor marker (datatype 29) a metal device."""
+    return {"name": name, "layers": [(layer, 0), (layer, 22)], "minus": [(layer, 24)], "body": [],
+            "metal_body": [(layer, 29), *body], "terminal_with": list(terminal_with), "pin": (layer, 2),
             "label": (layer, 25), "rs": rs, "min_width": min_width, "limit": limit}
 
 
@@ -156,9 +158,9 @@ def _linear(ma_per_um: float) -> dict:
 
 def _sky_metal(name: str, layer: int, rs: float, min_width: float, ma_per_um: float | None,
                body: tuple = (), terminal_with: tuple = ()) -> dict:
-    """A sky130 metal: drawing, its resistor marker (datatype 13) a device body, a MOM capacitor (vpp, 82/64) on it
+    """A sky130 metal: drawing, its resistor marker (datatype 13) a metal device, a MOM capacitor (vpp, 82/64) on it
     a device terminal."""
-    return {"name": name, "layers": [(layer, 20)], "minus": [], "body": [(layer, 13), *body],
+    return {"name": name, "layers": [(layer, 20)], "minus": [], "body": [], "metal_body": [(layer, 13), *body],
             "terminal_with": [(82, 64), *terminal_with], "pin": (layer, 16), "label": (layer, 5), "rs": rs,
             "min_width": min_width, "limit": _linear(ma_per_um) if ma_per_um else None}
 
@@ -214,8 +216,9 @@ _GF_FEOL = [
 
 def _gf_metal(name: str, layer: int, res: int, rs: float, min_width: float, ma_per_um: float,
               terminal_with: tuple = ()) -> dict:
-    """A gf180mcu metal: drawing plus dummy fill (datatype 4) minus slot (3), its resistor marker as device body."""
-    return {"name": name, "layers": [(layer, 0), (layer, 4)], "minus": [(layer, 3)], "body": [(110, res)],
+    """A gf180mcu metal: drawing plus dummy fill (datatype 4) minus slot (3), its resistor marker a metal device."""
+    return {"name": name, "layers": [(layer, 0), (layer, 4)], "minus": [(layer, 3)], "body": [],
+            "metal_body": [(110, res)],
             "terminal_with": list(terminal_with), "pin": (layer, 10), "label": None, "rs": rs,
             "min_width": min_width, "limit": _linear(ma_per_um)}
 

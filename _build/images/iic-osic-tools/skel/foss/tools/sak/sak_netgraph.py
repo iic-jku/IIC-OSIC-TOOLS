@@ -32,7 +32,8 @@ The connected parts of this graph are the nets.
 
 Terminals are the nodes where a net meets a device or the outside:
 
-  - device terminals: diffusion, gates, resistor heads, cap plates, and polygons touching a device body
+  - device terminals: diffusion, gates, resistor heads, cap plates, polygons touching a device body, and the metal
+    under a metal resistor or inductor marker, which stays in its net
   - polygons that carry a label of the top cell
   - pads: polygons of the pad conductor under a passivation opening
   - pin shapes of black-box instances
@@ -262,13 +263,18 @@ class Extraction:
         return self._grow_pins(cell, pins)
 
     def _conductor_region(self, ci: int, cell):
-        """A conductor of a cell as derived for the nets (minus slits and device bodies), merged."""
+        """A conductor of a black-box cell for its pins: minus slits, device bodies and metal resistors, merged.
+
+        The pins of a black box stay apart across a metal resistor, as LVS keeps them, although the chip's own metal
+        conducts through one.
+        """
         cond = self.conductors[ci]
         metal = self._region(cond["layers"], cell)
         if cond.get("minus"):
             metal -= self._region(cond["minus"], cell)
-        if cond.get("body"):
-            metal -= self._region(cond["body"], cell)
+        for key in ("body", "metal_body"):
+            if cond.get(key):
+                metal -= self._region(cond[key], cell)
         return metal.merged()
 
     def _label_pins(self, cell, ci: int, texts: dict, shapes: list) -> list:
@@ -410,6 +416,12 @@ class Extraction:
             self.cond_nodes.append(range(first, len(self.node_cond)))
             if body is not None and not body.is_empty():
                 self._mark_interacting(ci, region, body, "body")
+            if cond.get("metal_body"):
+                # a metal resistor or inductor is metal: it stays in the net and carries current, and the polygon
+                # under its marker is a device terminal that passes DC
+                marked = self._region(cond["metal_body"])
+                if not marked.is_empty():
+                    self._mark_interacting(ci, region, marked, "body")
         for pin in self.pins:
             x, y = inner_point(pin[3])
             pin[4] = self.index[pin[2]].find(x, y)
