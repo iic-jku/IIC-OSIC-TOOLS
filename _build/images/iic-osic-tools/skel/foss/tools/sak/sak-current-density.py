@@ -31,9 +31,9 @@
 
 """Check the time-averaged DC current of the wires and cuts against the PDK limits.
 
-``check`` takes the currents from a budget (``-b``, a chip) or from the current
-view of the layout itself (``-v`` and ``-s``, a macro) and judges each net in
-three stages:
+``check`` takes the currents from a budget (``-b``, a chip, or a macro whose
+cells carry its current) or from the current view of the layout itself (``-v``
+and ``-s``, a macro) and judges each net in three stages:
 
   1. Floor: a net whose current is below the weakest single element of the PDK
      (one cut or one wire of minimum width) passes without geometry. DC current
@@ -86,13 +86,17 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
     - {view: <view.yaml>, state: <state>}   state: needed only when the view has several
   nets:
     <label>:
-      sources: [<label>, ...]          default: every pad of the net
+      sources: [<label>, ...]          default: every pad of the net, without one its pin shapes in the top cell
       loads:
         - {cells: [<glob>], exclude: [<glob>], pin: <pin or list>, current_ma: <mA>, source: <text>}
         - {label: <label>, current_ma: <mA>, source: <text>}
 
 A ``cells`` load is spread evenly over the black-box instances, a ``label``
-load enters at the label. A view's pin currents enter each instance of its cell
+load enters at the label. A named source is the pad under its label, or else
+the label's point. A net without a pad, as in a macro's budget, is fed at the
+pin shapes that the top cell draws on it, each held at 0 V: there the parent's
+grid joins the macro, and the parent's check takes the same shapes as one
+ideal node. A view's pin currents enter each instance of its cell
 at the pin shapes of the pin, joined into one node (the macro inside is taken
 as ideal). The pin shapes of a black box are named by the label inside them,
 or by the labelled pin they connect to inside the cell.
@@ -324,6 +328,7 @@ class Case:
         self.net = net
         self.injections: list[Injection] = []
         self.sources: list[tuple] = []  # (node, region or None, point or None, name)
+        self.pin_sources: set[int] = set()  # entries of sources that are pin shapes of the top cell, not pads
         self.placed = True
         self.bound = None
         self.source_list: list[str] = []
@@ -394,6 +399,32 @@ def named_sources(ext, case, wanted: list) -> None:
                         case.sources.append((node, ext.pads[p][1], None, text))
             else:
                 case.sources.append((node, None, (x, y), text))
+
+
+def top_pin_shapes(ext) -> list[tuple]:
+    """(node, polygon) of each pin shape drawn in the top cell itself on the metal of its conductor."""
+    found = []
+    for ci, cond in enumerate(ext.conductors):
+        spec = cond.get("pin")
+        li = ext.layout.find_layer(spec[0], spec[1]) if spec else None
+        if li is None:
+            continue
+        for shape in ext.top.shapes(li).each(pya.Shapes.SBoxes | pya.Shapes.SPolygons | pya.Shapes.SPaths):
+            poly = shape.polygon
+            node = ext.index[ci].find(*sak_netgraph.inner_point(poly))
+            if node >= 0:
+                found.append((node, poly))
+    return found
+
+
+def pin_sources(ext, case, shapes: list) -> None:
+    """A net without a pad is fed at the top cell's pin shapes on it (a macro)."""
+    own = [(node, poly) for node, poly in shapes if ext.node_net[node] == case.net.index]
+    for node, poly in own:
+        case.pin_sources.add(len(case.sources))
+        case.sources.append((node, pya.Region(poly), None, f"pin of {ext.top.name}"))
+    if own:
+        case.notes.append(f"fed at its {len(own)} pin shapes in {ext.top.name}, each held at 0 V")
 
 
 def series_sources(case, rated: list) -> None:
@@ -480,7 +511,7 @@ def pad_spans(case, ios: list) -> list[dict]:
     pad's own metal (it can be the weaker part). Known before the solve, so that the solve keeps each span's worst."""
     spans = []
     for k, (_node, region, _point, name) in enumerate(case.sources):
-        if region is None:
+        if region is None or k in case.pin_sources:
             continue
         box = region.bbox()
         cell = pad_cell(box, ios)
@@ -647,11 +678,16 @@ def build_budget_cases(ext, budget: dict, views: list, rated: list) -> tuple[lis
         for load in loads:
             add_budget_load(ext, here, load, name, inst_pins)
 
+    top_pins = None
     for case in cases.values():
         if not case.sources:
             default_sources(ext, case)
         if not case.sources:
             series_sources(case, rated)
+        if not case.sources:
+            if top_pins is None:
+                top_pins = top_pin_shapes(ext)
+            pin_sources(ext, case, top_pins)
     # a part of a pin on a net without a source is fed by the macro itself and carries no chip current, every part
     # on a net with a source may take the whole current
     for what, parts in split_pins:
@@ -1195,7 +1231,8 @@ class Mesh:
                 fixed[idx] = True
             src_idx.append(np.asarray(idx, dtype=np.int64))
         if not fixed.any():
-            raise BudgetError(f"net {case.net.name}: no source on the metal of the solve (no pad, no source label)")
+            raise BudgetError(f"net {case.net.name}: no source on the metal of the solve (no pad, no source label, "
+                              f"no pin shape)")
 
         # join the pieces of an ideal terminal and the pieces that touch inside a pixel, keep what a source reaches
         join = sp.coo_matrix((np.ones(len(join_a)), (join_a, join_b)), shape=(self.count, self.count))
@@ -1841,7 +1878,8 @@ def main() -> None:
     check.add_argument("-t", "--tech", default=os.getenv("PDK"), metavar="PDK",
                        help="PDK of the metal stack (default: environment variable PDK)")
     check.add_argument("-c", "--cell", metavar="CELL", help="cell to check (default: the single top cell)")
-    check.add_argument("-b", "--budget", metavar="YAML", help="current budget of a chip")
+    check.add_argument("-b", "--budget", metavar="YAML",
+                       help="current budget of a chip, or of a macro whose cells carry its current")
     check.add_argument("-v", "--view", metavar="YAML", help="current view of the cell itself (a macro)")
     check.add_argument("-s", "--state", metavar="STATE", help="state of the view (default: its only state)")
     check.add_argument("--black-box", action="append", default=[], metavar="GLOB",

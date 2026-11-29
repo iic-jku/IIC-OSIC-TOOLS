@@ -321,6 +321,20 @@ def two_stripes(ly, c):
     label(c, ly, M2_TEXT, "S", 0.5, 4.5)
 
 
+def pin_fed(ly, c):
+    """A macro: two Metal2 pin stripes, only the left one labelled, feed a 0.5 um Metal1 line loaded at its center."""
+    for x in (0, 18):
+        box(c, ly, M2, x, 0, x + 2, 10)
+        box(c, ly, M2_PIN, x, 0, x + 2, 10)
+        box(c, ly, M1, x, 0, x + 2, 2)
+        for vx in (0.5, 1.5):
+            for vy in (0.5, 1.5):
+                via(c, ly, x + vx, vy)
+    label(c, ly, M2_TEXT, "VDD", 1, 5)
+    box(c, ly, M1, 2, 0.5, 18, 1)  # on the 0.5 um pixel grid
+    label(c, ly, M1_TEXT, "L", 10, 0.75)
+
+
 def split_pin(ly, c):
     """A macro with two VDD pin stripes that the chip joins only to the first, the second is fed inside the macro."""
     mac = ly.create_cell("sp")
@@ -593,6 +607,13 @@ def main():
     entry = net_of(body, "S")
     chk.expect(entry is not None and entry["worst_ratio"] is not None and 3.5 < entry["worst_ratio"] < 4.6,
                f"rail: worst ratio {entry and entry['worst_ratio']}, want 3.5 to 4.6")
+    # a macro's budget without a pad: both pin shapes of VDD feed the line, the unlabelled one too, so each half of
+    # the 0.5 um Metal1 (0.5 mA) carries 0.4 mA
+    body = check_case("pin_fed", pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",
+                      0, "pass", "solve", 0.8, net="VDD")
+    entry = net_of(body, "VDD")
+    chk.expect(entry is not None and any("2 pin shapes" in n for n in entry.get("notes", [])),
+               f"pin_fed: notes {entry and entry.get('notes')}, want the two pin shapes as sources")
     # the unlabelled stripe takes the name VDD from the stripe it joins inside the macro, so its 1 mA reaches S
     mm_gds = os.path.join(out, "mm.gds.gz")
     mm_view = os.path.join(out, "mm_current.yaml")
