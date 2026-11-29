@@ -136,7 +136,10 @@ def summary_body(findings: list, ext, nets: int) -> dict:
     }
 
 
-def report_lines(body: dict, findings: list, limit: int, header: list) -> list:
+FILE_CUTS = 5000  # cuts in the report file and the markers, the ones with room first
+
+
+def report_lines(body: dict, findings: list, limit: int, header: list, total: int | None = None) -> list:
     lines = list(header)
     lines.append(f"Nets checked: {body['nets_checked']}, cuts: {body['cuts']}, "
                  f"black-box instances: {body['black_box_instances']}")
@@ -165,8 +168,10 @@ def report_lines(body: dict, findings: list, limit: int, header: list) -> list:
     if body["unattached_labels"]:
         lines.append("Labels on no conductor polygon: " + ", ".join(body["unattached_labels"]))
     shown = findings if limit == 0 else findings[:limit]
+    total = len(findings) if total is None else total
     if shown:
-        lines.append(f"Cuts ({len(shown)} of {len(findings)}):")
+        lines.append(f"Cuts ({len(shown)} of {total}" + (", the ones with room first" if len(shown) < total else "")
+                     + "):")
         for f in shown:
             lines.append(f"  {f['layer']} at ({f['x_um']}, {f['y_um']}) on {f['net']}, {f['lower']} to "
                          f"{f['upper']}, {room_text(f['room'])}, drawn in {f['cell']}")
@@ -227,9 +232,11 @@ def main() -> None:
                                                                      if args.keep else ""))
     if args.net:
         header.append(f"Nets: {' '.join(args.net)}")
+    # the cuts with room first, so a large macro's report and markers keep the ones a second cut can fix
+    listed = sorted(findings, key=lambda f: f["room"] is not True)[:FILE_CUTS]
     with open(stem + ".rpt", "w", encoding="utf-8") as fh:
-        fh.write("\n".join(report_lines(body, findings, 0, header)) + "\n")
-    write_markers(stem + ".lyrdb", ext, findings)
+        fh.write("\n".join(report_lines(body, listed, 0, header, len(findings))) + "\n")
+    write_markers(stem + ".lyrdb", ext, listed)
     body["report"] = stem + ".rpt"
     body["markers"] = stem + ".lyrdb"
     body["findings"] = sak_json.cap([{k: v for k, v in f.items() if k not in ("cut", "box")} for f in findings],

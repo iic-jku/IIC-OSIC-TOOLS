@@ -850,6 +850,7 @@ class Markers:
         self.cell = self.rdb.create_cell(top_name)
         self.dbu = dbu
         self.categories = {}
+        self.count = 0
 
     def category(self, name: str, description: str = ""):
         if name not in self.categories:
@@ -861,6 +862,7 @@ class Markers:
     def add(self, category: str, shape, text: str = "") -> None:
         """Add a marker: ``shape`` is a Box or Polygon in database units."""
         item = self.rdb.create_item(self.cell.rdb_id(), self.category(category).rdb_id())
+        self.count += 1
         if isinstance(shape, pya.Box):
             item.add_value(pya.DBox(shape.left * self.dbu, shape.bottom * self.dbu,
                                     shape.right * self.dbu, shape.top * self.dbu))

@@ -351,6 +351,21 @@ def sky_ring(ly, c):
     label(c, ly, (70, 5), "L", 19.5, 10)
 
 
+def bx_macro(ly, c):
+    """A macro whose OUT line reaches a diffusion inside the subcell bxdev, VDD and VSS on 5 um of Metal1."""
+    dev = ly.create_cell("bxdev")
+    box(dev, ly, ACTIV, 0, 0, 1, 0.5)
+    for x in (0.3, 0.7):
+        box(dev, ly, CONT, x - 0.08, 0.17, x + 0.08, 0.33)
+    box(dev, ly, M1, 0, 0, 1, 0.5)
+    c.insert(pya.DCellInstArray(dev.cell_index(), pya.DTrans(pya.DVector(19, 6))))
+    for y, name in ((0, "VDD"), (10, "VSS")):
+        box(c, ly, M1, 0, y, 20, y + 5)
+        label(c, ly, M1_TEXT, name, 0.5, y + 2.5)
+    box(c, ly, M1, 0, 6.1, 20, 6.4)
+    label(c, ly, M1_TEXT, "OUT", 0.5, 6.25)
+
+
 def sky_strip(ly, c):
     """sky130A: a 20 um met1 line, 0.5 um wide, source S and load L at its ends."""
     box(c, ly, (68, 20), 0, 0, 20, 0.5)
@@ -695,6 +710,23 @@ def main():
 
     # a metal resistor is metal: the current flows through it and its 1 um of Metal1 (1 mA) is judged, 1.2 mA is 1.2
     check_case("metal_res", metal_res, ONE_LOAD % "1.2", 1, "fail", "solve", 1.2)
+
+    # a macro on its own with --black-box: OUT reaches a diffusion only inside bxdev, so read in full it is
+    # bounded by the whole 2 mA and unresolved, and with bxdev as a black box it carries no current
+    bx_gds = os.path.join(out, "bx.gds")
+    bx_view = os.path.join(out, "bx_current.yaml")
+    write_gds(bx_gds, "bx", bx_macro)
+    run(["view", "-t", "ihp-sg13g2", "-o", bx_view, "--gds", bx_gds, "--source", "test", "--current", "VDD=2",
+         "--current", "VSS=-2"])
+    code, body, err = run(["check", *common, "-v", bx_view, bx_gds])
+    entry = net_of(body, "OUT")
+    chk.expect(code == 0 and entry is not None and entry["verdict"] == "unresolved",
+               f"bx read in full: exit {code}, OUT {entry and entry['verdict']}, want unresolved")
+    code, body, err = run(["check", *common, "-v", bx_view, "--black-box", "bxdev", bx_gds])
+    chk.expect(code == 0 and net_of(body, "OUT") is None, f"bx with --black-box: exit {code}, OUT {net_of(body, 'OUT')}")
+    code, body, err = run(["check", *common, "-b", os.path.join(out, "macro.yaml"), "--black-box", "x",
+                           os.path.join(out, "macro.gds")])
+    chk.expect(code == 3, f"--black-box with -b: exit {code}, want 3")
 
     # sky130A (tech LEF at Tj = 90 C): 0.5 um of met1 holds 2.8 x 0.5 = 1.4 mA, so 2 mA is 1.429 of it, and the
     # 19.5 um between the labels are 0.125 * 19.5 / 0.5 = 4.875 Ohm

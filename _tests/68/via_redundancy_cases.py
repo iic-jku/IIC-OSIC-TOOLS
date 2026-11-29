@@ -362,6 +362,28 @@ def main():
         elif name not in ("landing", "macro_landing") and body.get("parent_on_black_box_metal"):
             print(f"[ERROR] case {name}: parent metal on black boxes {body.get('parent_on_black_box_metal')}")
             errors += 1
+    # the report file and the markers keep 5000 cuts, the ones with room first: 5002 lines with one Via1 each
+    # (no room), then 3 with room
+    def many_cuts(c, ly):
+        for k in range(5005):
+            y = k * 1.0
+            wide = k >= 5002
+            box(c, ly, M1, 0, y, 4, y + 0.5)
+            box(c, ly, M2, 3.0 if wide else 3.5, y, 4, y + 5 if k % 2 else y + 0.5)
+            via(c, ly, 3.5 if wide else 3.75, y + 0.25)
+            label(c, ly, M1_TEXT, f"N{k}", 0.25, y + 0.25)
+            box(c, ly, M2, 3.0 if wide else 3.5, y, 8, y + 0.5)
+            label(c, ly, M2_TEXT, f"N{k}", 7.75, y + 0.25)
+    path = case(out, "many_cuts", many_cuts)
+    code, stdout, _e = run(["--json", "-t", "ihp-sg13g2", "-w", out, path])
+    body = json.loads(stdout) if stdout else {}
+    with open(os.path.join(out, "many_cuts_via_redundancy.rpt"), encoding="utf-8") as fh:
+        text = fh.read()
+    listed = [ln for ln in text.splitlines() if ln.startswith("  Via1 at")]
+    if body.get("opening_cuts") != 5005 or "Cuts (5000 of 5005, the ones with room first):" not in text \
+            or len(listed) != 5000 or not all("room for a second cut" in ln for ln in listed[:3]):
+        print(f"[ERROR] many_cuts: {body.get('opening_cuts')} cuts, {len(listed)} listed, first {listed[:1]}")
+        errors += 1
     # --strict fails on a cut with room, and only then
     code, _o, _e = run(["--strict", "-t", "ihp-sg13g2", "-w", out, os.path.join(out, "single_room.gds")])
     if code != 1:

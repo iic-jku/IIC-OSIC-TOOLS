@@ -19,7 +19,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Usage: sak-current-density.py check [--json] [--max <n>] [-t <pdk>] [-c <cell>]
-#                                     (-b <budget.yaml> | -v <view.yaml> [-s <state>]) [--pixel <um>]
+#                                     (-b <budget.yaml> | -v <view.yaml> [-s <state>] [--black-box <glob>...])
+#                                     [--pixel <um>]
 #                                     [--max-nodes <n>] [--warn <ratio>] [-w <workdir>] <layout>
 #        sak-current-density.py view -o <view.yaml> --gds <gds> [--state <state>] --source <text> [--cell <cell>]
 #                                    [-t <pdk>] (--data <file> | --current <pin>=<mA>... |
@@ -1509,11 +1510,13 @@ def report(ext, cases, header, floor, warn, left_out, warnings, limit, rated) ->
     unresolved = [c for c in cases if c.status == "unresolved"]
     if unresolved:
         lines += ["", "Unresolved (the screen fails and the currents of the devices are not known):"]
-        for case in unresolved:
+        for case in unresolved[:UNRESOLVED_LISTED]:
             lines.append(f"  {case.net.name}: {'; '.join(case.notes)}")
             for r in case.rows[:5]:
                 box = r["box"]
                 lines.append(f"    {r['element']} at ({box.center().x * ext.dbu:.2f}, {box.center().y * ext.dbu:.2f})")
+        if len(unresolved) > UNRESOLVED_LISTED:
+            lines.append(f"  and {len(unresolved) - UNRESOLVED_LISTED} more unresolved nets")
     notes = [(c, n) for c in cases if c.status != "unresolved" for n in c.notes]
     if notes:
         lines += [""] + [f"Note on {c.net.name}: {n}" for c, n in notes]
@@ -1528,6 +1531,8 @@ def report(ext, cases, header, floor, warn, left_out, warnings, limit, rated) ->
 
 
 MARKERS_PER_NET = 100  # per net and category, the worst first, so a screen that cannot clear does not bloat the file
+MARKERS_TOTAL = 20000  # over all nets, so a macro read with its library cells does not write hundreds of MB
+UNRESOLVED_LISTED = 50  # unresolved nets listed with their elements in the report
 
 
 def write_markers(path, ext, cases, warn) -> None:
@@ -1544,7 +1549,7 @@ def write_markers(path, ext, cases, warn) -> None:
             else:
                 continue
             count[category] += 1
-            if count[category] > MARKERS_PER_NET:
+            if count[category] > MARKERS_PER_NET or markers.count >= MARKERS_TOTAL:
                 continue
             text = (f"net {case.net.name}, {r['layer'] or r['element']}, I {fmt(r['current_ma'], 4)} mA, "
                     f"limit {fmt(r['limit_ma'], 4)} mA, ratio {fmt(r['ratio'], 2)}")
@@ -1567,6 +1572,9 @@ def cmd_check(args) -> None:
         sak_json.fail(TOOL, "Give either -b <budget> or -v <view>", as_json, sak_json.EXIT_USAGE)
     if args.state and not args.view:
         sak_json.fail(TOOL, "-s names a state of the view of -v", as_json, sak_json.EXIT_USAGE)
+    if (args.black_box or args.keep) and not args.view:
+        sak_json.fail(TOOL, "--black-box and --keep are for -v, a budget names its black_box and keep",
+                      as_json, sak_json.EXIT_USAGE)
     if args.pixel <= 0 or args.max_nodes <= 0 or not 0 < args.warn <= 1:
         sak_json.fail(TOOL, "--pixel and --max-nodes must be positive, --warn in (0, 1]", as_json,
                       sak_json.EXIT_USAGE)
@@ -1595,6 +1603,7 @@ def cmd_check(args) -> None:
             black_box += [v["cell"] for v in views if v["cell"] not in black_box]
         else:
             inputs.append(sak_json.input_entry(args.view))
+            black_box, keep = list(args.black_box), list(args.keep)
             own = read_view(args.view, args.state)
             if gds_digest(args.layout) != own["digest"]:
                 raise BudgetError(f"view {args.view} was written for {own['gds']}, not for {args.layout}")
@@ -1835,6 +1844,11 @@ def main() -> None:
     check.add_argument("-b", "--budget", metavar="YAML", help="current budget of a chip")
     check.add_argument("-v", "--view", metavar="YAML", help="current view of the cell itself (a macro)")
     check.add_argument("-s", "--state", metavar="STATE", help="state of the view (default: its only state)")
+    check.add_argument("--black-box", action="append", default=[], metavar="GLOB",
+                       help="with -v: cells read only by their pin shapes, such as the standard cells of a digital "
+                            "macro (repeatable)")
+    check.add_argument("--keep", action="append", default=[], metavar="GLOB",
+                       help="with -v: cells read in full although a --black-box glob matches (repeatable)")
     check.add_argument("--pixel", type=float, default=0.5, metavar="UM",
                        help="pixel of the resistive solve on the thin metals (default: 0.5)")
     check.add_argument("--max-nodes", type=int, default=1000000, metavar="N",
