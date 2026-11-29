@@ -145,7 +145,6 @@ except ImportError as _exc:
     sak_json.fail(TOOL, f"missing Python module: {_exc}", "--json" in sys.argv[1:])
 
 TILE_UM = 20.0  # the report keeps the worst section per conductor, direction and tile of this size
-DC_TERMINALS = {"Activ", "body"}  # device terminals that pass DC current (diffusion, resistor and inductor bodies)
 
 
 class BudgetError(Exception):
@@ -733,9 +732,11 @@ def build_view_cases(ext, view: dict) -> list:
         for net in nets:
             pin_ma[net.index] += abs(ma)
     cases = []
+    # device terminals that pass DC current: the diffusion and the resistor and inductor bodies
+    dc_names = {c["name"] for c in ext.conductors if c.get("dc_terminal")} | {"body"}
     for net in ext.nets:
         terms = {t for n in net.nodes for t in ext.node_terms.get(n, ())}
-        dc = any(kind == "device" and name in DC_TERMINALS for kind, name in terms)
+        dc = any(kind == "device" and name in dc_names for kind, name in terms)
         if not dc and net.index not in pin_ma:
             continue  # gates and capacitor plates only, without a pin: no DC current
         case = Case(net)

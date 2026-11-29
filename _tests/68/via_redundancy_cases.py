@@ -3,8 +3,8 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Writes small SG13G2 layouts with a known number of net-opening cuts, runs sak-via-redundancy.py on each and
-# compares. Used by test_via_redundancy_sg13g2.sh. Usage: python3 via_redundancy_cases.py <work_dir>
+# Writes small SG13G2 layouts (and one each of sky130A and gf180mcuD) with a known number of net-opening cuts,
+# runs sak-via-redundancy.py on each and compares. Used by test_via_redundancy_sg13g2.sh. Usage: python3 via_redundancy_cases.py <work_dir>
 # Exit code 0 when every case matches, 1 otherwise.
 
 import json
@@ -245,6 +245,43 @@ def landing_pin(c, ly):
     label(c, ly, M2_TEXT, "A", 0.25, 5.5)
 
 
+def abutting(c, ly):
+    # two abutting leaf black boxes share a Metal1 rail: the pin of one grows over its rail, which overlaps the
+    # other's rail outside that one's pins, and the parent draws nothing there, so no connection is lost
+    a = ly.create_cell("abta")
+    box(a, ly, M1, 0, 0, 2, 0.3)
+    box(a, ly, M1_PIN, 0.5, 0, 1, 0.3)
+    label(a, ly, M1_TEXT, "VSS", 0.75, 0.15)
+    b = ly.create_cell("abtb")
+    box(b, ly, M1, -0.1, 0, 2, 0.3)
+    box(b, ly, M2, 1, 1, 1.5, 1.5)
+    box(b, ly, M2_PIN, 1, 1, 1.5, 1.5)
+    label(b, ly, M2_TEXT, "Y", 1.25, 1.25)
+    c.insert(pya.DCellInstArray(a.cell_index(), pya.DTrans()))
+    c.insert(pya.DCellInstArray(b.cell_index(), pya.DTrans(pya.DVector(2, 0))))
+
+
+def sky_mcon(c, ly):
+    # sky130A: li1 and met1 lines that overlap in a 0.3 um square with one mcon, no room for a second (0.53 um)
+    box(c, ly, (67, 20), 0, 0, 10, 0.3)
+    box(c, ly, (68, 20), 9.7, 0, 10, 10)
+    via(c, ly, 9.85, 0.15, layer=(67, 44), size=0.17)
+    label(c, ly, (67, 5), "A", 0.15, 0.15)
+    label(c, ly, (68, 5), "A", 9.85, 9.85)
+
+
+def gf_label_pin(c, ly):
+    # gf180mcuD: a black box whose pin is Metal1 under a label, without a pin shape (as in gf180mcu's standard
+    # cells), joined to a labelled Metal2 line by one Via1 without room for a second (0.78 um)
+    bb = ly.create_cell("gflbb")
+    box(bb, ly, (34, 0), 0, 0, 0.4, 3)
+    label(bb, ly, (34, 10), "A", 0.2, 1.5)
+    c.insert(pya.DCellInstArray(bb.cell_index(), pya.DTrans(pya.DVector(10, 0))))
+    box(c, ly, (36, 0), 0, 2.6, 10.4, 3)
+    via(c, ly, 10.2, 2.8, layer=(35, 0), size=0.26)
+    label(c, ly, (36, 10), "A", 0.2, 2.8)
+
+
 CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra arguments
     ("single_no_room", single_no_room, 1, 0, 0, []),
     ("single_room", single_room, 1, 1, 0, []),
@@ -263,6 +300,9 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("macro_landing", macro_landing, 0, 0, 0, ["-b", "macl"]),
     ("many", many, 0, 0, 0, ["-b", "manyc"]),
     ("pinless_inside", pinless_inside, 0, 0, 1, ["-b", "macp", "-b", "fillp"]),
+    ("abutting", abutting, 0, 0, 0, ["-b", "abta", "-b", "abtb"]),
+    ("sky_mcon", sky_mcon, 1, 0, 0, ["-t", "sky130A"]),
+    ("gf_label_pin", gf_label_pin, 1, 0, 0, ["-t", "gf180mcuD", "-b", "gflbb"]),
 ]
 
 def run(args):
@@ -276,7 +316,8 @@ def main():
     errors = 0
     for name, build, opening, room, dangle, extra in CASES:
         path = case(out, name, build)
-        code, stdout, stderr = run(["--json", "-t", "ihp-sg13g2", "-w", out, *extra, path])
+        pdk = [] if "-t" in extra else ["-t", "ihp-sg13g2"]
+        code, stdout, stderr = run(["--json", *pdk, "-w", out, *extra, path])
         try:
             body = json.loads(stdout)
             got = (body["opening_cuts"], body["with_room"], sum(body["dangling_cuts"].values()))

@@ -38,9 +38,10 @@ Terminals are the nodes where a net meets a device or the outside:
   - pin shapes of black-box instances
 
 A black-box cell is not read. Only its pin shapes (the pin datatype, named by the label inside them, in a leaf cell
-grown to the merged metal of their conductor that they sit on) are added to the conductors at every instance, so
-the wiring of the parent still connects to them. Parent metal on a black box's metal outside its pins loses that connection: it is
-counted per cell (cells placed at most 50 times), and so are dangling cuts on black boxes without any pin shape.
+grown to the merged metal of their conductor that they sit on, and with the stack's label_pins also the metal under
+a label) are added to the conductors at every instance, so the wiring of the parent still connects to them. Parent
+metal on a black box's metal outside its pins loses that connection: it is counted per cell (cells placed at most
+50 times), and so are dangling cuts on black boxes without any pin shape.
 """
 
 import fnmatch
@@ -253,9 +254,49 @@ class Extraction:
                                     for t, p in texts.get((ix, iy), ()) if poly.inside(p)})
                     pins.append((names[0] if names else "", ci, poly))
                 it.next()
+            if self.stack.get("label_pins"):
+                pins += self._label_pins(cell, ci, texts, [poly for _name, c, poly in pins if c == ci])
         if any(not name for name, _ci, _poly in pins):
             pins = self._name_by_connectivity(cell, pins)
         return self._grow_pins(cell, pins)
+
+    def _conductor_region(self, ci: int, cell):
+        """A conductor of a cell as derived for the nets (minus slits and device bodies), merged."""
+        cond = self.conductors[ci]
+        metal = self._region(cond["layers"], cell)
+        if cond.get("minus"):
+            metal -= self._region(cond["minus"], cell)
+        if cond.get("body"):
+            metal -= self._region(cond["body"], cell)
+        return metal.merged()
+
+    def _label_pins(self, cell, ci: int, texts: dict, shapes: list) -> list:
+        """The polygons of a conductor under a label outside the pin shapes, as pins named by the label.
+
+        Only for a stack with label_pins: gf180mcu's standard cells mark a pin by a label on its metal and draw no
+        pin shape, as its LVS deck reads them.
+        """
+        loose = pya.Texts()
+        for items in texts.values():
+            for text, point in items:
+                loose.insert(pya.Text(text, pya.Trans(point.x, point.y)))
+        if shapes:
+            loose = loose.not_interacting(pya.Region(shapes))
+        if loose.is_empty():
+            return []
+        b = self.bucket
+        by_bucket = defaultdict(list)
+        for text in loose.each():
+            by_bucket[(text.x // b, text.y // b)].append((text.string, pya.Point(text.x, text.y)))
+        pins = []
+        for poly in self._conductor_region(ci, cell).interacting(loose).each():
+            box = poly.bbox()
+            names = sorted({t for ix in range(box.left // b, box.right // b + 1)
+                            for iy in range(box.bottom // b, box.top // b + 1)
+                            for t, p in by_bucket.get((ix, iy), ()) if poly.inside(p)})
+            if names:
+                pins.append((names[0], ci, poly))
+        return pins
 
     def _grow_pins(self, cell, pins: list) -> list:
         """Grow the pin shapes of a leaf cell to the merged metal of their conductor that they sit on.
@@ -272,14 +313,7 @@ class Extraction:
         for name, ci, poly in pins:
             by_cond[ci].append((name, poly))
         for ci, items in by_cond.items():
-            cond = self.conductors[ci]
-            metal = self._region(cond["layers"], cell)
-            if cond.get("minus"):
-                metal -= self._region(cond["minus"], cell)
-            if cond.get("body"):
-                metal -= self._region(cond["body"], cell)
-            metal.merge()
-            near = metal.interacting(pya.Region([poly for _name, poly in items]))
+            near = self._conductor_region(ci, cell).interacting(pya.Region([poly for _name, poly in items]))
             for name, poly in items:
                 own = pya.Region(poly)
                 for g in (near.interacting(own) + own).merged().each():
@@ -417,7 +451,17 @@ class Extraction:
                     nodes = self._nodes_in_box(ci, box) - pin_nodes[k]
                     if not nodes:
                         continue
-                    above = pya.Region([self.node_poly[n] for n in nodes]) & pya.Region(box)
+                    # the parent's own metal only: a neighbour's pin on abutting metal is not a parent connection
+                    own = pya.Region()
+                    for spec in cond["layers"]:
+                        li = self._layer_index(spec)
+                        if li is not None:
+                            it = pya.RecursiveShapeIterator(self.layout, self.top, li, box, True)
+                            it.unselect_cells(list(self.black_box))
+                            own.insert(it)
+                    if own.is_empty():
+                        continue
+                    above = pya.Region([self.node_poly[n] for n in nodes]) & pya.Region(box) & own
                     if above.is_empty():
                         continue
                     search = above.bbox().transformed(trans.inverted())

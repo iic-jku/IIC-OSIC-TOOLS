@@ -3,8 +3,8 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Writes small SG13G2 layouts with currents whose density, resistance and stage are known by hand, runs
-# sak-current-density.py on each and compares. Used by test_current_density_sg13g2.sh.
+# Writes small SG13G2 layouts (and a few sky130A and gf180mcuD ones) with currents whose density, resistance and
+# stage are known by hand, runs sak-current-density.py on each and compares. Used by test_current_density_sg13g2.sh.
 # Usage: python3 current_density_cases.py <work_dir>. Exit code 0 when every case matches, 1 otherwise.
 
 import json
@@ -333,6 +333,42 @@ def split_pin(ly, c):
     label(c, ly, M2_TEXT, "S", 0.5, 4.5)
 
 
+def sky_strip(ly, c):
+    """sky130A: a 20 um met1 line, 0.5 um wide, source S and load L at its ends."""
+    box(c, ly, (68, 20), 0, 0, 20, 0.5)
+    label(c, ly, (68, 5), "S", 0.25, 0.25)
+    label(c, ly, (68, 5), "L", 19.75, 0.25)
+
+
+def sky_mcon(ly, c):
+    """sky130A: 2 um lines of li1 (source S) and met1 (load L) that overlap on 1 um, joined by two mcons."""
+    box(c, ly, (67, 20), 0, 0, 10, 2)
+    box(c, ly, (68, 20), 9, 0, 20, 2)
+    label(c, ly, (67, 5), "S", 0.5, 1)
+    label(c, ly, (68, 5), "L", 19.5, 1)
+    for y in (0.6, 1.4):
+        box(c, ly, (67, 44), 9.415, y - 0.085, 9.585, y + 0.085)
+
+
+def gf_strip(ly, c):
+    """gf180mcuD: a 20 um Metal1 line, 0.5 um wide, source S and load L at its ends (labels on datatype 10)."""
+    box(c, ly, (34, 0), 0, 0, 20, 0.5)
+    label(c, ly, (34, 10), "S", 0.25, 0.25)
+    label(c, ly, (34, 10), "L", 19.75, 0.25)
+
+
+def gf_macro(ly, c):
+    """gf180mcuD: pins VDD and VSS on 5 um Metal1, and OUT on 0.3 um Metal1 to a COMP diffusion, no pin current."""
+    for y, name in ((0, "VDD"), (10, "VSS")):
+        box(c, ly, (34, 0), 0, y, 20, y + 5)
+        label(c, ly, (34, 10), name, 0.5, y + 2.5)
+    box(c, ly, (34, 0), 0, 6, 20, 6.3)
+    label(c, ly, (34, 10), "OUT", 0.5, 6.15)
+    box(c, ly, (22, 0), 19, 5.8, 20, 6.5)
+    for x in (19.25, 19.75):
+        box(c, ly, (33, 0), x - 0.11, 6.04, x + 0.11, 6.26)
+
+
 TOOL_NAME = "sak-current-density"
 
 
@@ -638,6 +674,30 @@ def main():
     # a PDK without a metal stack is a usage error
     code, body, err = run(["check", "--json", "-t", "asap7", "-w", out, "-v", vm_view, "-s", "active", vm_gds])
     chk.expect(code == 3, f"PDK without a metal stack: exit {code}, want 3")
+
+    # sky130A (tech LEF at Tj = 90 C): 0.5 um of met1 holds 2.8 x 0.5 = 1.4 mA, so 2 mA is 1.429 of it, and the
+    # 19.5 um between the labels are 0.125 * 19.5 / 0.5 = 4.875 Ohm
+    common[4] = "sky130A"
+    check_case("sky_strip", sky_strip, ONE_LOAD % "2.0", 1, "fail", "solve", 2.0 / 1.4, ir=2.0 * 0.125 * 19.5 / 0.5)
+    check_case("sky_strip_pass", sky_strip, ONE_LOAD % "1.0", 0, "pass", "screen")
+    # two mcons share 1 mA through the solve of li1 (12.8 Ohm/sq): 0.5 mA each against 0.36 mA
+    check_case("sky_mcon", sky_mcon, ONE_LOAD % "1.0", 1, "fail", "solve", 0.5 / 0.36, tol=0.03)
+    # gf180mcuD (design manual at 125 C): 0.5 um of Metal1 holds 0.67 x 0.5 = 0.335 mA, and the line is
+    # 0.09 * 19.5 / 0.5 = 3.51 Ohm. Below one Poly2 contact (0.14 mA, the floor) nothing is looked at.
+    common[4] = "gf180mcuD"
+    check_case("gf_strip", gf_strip, ONE_LOAD % "0.5", 1, "fail", "solve", 0.5 / 0.335, ir=0.5 * 0.09 * 19.5 / 0.5)
+    check_case("gf_floor", gf_strip, ONE_LOAD % "0.1", 0, "pass", "floor")
+    # COMP is a DC path: OUT, without a pin current, is bounded by the macro's whole 1 mA and stays unresolved
+    gm_gds = os.path.join(out, "gm.gds")
+    gm_view = os.path.join(out, "gm_current.yaml")
+    write_gds(gm_gds, "gm", gf_macro)
+    code, body, err = run(["view", "--json", "-t", "gf180mcuD", "-o", gm_view, "--gds", gm_gds, "--source", "test",
+                           "--current", "VDD=1", "--current", "VSS=-1"])
+    chk.expect(code == 0, f"view gm: exit {code} {err.strip()}")
+    code, body, err = run(["check", *common, "-v", gm_view, gm_gds])
+    entry = net_of(body, "OUT")
+    chk.expect(code == 0 and entry is not None and entry["verdict"] == "unresolved",
+               f"gf180mcuD OUT: exit {code}, {entry and entry['verdict']}, want unresolved {err.strip()[:80]}")
     return 1 if chk.errors else 0
 
 
