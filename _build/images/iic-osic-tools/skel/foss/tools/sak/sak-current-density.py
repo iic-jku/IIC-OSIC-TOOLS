@@ -19,9 +19,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Usage: sak-current-density.py check [--json] [--max <n>] [-t <pdk>] [-c <cell>]
-#                                     (-b <budget.yaml> | -v <view.yaml> -s <state>) [--pixel <um>]
+#                                     (-b <budget.yaml> | -v <view.yaml> [-s <state>]) [--pixel <um>]
 #                                     [--max-nodes <n>] [--warn <ratio>] [-w <workdir>] <layout>
-#        sak-current-density.py view -o <view.yaml> --gds <gds> --state <state> --source <text> [--cell <cell>]
+#        sak-current-density.py view -o <view.yaml> --gds <gds> [--state <state>] --source <text> [--cell <cell>]
 #                                    [-t <pdk>] (--data <file> | --current <pin>=<mA>... |
 #                                    --sta-power <report> --supply <pin>=<V> --ground <pin>)
 #
@@ -82,7 +82,7 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
   black_box: [<cell glob>, ...]        cells left out, their pin shapes stay
   keep: [<cell glob>, ...]             cells read although a black_box glob matches
   views:                               macro current views, their cells become black boxes
-    - {view: <view.yaml>, state: <state>}
+    - {view: <view.yaml>, state: <state>}   state: needed only when the view has several
   nets:
     <label>:
       sources: [<label>, ...]          default: every pad of the net
@@ -100,10 +100,13 @@ or by the labelled pin they connect to inside the cell.
 a cell (mA, into the cell positive), from a data file of ``<pin> <ampere>``
 lines (as ngspice ``echo VDD $&ivdd > file`` writes them), from ``--current``
 values, or from the total power of an OpenSTA ``report_power`` divided by the
-supply voltage. The view records a digest of the cell's GDS (SHA-256 of its
-records without the time stamps). ``check`` refuses a view whose GDS has changed
-since, a macro layout that is not the one of its view, and a chip whose copy of
-a macro differs from the macro's GDS.
+supply voltage. A state is an operating mode of the cell (``default`` unless
+``--state`` names it), writing the view again with another state adds it, and
+``check`` and the budget name the state only when the view has several. The
+view records a digest of the cell's GDS (SHA-256 of its records without the
+time stamps). ``check`` refuses a view whose GDS has changed since, a macro
+layout that is not the one of its view, and a chip whose copy of a macro
+differs from the macro's GDS.
 
 Outputs of ``check`` in the work directory (``-w``, default: current directory):
 ``<cell>_current_density.rpt`` and ``<cell>_current_density.lyrdb``.
@@ -272,8 +275,8 @@ def flat_digest(layout, cell, layers: set) -> str:
     return digest.hexdigest()
 
 
-def read_view(path: str, state: str) -> dict:
-    """A current view and one of its states, after checking that its GDS is unchanged."""
+def read_view(path: str, state: str | None) -> dict:
+    """A current view and one of its states (None: its only state), after checking that its GDS is unchanged."""
     view = read_yaml(path)
     for key in ("cell", "gds", "gds_digest", "states"):
         if key not in view:
@@ -281,6 +284,10 @@ def read_view(path: str, state: str) -> dict:
     states = view["states"] or {}
     if not isinstance(states, dict) or not all(isinstance(k, str) for k in states):
         raise BudgetError(f"{path}: the state names must be text, write the view again")
+    if state is None:
+        if len(states) != 1:
+            raise BudgetError(f"{path} has {len(states)} states ({', '.join(map(str, states))}), name one")
+        state = next(iter(states))
     if state not in states:
         raise BudgetError(f"{path} has no state '{state}' (states: {', '.join(states)})")
     gds = os.path.normpath(os.path.join(os.path.dirname(path), str(view["gds"])))
@@ -1556,9 +1563,9 @@ def cmd_check(args) -> None:
         sak_json.fail(TOOL, f"No metal stack for PDK '{args.tech}' (known: {', '.join(sorted(sak_tech.STACKS))})",
                       as_json, sak_json.EXIT_USAGE)
     if bool(args.budget) == bool(args.view):
-        sak_json.fail(TOOL, "Give either -b <budget> or -v <view> with -s <state>", as_json, sak_json.EXIT_USAGE)
-    if args.view and not args.state:
-        sak_json.fail(TOOL, "-v needs -s <state>", as_json, sak_json.EXIT_USAGE)
+        sak_json.fail(TOOL, "Give either -b <budget> or -v <view>", as_json, sak_json.EXIT_USAGE)
+    if args.state and not args.view:
+        sak_json.fail(TOOL, "-s names a state of the view of -v", as_json, sak_json.EXIT_USAGE)
     if args.pixel <= 0 or args.max_nodes <= 0 or not 0 < args.warn <= 1:
         sak_json.fail(TOOL, "--pixel and --max-nodes must be positive, --warn in (0, 1]", as_json,
                       sak_json.EXIT_USAGE)
@@ -1576,14 +1583,14 @@ def cmd_check(args) -> None:
             black_box = names(budget.get("black_box"), f"{args.budget}, black_box")
             keep = names(budget.get("keep"), f"{args.budget}, keep")
             for entry in budget.get("views") or []:
-                if not isinstance(entry, dict) or "view" not in entry or "state" not in entry:
-                    raise BudgetError(f"{args.budget}: each views entry needs 'view' and 'state'")
-                if not isinstance(entry["state"], str):
+                if not isinstance(entry, dict) or "view" not in entry or set(entry) - {"view", "state"}:
+                    raise BudgetError(f"{args.budget}: each views entry needs 'view', 'state' is optional")
+                if "state" in entry and not isinstance(entry["state"], str):
                     raise BudgetError(f"{args.budget}: state {entry['state']!r} of {entry['view']} is not text, "
                                       f"quote it (YAML reads on, off, yes, no and numbers as other types)")
                 path = os.path.join(base, str(entry["view"]))
                 inputs.append(sak_json.input_entry(path))
-                views.append(read_view(path, entry["state"]))
+                views.append(read_view(path, entry.get("state")))
             black_box += [v["cell"] for v in views if v["cell"] not in black_box]
         else:
             inputs.append(sak_json.input_entry(args.view))
@@ -1633,7 +1640,7 @@ def cmd_check(args) -> None:
     stem = os.path.join(args.workdir, f"{top.name}_current_density")
     header = [f"Current density of {top.name} in {args.layout} (PDK {sak_tech.tech_key(args.tech)}, {seconds} s)",
               f"Limits: {stack['limits_source']}, resistance: {stack['resistance_source']}",
-              f"Currents: {args.budget or (args.view + ' state ' + args.state + ', ' + own['source'])}"]
+              f"Currents: {args.budget or (args.view + ', ' + own['source'])}"]
     if black_box:
         header.append(f"Black boxes: {' '.join(black_box)}" + (f", kept: {' '.join(keep)}" if keep else ""))
     with open(stem + ".rpt", "w", encoding="utf-8") as fh:
@@ -1826,7 +1833,7 @@ def main() -> None:
     check.add_argument("-c", "--cell", metavar="CELL", help="cell to check (default: the single top cell)")
     check.add_argument("-b", "--budget", metavar="YAML", help="current budget of a chip")
     check.add_argument("-v", "--view", metavar="YAML", help="current view of the cell itself (a macro)")
-    check.add_argument("-s", "--state", metavar="STATE", help="state of the view")
+    check.add_argument("-s", "--state", metavar="STATE", help="state of the view (default: its only state)")
     check.add_argument("--pixel", type=float, default=0.5, metavar="UM",
                        help="pixel of the resistive solve on the thin metals (default: 0.5)")
     check.add_argument("--max-nodes", type=int, default=1000000, metavar="N",
@@ -1840,7 +1847,7 @@ def main() -> None:
     view.add_argument("-o", "--output", required=True, metavar="YAML", help="view file to write or update")
     view.add_argument("--gds", required=True, help="GDS of the cell, its digest goes into the view")
     view.add_argument("--cell", help="cell in the GDS (default: the single top cell)")
-    view.add_argument("--state", required=True, help="name of the operating state")
+    view.add_argument("--state", default="default", help="name of the operating state (default: default)")
     view.add_argument("--source", required=True, help="where the currents come from (bench, corner, temperature)")
     view.add_argument("-t", "--tech", default=os.getenv("PDK"), metavar="PDK",
                       help="PDK of the pin label layers (default: environment variable PDK)")

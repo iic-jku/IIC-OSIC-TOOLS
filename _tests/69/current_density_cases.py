@@ -603,9 +603,10 @@ def main():
     split_pin(layout, layout.create_cell("unused"))
     layout.delete_cell(layout.cell("unused").cell_index())
     layout.write(sp_gds)
-    run(["view", "-t", "ihp-sg13g2", "-o", sp_view, "--gds", sp_gds, "--state", "active", "--source", "test",
-         "--current", "VDD=1"])
-    body = check_case("split_pin", split_pin, "views:\n  - {view: sp_current.yaml, state: active}\n"
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", sp_view, "--gds", sp_gds, "--source", "test",
+                           "--current", "VDD=1"])
+    chk.expect(code == 0 and body.get("state") == "default", f"view without --state: {body.get('state')}, want default")
+    body = check_case("split_pin", split_pin, "views:\n  - {view: sp_current.yaml}\n"
                       "nets:\n  S:\n    sources: [S]\n", 0, "pass", "screen")
     chk.expect(len(body.get("nets", [])) == 1, f"split_pin: {len(body.get('nets', []))} nets checked, want 1")
 
@@ -617,12 +618,20 @@ def main():
     code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", vm_view, "--gds", vm_gds, "--state", "active",
                            "--source", "test", "--current", "VDD=1", "--current", "VSS=-0.1"])
     chk.expect(code == 0 and body.get("warnings"), f"view vm: exit {code}, want a warning on the unbalanced pins")
-    code, body, err = run(["check", *common, "-v", vm_view, "-s", "active", vm_gds])
+    code, body, err = run(["check", *common, "-v", vm_view, vm_gds])
     chk.expect(code == 0, f"view mode: exit {code}, want 0 {err.strip()}")
     for name, verdict in (("VDD", "unresolved"), ("VSS", "pass"), ("OUT", "unresolved")):
         entry = net_of(body, name)
         chk.expect(entry is not None and entry["verdict"] == verdict,
                    f"view mode {name}: {entry and entry['verdict']}, want {verdict}")
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", vm_view, "--gds", vm_gds, "--state", "idle",
+                           "--source", "test", "--current", "VDD=0.01", "--current", "VSS=-0.01"])
+    chk.expect(code == 0, f"view vm state idle: exit {code}, want 0 {err.strip()}")
+    code, body, err = run(["check", *common, "-v", vm_view, vm_gds])
+    chk.expect(code == 2 and "name one" in body.get("error", ""), f"two states without -s: exit {code}, want 2")
+    code, body, err = run(["check", *common, "-v", vm_view, "-s", "idle", vm_gds])
+    chk.expect(code == 0 and net_of(body, "VDD") and net_of(body, "VDD")["verdict"] == "pass",
+               f"state idle: exit {code}, want 0 and VDD passing")
     # the view must belong to the layout checked with it
     code, body, err = run(["check", *common, "-v", vm_view, "-s", "active", os.path.join(out, "strip_fail.gds")])
     chk.expect(code == 2, f"view of another layout: exit {code}, want 2")
