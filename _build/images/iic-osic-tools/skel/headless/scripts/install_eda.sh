@@ -180,7 +180,7 @@ rustup default stable
 # flag only for a single crate, so a second one would break the invocation.
 cargo install \
 	gdscheck@0.2.2 \
-	gdsfill@0.1.11 \
+	gdsfill@0.1.12 \
 	--root "${TOOLS}"
 
 # The venvs use --system-site-packages so large dependencies already in the
