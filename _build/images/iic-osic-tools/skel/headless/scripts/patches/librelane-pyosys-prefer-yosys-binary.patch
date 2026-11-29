@@ -1,0 +1,36 @@
+Subject: [PATCH] steps: prefer the Yosys binary over a pyosys wheel
+
+Since librelane/librelane#1069 (pip-only Basic flow, in 3.1.0.dev8)
+PyosysStep.get_launch_info() runs the synthesis scripts with the plain Python
+interpreter whenever "from pyosys import libyosys" works there, and only falls
+back to "yosys -y" otherwise.
+
+The image has both: the Yosys built from source, with the ghdl and slang
+plugins, and a pyosys wheel that pip installs as a dependency of nl2bench
+(fault-dft). The wheel is another Yosys build without plugins, so the
+VHDLClassic flow stops in its first step with
+
+    ERROR: Can't load module `./ghdl': .../pyosys/share/plugins/ghdl.so:
+    cannot open shared object file: No such file or directory
+
+and every other flow synthesizes with the wheel instead of the Yosys of the
+image. Take the wheel only when no Yosys binary is on PATH.
+
+Not reported upstream yet, the order is a deliberate choice there.
+Against librelane 3.1.0.dev8. Drop this once librelane offers a way to select
+the Yosys binary, or the image has no pyosys wheel anymore.
+---
+--- librelane/steps/pyosys.py
++++ librelane/steps/pyosys.py
+@@ -285,7 +285,10 @@
+             stderr=subprocess.PIPE,
+             env=env,
+         )
+-        if python_exec_test == 0:
++        # A pyosys wheel in the Python environment has no plugins (ghdl, slang)
++        # and is another Yosys than the one on PATH. Use it only when there is
++        # no Yosys binary to fall back to.
++        if python_exec_test == 0 and shutil.which(Self.get_yosys_path()) is None:
+             Self._python_launch_info_cached = PythonLaunchInfo((sys.executable,), False)
+             return Self._python_launch_info_cached
+ 
