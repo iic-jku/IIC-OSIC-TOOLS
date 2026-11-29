@@ -694,16 +694,23 @@ class Extraction:
                 found[name] += 1
         return dict(sorted(found.items(), key=lambda kv: -kv[1]))
 
-    def lost_landings(self, nets: set | None = None) -> dict[str, int]:
-        """Overlaps of parent metal with a black box's metal outside its pins, by cell, on these nets (default all)."""
-        found = defaultdict(int)
+    def lost_landings(self, nets: set | None = None) -> dict[str, list[tuple]]:
+        """Overlaps of parent metal with a black box's metal outside its pins on these nets (default all), as
+        {cell: [(conductor name, x um, y um)]}, the cell with the most first."""
+        found = defaultdict(list)
         for name, ci, x, y in self.lost_spots:
             if nets is not None:
                 n = self.index[ci].find(x, y)
                 if n < 0 or self.node_net[n] not in nets:
                     continue
-            found[name] += 1
-        return dict(sorted(found.items(), key=lambda kv: -kv[1]))
+            found[name].append((self.conductors[ci]["name"], round(x * self.dbu, 3), round(y * self.dbu, 3)))
+        return dict(sorted(found.items(), key=lambda kv: -len(kv[1])))
+
+    @staticmethod
+    def lost_text(lost: dict, cells: int) -> str:
+        """'cell count (first at (x, y) on layer)' for the first cells of lost_landings."""
+        return ", ".join(f"{k} {len(v)} (first at ({v[0][1]}, {v[0][2]}) on {v[0][0]})"
+                         for k, v in list(lost.items())[:cells])
 
     def unattached_labels(self) -> list[tuple]:
         """Labels of the top cell that sit on no polygon of their conductor."""

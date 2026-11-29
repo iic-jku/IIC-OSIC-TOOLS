@@ -353,6 +353,10 @@ def main():
         elif name == "landing" and body.get("parent_on_black_box_metal") != {"bbl": 1}:
             print(f"[ERROR] case landing: {body.get('parent_on_black_box_metal')}, want the cell bbl once")
             errors += 1
+        elif name == "landing" and body.get("parent_on_black_box_metal_at") != [
+                {"cell": "bbl", "layer": "Metal2", "x_um": 28.5, "y_um": 4.5}]:
+            print(f"[ERROR] case landing: {body.get('parent_on_black_box_metal_at')}, want bbl at (28.5, 4.5)")
+            errors += 1
         elif name == "macro_landing" and body.get("parent_on_black_box_metal") != {"macl": 1}:
             print(f"[ERROR] case macro_landing: {body.get('parent_on_black_box_metal')}, want the cell macl once")
             errors += 1

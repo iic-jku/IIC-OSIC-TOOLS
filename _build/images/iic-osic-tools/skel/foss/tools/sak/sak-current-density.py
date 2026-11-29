@@ -86,19 +86,24 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
     - {view: <view.yaml>, state: <state>}   state: needed only when the view has several
   nets:
     <label>:
-      sources: [<label>, ...]          default: every pad of the net, without one its pin shapes in the top cell
+      sources: [<label>, ...]          default: every pad of the net, else its pin shapes in the top cell
       loads:
         - {cells: [<glob>], exclude: [<glob>], pin: <pin or list>, current_ma: <mA>, source: <text>}
+        - {cells: [<glob>], exclude: [<glob>], pin: <pin>, view: <view.yaml>, state: <state>}
         - {label: <label>, current_ma: <mA>, source: <text>}
 
 A ``cells`` load is spread evenly over the black-box instances, a ``label``
-load enters at the label. A named source is the pad under its label, or else
-the label's point. A net without a pad, as in a macro's budget, is fed at the
-pin shapes that the top cell draws on it, each held at 0 V: there the parent's
-grid joins the macro, and the parent's check takes the same shapes as one
-ideal node. A view's pin currents enter each instance of its cell
-at the pin shapes of the pin, joined into one node (the macro inside is taken
-as ideal). The pin shapes of a black box are named by the label inside them,
+load enters at the label. A load with a ``view`` instead of ``current_ma``
+takes the current of its pin from the current view of the checked cell itself
+(a macro's budget), which must belong to the layout checked. A named source is
+the pad under its label, or else the label's point. A net without a pad, as in
+a macro's budget, is fed where the pin shapes that the top cell draws overlap
+its metal, each held at 0 V: there the parent's grid joins the macro, and the
+parent's check takes the same shapes as one ideal node. So neither check
+judges the current along a pin shape itself, a long pin stripe needs its whole
+net current against its width by hand. A view's pin currents enter each
+instance of its cell at the pin shapes of the pin, joined into one node (the
+macro inside is taken as ideal). The pin shapes of a black box are named by the label inside them,
 or by the labelled pin they connect to inside the cell.
 
 ``view`` writes a current view: per state the average current into each pin of
@@ -125,6 +130,7 @@ import bisect
 import fnmatch
 import gzip
 import hashlib
+import itertools
 import math
 import os
 import re
@@ -184,7 +190,7 @@ def floor_ma(stack: dict) -> tuple[float, str]:
 
 BUDGET_KEYS = {"black_box", "keep", "views", "nets"}
 NET_KEYS = {"sources", "loads"}
-LOAD_KEYS = {"cells", "exclude", "pin", "label", "current_ma", "source"}
+LOAD_KEYS = {"cells", "exclude", "pin", "label", "current_ma", "source", "view", "state"}
 
 
 def check_keys(where: str, mapping, allowed: set) -> None:
@@ -277,6 +283,26 @@ def flat_digest(layout, cell, layers: set) -> str:
         for text in sorted(str(p.to_dtype(layout.dbu)) for p in region.merged().each()):
             digest.update(text.encode() + b"\n")
     return digest.hexdigest()
+
+
+def load_from_view(load: dict, base: str, layout: str, where: str) -> str:
+    """Give a budget load the current of its pin in the current view of the checked cell, return the view's path."""
+    if "current_ma" in load:
+        raise BudgetError(f"{where}: give current_ma or view, not both")
+    if "state" in load and not isinstance(load["state"], str):
+        raise BudgetError(f"{where}: state {load['state']!r} is not text, quote it")
+    pins = names(load.get("pin"), f"{where}, pin")
+    if len(pins) != 1:
+        raise BudgetError(f"{where}: a load with a view names one pin")
+    path = os.path.join(base, str(load["view"]))
+    view = read_view(path, load.get("state"))
+    if gds_digest(layout) != view["digest"]:
+        raise BudgetError(f"{where}: view {path} was written for {view['gds']}, not for {layout}")
+    if pins[0] not in view["pins"]:
+        raise BudgetError(f"{where}: view {path} has no pin {pins[0]}")
+    load["current_ma"] = view["pins"][pins[0]]
+    load.setdefault("source", view["source"])
+    return path
 
 
 def read_view(path: str, state: str | None) -> dict:
@@ -401,28 +427,34 @@ def named_sources(ext, case, wanted: list) -> None:
                 case.sources.append((node, None, (x, y), text))
 
 
-def top_pin_shapes(ext) -> list[tuple]:
-    """(node, polygon) of each pin shape drawn in the top cell itself on the metal of its conductor."""
-    found = []
+def top_pin_shapes(ext) -> dict:
+    """{conductor: region} of the pin shapes drawn in the top cell itself."""
+    found = {}
     for ci, cond in enumerate(ext.conductors):
         spec = cond.get("pin")
         li = ext.layout.find_layer(spec[0], spec[1]) if spec else None
         if li is None:
             continue
+        region = pya.Region()
         for shape in ext.top.shapes(li).each(pya.Shapes.SBoxes | pya.Shapes.SPolygons | pya.Shapes.SPaths):
-            poly = shape.polygon
-            node = ext.index[ci].find(*sak_netgraph.inner_point(poly))
-            if node >= 0:
-                found.append((node, poly))
+            region.insert(shape.polygon)
+        if not region.is_empty():
+            found[ci] = region
     return found
 
 
-def pin_sources(ext, case, shapes: list) -> None:
-    """A net without a pad is fed at the top cell's pin shapes on it (a macro)."""
-    own = [(node, poly) for node, poly in shapes if ext.node_net[node] == case.net.index]
-    for node, poly in own:
+def pin_sources(ext, case, pins: dict) -> None:
+    """A net without a pad is fed at the top cell's pin shapes on it (a macro), each overlap with its metal a source."""
+    own = []
+    for ci, region in pins.items():
+        metal = pya.Region([ext.node_poly[n] for n in case.net.nodes if ext.node_cond[n] == ci])
+        for piece in (metal & region).each_merged():
+            node = ext.index[ci].find(*sak_netgraph.inner_point(piece))
+            if node >= 0:
+                own.append((node, piece))
+    for node, piece in own:
         case.pin_sources.add(len(case.sources))
-        case.sources.append((node, pya.Region(poly), None, f"pin of {ext.top.name}"))
+        case.sources.append((node, pya.Region(piece), None, f"pin of {ext.top.name}"))
     if own:
         case.notes.append(f"fed at its {len(own)} pin shapes in {ext.top.name}, each held at 0 V")
 
@@ -972,6 +1004,25 @@ class Mesh:
                     first += c1 - c0
         self.count = first
         self.s = {k: np.array(v) for k, v in cols.items()}
+        self._rows = {}  # (node, row): its slices by first column, those columns, the running max of the last
+
+    def row_slices(self, node: int, row: int, c0: int, c1: int) -> list:
+        """The slices of a node in a row whose columns overlap [c0, c1). A merged rail holds thousands of slices in
+        one row, and a budget spreads a load over tens of thousands of cells on it."""
+        entry = self._rows.get((node, row))
+        if entry is None:
+            order = sorted(self.by_row.get((node, row), ()), key=lambda k: self.s["c0"][k])
+            entry = (order, [int(self.s["c0"][k]) for k in order],
+                     list(itertools.accumulate((int(self.s["c1"][k]) for k in order), max)))
+            self._rows[(node, row)] = entry
+        order, firsts, reach = entry
+        i = bisect.bisect_left(firsts, c1)
+        found = []
+        while i > 0 and reach[i - 1] > c0:
+            i -= 1
+            if self.s["c1"][order[i]] > c0:
+                found.append(order[i])
+        return found
 
     def solves_cut(self, c: int) -> bool:
         """Whether the solve holds cut c, a cut between two conductors with a sheet resistance."""
@@ -1008,7 +1059,8 @@ class Mesh:
         for q in polys:
             for trap in q.decompose_trapezoids(pya.Polygon.TD_htrapezoids):
                 for row, y1, y2, xb1, xb2, xt1, xt2, _sl in trap_slices(trap, p):
-                    for s in self.by_row.get((node, row), ()):
+                    c0, c1 = math.floor(min(xb1, xt1) / p) - 1, math.ceil(max(xb2, xt2) / p) + 1
+                    for s in self.row_slices(node, row, c0, c1):
                         lo, hi = max(y1, s_["y1"][s]), min(y2, s_["y2"][s])
                         if hi <= lo:
                             continue
@@ -1572,26 +1624,32 @@ MARKERS_TOTAL = 20000  # over all nets, so a macro read with its library cells d
 UNRESOLVED_LISTED = 50  # unresolved nets listed with their elements in the report
 
 
-def write_markers(path, ext, cases, warn) -> None:
-    markers = sak_netgraph.Markers(TOOL, ext.top.name, ext.dbu)
+def write_markers(path, ext, cases, warn) -> tuple[int, int]:
+    """The worst MARKERS_PER_NET per net and category, over all nets the fails first, then the warnings, then the
+    unresolved elements, at most MARKERS_TOTAL. Returns how many were written and how many were due."""
+    due = []  # (rank, -ratio, category, case, row)
     for case in cases:
         count = defaultdict(int)
         for r in sorted(case.rows, key=lambda r: -(r["ratio"] or 0)):
             if r["ratio"] is None:
-                category = "unresolved (screen fails)"
+                rank, category = 2, "unresolved (screen fails)"
             elif r["ratio"] > 1.0:
-                category = "above the limit"
+                rank, category = 0, "above the limit"
             elif r["ratio"] > warn:
-                category = f"between {warn} and 1 of the limit"
+                rank, category = 1, f"between {warn} and 1 of the limit"
             else:
                 continue
             count[category] += 1
-            if count[category] > MARKERS_PER_NET or markers.count >= MARKERS_TOTAL:
-                continue
-            text = (f"net {case.net.name}, {r['layer'] or r['element']}, I {fmt(r['current_ma'], 4)} mA, "
-                    f"limit {fmt(r['limit_ma'], 4)} mA, ratio {fmt(r['ratio'], 2)}")
-            markers.add(category, r["box"], text)
+            if count[category] <= MARKERS_PER_NET:
+                due.append((rank, -(r["ratio"] or 0), category, case, r))
+    due.sort(key=lambda d: d[:2])
+    markers = sak_netgraph.Markers(TOOL, ext.top.name, ext.dbu)
+    for _rank, _ratio, category, case, r in due[:MARKERS_TOTAL]:
+        text = (f"net {case.net.name}, {r['layer'] or r['element']}, I {fmt(r['current_ma'], 4)} mA, "
+                f"limit {fmt(r['limit_ma'], 4)} mA, ratio {fmt(r['ratio'], 2)}")
+        markers.add(category, r["box"], text)
     markers.save(path)
+    return markers.count, len(due)
 
 
 def debug(args, start: float, text: str) -> None:
@@ -1638,6 +1696,11 @@ def cmd_check(args) -> None:
                 inputs.append(sak_json.input_entry(path))
                 views.append(read_view(path, entry.get("state")))
             black_box += [v["cell"] for v in views if v["cell"] not in black_box]
+            for name, spec in (budget.get("nets") or {}).items():
+                for load in (spec.get("loads") or [] if isinstance(spec, dict) else []):
+                    if isinstance(load, dict) and "view" in load:
+                        where = f"budget net {name}, a load"
+                        inputs.append(sak_json.input_entry(load_from_view(load, base, args.layout, where)))
         else:
             inputs.append(sak_json.input_entry(args.view))
             black_box, keep = list(args.black_box), list(args.keep)
@@ -1671,7 +1734,7 @@ def cmd_check(args) -> None:
         if landed:
             warnings.append("parent metal of a checked net lands on black boxes outside their pin shapes, so those "
                             "connections are lost and the current takes the pins: "
-                            + ", ".join(f"{k} {v}" for k, v in list(landed.items())[:5])
+                            + ext.lost_text(landed, 5)
                             + " (keep those cells, read their sub-blocks as black boxes, or extend their pins)")
         floor = floor_ma(stack)
         for case in cases:
@@ -1690,14 +1753,17 @@ def cmd_check(args) -> None:
               f"Currents: {args.budget or (args.view + ', ' + own['source'])}"]
     if black_box:
         header.append(f"Black boxes: {' '.join(black_box)}" + (f", kept: {' '.join(keep)}" if keep else ""))
+    written, due = write_markers(stem + ".lyrdb", ext, cases, args.warn)
+    if written < due:
+        warnings.append(f"the marker file holds {written} of {due} markers (the cap), the fails first")
     with open(stem + ".rpt", "w", encoding="utf-8") as fh:
         fh.write("\n".join(report(ext, cases, header, floor, args.warn, left_out, warnings, 0, rated)) + "\n")
-    write_markers(stem + ".lyrdb", ext, cases, args.warn)
 
     failed = [c for c in cases if c.status == "fail"]
     body = {
         "cell": top.name, "pdk": sak_tech.tech_key(args.tech), "seconds": seconds,
         "floor_ma": floor[0], "warn": args.warn, "report": stem + ".rpt", "markers": stem + ".lyrdb",
+        "markers_written": written, "markers_due": due,
         "nets": sak_json.cap([{
             "net": c.net.name, "current_ma": round(c.total_ma, 6), "verdict": c.status, "stage": c.stage,
             "worst_ratio": max((r["ratio"] for r in c.rows if r["ratio"] is not None), default=None),

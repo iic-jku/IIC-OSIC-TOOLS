@@ -62,6 +62,7 @@ TOOL = "sak-via-redundancy"
 
 try:
     import sak_netgraph  # noqa: E402
+    from sak_netgraph import pya  # noqa: E402
 except ImportError:
     sak_json.fail(TOOL, "KLayout Python module not found (tried 'pya' and 'klayout.db')", "--json" in sys.argv[1:])
 
@@ -117,6 +118,7 @@ def summary_body(findings: list, ext, nets: int) -> dict:
         by_cell[f["cell"]][key] += 1
         by_net[f["net"]] += 1
     dangling = ext.dangling_cuts()
+    lost = ext.lost_landings()
     dangling_by_layer = Counter(ext.cut_specs[ext.cut_spec[c]]["name"] for c in dangling)
     return {
         "nets_checked": nets,
@@ -131,7 +133,9 @@ def summary_body(findings: list, ext, nets: int) -> dict:
         "dangling_cuts": dict(sorted(dangling_by_layer.items())),
         "dangling_on_pinless_black_boxes": ext.cuts_on_pinless_black_boxes(dangling),
         "dangling_checked_for_black_boxes": min(len(dangling), 5000),
-        "parent_on_black_box_metal": ext.lost_landings(),
+        "parent_on_black_box_metal": {k: len(v) for k, v in lost.items()},
+        "parent_on_black_box_metal_at": [{"cell": k, "layer": c, "x_um": x, "y_um": y}
+                                         for k, v in lost.items() for c, x, y in v][:FILE_CUTS],
         "unattached_labels": sorted({lab[0] for lab in ext.unattached_labels()}),
     }
 
@@ -162,9 +166,14 @@ def report_lines(body: dict, findings: list, limit: int, header: list, total: in
                      "shapes, whose metal the black box drops (keep them with -k or give them pins): " + ", ".join(f"{k} {v}" for k, v in
                                                          list(body["dangling_on_pinless_black_boxes"].items())[:10]))
     if body["parent_on_black_box_metal"]:
+        first = {}
+        for spot in body["parent_on_black_box_metal_at"]:
+            first.setdefault(spot["cell"], spot)
         lines.append("Parent metal on black boxes outside their pin shapes, a connection the black box drops (keep "
                      "the cells or extend their pins): " + ", ".join(
-                         f"{k} {v}" for k, v in list(body["parent_on_black_box_metal"].items())[:10]))
+                         f"{k} {v}" + (f" (first at ({first[k]['x_um']}, {first[k]['y_um']}) on {first[k]['layer']})"
+                                       if k in first else "")
+                         for k, v in list(body["parent_on_black_box_metal"].items())[:10]))
     if body["unattached_labels"]:
         lines.append("Labels on no conductor polygon: " + ", ".join(body["unattached_labels"]))
     shown = findings if limit == 0 else findings[:limit]
@@ -178,11 +187,16 @@ def report_lines(body: dict, findings: list, limit: int, header: list, total: in
     return lines
 
 
-def write_markers(path: str, ext, findings: list) -> None:
+def write_markers(path: str, ext, findings: list, lost: list) -> None:
     markers = sak_netgraph.Markers(TOOL, ext.top.name, ext.dbu)
     for f in findings:
         category = f"{f['layer']} {room_text(f['room'])}"
         markers.add(category, f["box"], f"net {f['net']}, {f['lower']} to {f['upper']}, drawn in {f['cell']}")
+    half = ext.to_dbu(0.5)
+    for spot in lost:
+        x, y = ext.to_dbu(spot["x_um"]), ext.to_dbu(spot["y_um"])
+        markers.add("parent metal on a black box outside its pins", pya.Box(x - half, y - half, x + half, y + half),
+                    f"{spot['layer']} of the parent on {spot['cell']}")
     markers.save(path)
 
 
@@ -236,7 +250,7 @@ def main() -> None:
     listed = sorted(findings, key=lambda f: f["room"] is not True)[:FILE_CUTS]
     with open(stem + ".rpt", "w", encoding="utf-8") as fh:
         fh.write("\n".join(report_lines(body, listed, 0, header, len(findings))) + "\n")
-    write_markers(stem + ".lyrdb", ext, listed)
+    write_markers(stem + ".lyrdb", ext, listed, body["parent_on_black_box_metal_at"])
     body["report"] = stem + ".rpt"
     body["markers"] = stem + ".lyrdb"
     body["findings"] = sak_json.cap([{k: v for k, v in f.items() if k not in ("cut", "box")} for f in findings],

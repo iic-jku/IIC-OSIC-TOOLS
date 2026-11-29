@@ -7,11 +7,14 @@
 # stage are known by hand, runs sak-current-density.py on each and compares. Used by test_current_density_sg13g2.sh.
 # Usage: python3 current_density_cases.py <work_dir>. Exit code 0 when every case matches, 1 otherwise.
 
+import importlib.machinery
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
+import types
 
 try:
     import pya
@@ -335,6 +338,44 @@ def pin_fed(ly, c):
     label(c, ly, M1_TEXT, "L", 10, 0.75)
 
 
+def pin_wide(ly, c):
+    """pin_fed with the right pin shape drawn 6 um past its stripe, so the shape's center lies off the metal."""
+    pin_fed(ly, c)
+    box(c, ly, M2_PIN, 18, 0, 26, 10)
+
+
+def pin_rail(ly, c):
+    """A macro: two Metal2 pin stripes feed a 0.44 um Metal1 rail of eight black-box cells sc between them."""
+    cell = ly.create_cell("sc")
+    box(cell, ly, M1, 0, 0, 2, 0.44)
+    box(cell, ly, M1_PIN, 0, 0, 2, 0.44)
+    label(cell, ly, M1_TEXT, "VDD", 1, 0.22)
+    for k in range(8):
+        c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(2 + 2 * k, 0))))
+    for x in (0, 18):
+        box(c, ly, M2, x, 0, x + 2, 10)
+        box(c, ly, M2_PIN, x, 0, x + 2, 10)
+        box(c, ly, M1, x, 0, x + 2, 2)
+        for vx in (0.5, 1.5):
+            for vy in (0.5, 1.5):
+                via(c, ly, x + vx, vy)
+    label(c, ly, M2_TEXT, "VDD", 1, 5)
+
+
+def gf_pin_fed(ly, c):
+    """gf180mcuD: pin_fed on its layers, the pin shapes and labels on datatype 10."""
+    for x in (0, 18):
+        box(c, ly, (36, 0), x, 0, x + 2, 10)
+        box(c, ly, (36, 10), x, 0, x + 2, 10)
+        box(c, ly, (34, 0), x, 0, x + 2, 2)
+        for vx in (0.5, 1.5):
+            for vy in (0.5, 1.5):
+                box(c, ly, (35, 0), x + vx - 0.13, vy - 0.13, x + vx + 0.13, vy + 0.13)
+    label(c, ly, (36, 10), "VDD", 1, 5)
+    box(c, ly, (34, 0), 2, 0.5, 18, 1)
+    label(c, ly, (34, 10), "L", 10, 0.75)
+
+
 def split_pin(ly, c):
     """A macro with two VDD pin stripes that the chip joins only to the first, the second is fed inside the macro."""
     mac = ly.create_cell("sp")
@@ -536,9 +577,9 @@ def main():
     chk.expect(any("add a pad" in n for n in entry.get("notes", [])), f"pad_neck: notes {entry.get('notes')}")
     # a black box drops parent metal outside its pins on S and on X, and only the landing on the checked net S warns
     body = check_case("landing", landing, "black_box: [lb]\n" + ONE_LOAD % "0.2", 0, "pass", "floor")
-    chk.expect(any("lb 1" in w for w in body.get("warnings", [])) and
+    chk.expect(any("lb 1 (first at (24.25, 4.5) on Metal2)" in w for w in body.get("warnings", [])) and
                not any("lb 2" in w for w in body.get("warnings", [])),
-               f"landing: warnings {body.get('warnings')}, want lb once")
+               f"landing: warnings {body.get('warnings')}, want lb once at (24.25, 4.5)")
     # the pad's limit comes from the unreduced rows of its span: its 2 um neck (32 mA, 33 mA there) is the limit
     # although a narrower neck outside the span shares its 20 um tile, and the fail asks for another pad
     body = check_case("pad_tile", pad_tile, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 33, source: test}\n",
@@ -614,6 +655,47 @@ def main():
     entry = net_of(body, "VDD")
     chk.expect(entry is not None and any("2 pin shapes" in n for n in entry.get("notes", [])),
                f"pin_fed: notes {entry and entry.get('notes')}, want the two pin shapes as sources")
+    chk.expect(entry is not None and entry.get("pads") == [], f"pin_fed: pads {entry and entry.get('pads')}, want none")
+    # a pin shape wider than its stripe still feeds it where they overlap
+    check_case("pin_wide", pin_wide, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",
+               0, "pass", "solve", 0.8, net="VDD")
+    # a macro's budget can take the current of a pin from the macro's own view, which must fit the layout: 0.8 mA over
+    # eight cells of the rail, about 0.4 mA through its 0.44 um next to each stripe
+    pr_gds = os.path.join(out, "pin_rail.gds")
+    write_gds(pr_gds, "pin_rail", pin_rail)
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", os.path.join(out, "pin_rail_current.yaml"),
+                           "--gds", pr_gds, "--source", "test", "--current", "VDD=0.8"])
+    chk.expect(code == 0, f"view pin_rail: exit {code} {err.strip()}")
+    from_view = ("black_box: [sc]\nnets:\n  VDD:\n    loads:\n"
+                 "      - {cells: [sc], pin: VDD, view: pin_rail_current.yaml}\n")
+    body = check_case("pin_rail", pin_rail, from_view, 0, "pass", "solve", net="VDD")
+    entry = net_of(body, "VDD")
+    chk.expect(entry is not None and abs(entry["current_ma"] - 0.8) < 1e-9 and 0.8 < entry["worst_ratio"] < 1.0,
+               f"pin_rail: {entry and (entry['current_ma'], entry['worst_ratio'])}, want 0.8 mA at 0.8 to 1.0")
+    shutil.copy(pr_gds, os.path.join(out, "pin_rail_other.gds"))
+    write_gds(pr_gds, "pin_rail", lambda ly, c: (pin_rail(ly, c), box(c, ly, M3, 0, 0, 1, 1)))
+    code, body, err = run(["check", *common, "-b", os.path.join(out, "pin_rail.yaml"), pr_gds])
+    chk.expect(code == 2 and "stale" in err + json.dumps(body), f"pin_rail stale view: exit {code} {err.strip()[:80]}")
+    write_text(os.path.join(out, "pin_rail_moved.yaml"), from_view.replace("pin_rail_current", "pin_rail_old"))
+    other = os.path.join(out, "pin_rail_other.gds")
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", os.path.join(out, "pin_rail_old.yaml"),
+                           "--gds", other, "--source", "test", "--current", "VDD=0.8"])
+    code, body, err = run(["check", *common, "-b", os.path.join(out, "pin_rail_moved.yaml"), pr_gds])
+    chk.expect(code == 2 and "written for" in err + json.dumps(body),
+               f"pin_rail view of another layout: exit {code} {err.strip()[:80]}")
+    # the marker cap keeps the worst over all nets: one marker left goes to the fail of the second net
+    mod = importlib.machinery.SourceFileLoader("sak_cd", shutil.which("sak-current-density.py")).load_module()
+    mod.MARKERS_TOTAL = 1
+    row = {"layer": "Metal1", "element": "Metal1", "current_ma": 1.0, "limit_ma": None, "ratio": None,
+           "box": pya.Box(0, 0, 100, 100)}
+    cases = [types.SimpleNamespace(net=types.SimpleNamespace(name="A"), rows=[dict(row), dict(row)]),
+             types.SimpleNamespace(net=types.SimpleNamespace(name="B"), rows=[dict(row, limit_ma=0.5, ratio=2.0)])]
+    mk = os.path.join(out, "cap.lyrdb")
+    got = mod.write_markers(mk, types.SimpleNamespace(top=types.SimpleNamespace(name="cap"), dbu=0.001), cases, 0.5)
+    with open(mk, encoding="utf-8") as fh:
+        text = fh.read()
+    chk.expect(got == (1, 3) and "above the limit" in text and "unresolved" not in text,
+               f"marker cap: {got}, want (1, 3) with the fail of B kept")
     # the unlabelled stripe takes the name VDD from the stripe it joins inside the macro, so its 1 mA reaches S
     mm_gds = os.path.join(out, "mm.gds.gz")
     mm_view = os.path.join(out, "mm_current.yaml")
@@ -763,6 +845,9 @@ def main():
     common[4] = "gf180mcuD"
     check_case("gf_strip", gf_strip, ONE_LOAD % "0.5", 1, "fail", "solve", 0.5 / 0.335, ir=0.5 * 0.09 * 19.5 / 0.5)
     check_case("gf_floor", gf_strip, ONE_LOAD % "0.1", 0, "pass", "floor")
+    # a gf180mcuD macro fed at its two pin shapes on datatype 10: 0.4 mA through each half of 0.5 um Metal1 (0.335 mA)
+    check_case("gf_pin_fed", gf_pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: x}\n",
+               1, "fail", "solve", 0.4 / 0.335, net="VDD")
     # COMP is a DC path: OUT, without a pin current, is bounded by the macro's whole 1 mA and stays unresolved
     gm_gds = os.path.join(out, "gm.gds")
     gm_view = os.path.join(out, "gm_current.yaml")
