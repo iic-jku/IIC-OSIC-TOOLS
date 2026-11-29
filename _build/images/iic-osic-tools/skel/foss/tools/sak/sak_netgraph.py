@@ -257,20 +257,22 @@ class Extraction:
         return self._grow_pins(cell, pins)
 
     def _grow_pins(self, cell, pins: list) -> list:
-        """Grow each pin shape by the cell's shapes of its layer that touch its box, merged.
+        """Grow the pin shapes of a leaf cell by the cell's shapes of their layer that overlap them.
 
-        A pin shape can cover only part of its metal (the GDS pin shapes of IHP's standard cells are a subset of their
-        LEF pins), and a router lands on any of it. Inside a black box a pin is one ideal node, so its metal is too.
+        The GDS pin shapes of IHP's standard cells cover only part of their LEF pins, and a router lands on the rest.
+        Inside a black box a pin is one ideal node, so its metal is too. Macros (cells with subcells) keep their pin
+        shapes: growing them pulls their internal grid into the mesh, and the landing check covers them.
         """
+        if cell.child_cells():
+            return pins
         grown = []
+        metal = {}
         for name, ci, poly in pins:
+            if ci not in metal:
+                metal[ci] = self._region(self.conductors[ci]["layers"], cell)
+                metal[ci].merged_semantics = False
             own = pya.Region(poly)
-            near = pya.Region()
-            for spec in self.conductors[ci]["layers"]:
-                li = self._layer_index(spec)
-                if li is not None:
-                    near.insert(pya.RecursiveShapeIterator(self.layout, cell, li, poly.bbox(), False))
-            for g in (near.merged().interacting(own) + own).merged().each():
+            for g in (metal[ci].overlapping(own) + own).merged().each():
                 grown.append((name, ci, g))
         return grown
 
@@ -348,8 +350,6 @@ class Extraction:
                 body_layers = self._region(cond["body"])
                 body = region & body_layers
                 region -= body_layers
-            region.merge()
-            self._check_landings(ci, cond, region)
             for poly in bb_pins[ci]:
                 region.insert(poly)
             region.merge()
@@ -370,39 +370,58 @@ class Extraction:
             pin[4] = self.index[pin[2]].find(x, y)
             if pin[4] >= 0:
                 self.node_terms[pin[4]].append(("pin", f"{self.bb_instances[pin[0]][0]}/{pin[1]}"))
+        self._check_landings()
 
-    def _check_landings(self, ci: int, cond: dict, parent) -> None:
-        """Count where a parent polygon (merged) overlaps a black box's metal outside its pin shapes and touches none
-        of its pins: the black box drops that metal, so the connection is lost. Only cells placed at most
-        LANDING_CHECK_MAX times (macros), since the standard cells of a chip are too many to flatten."""
+    def _nodes_in_box(self, ci: int, box) -> set:
+        """The polygons of a conductor whose trapezoids overlap a box."""
+        found = set()
+        b = self.bucket
+        for ix in range(box.left // b, box.right // b + 1):
+            for iy in range(box.bottom // b, box.top // b + 1):
+                for owner, x1, y1, x2, y2, _trap in self.index[ci].cells.get((ix, iy), ()):
+                    if x1 < box.right and x2 > box.left and y1 < box.top and y2 > box.bottom:
+                        found.add(owner)
+        return found
+
+    def _check_landings(self) -> None:
+        """Find parent polygons that overlap a black box's metal outside its pin shapes and hold none of its pins.
+
+        The black box drops that metal, so the connection is lost. Only cells placed at most LANDING_CHECK_MAX times
+        (macros), and the cell's metal is read only under the parent polygons over it.
+        """
         by_cell = defaultdict(list)
-        for name, trans in self.bb_instances:
-            by_cell[name].append(trans)
-        placed = pya.Region()
-        pins = pya.Region()
-        boxes = []  # (instance box, cell name), to name the cell of each overlap
-        for name, transes in by_cell.items():
-            if len(transes) > LANDING_CHECK_MAX:
+        for k, (name, _trans) in enumerate(self.bb_instances):
+            by_cell[name].append(k)
+        pin_nodes = defaultdict(set)
+        for k, _name, _cond, _poly, node in self.pins:
+            if node >= 0:
+                pin_nodes[k].add(node)
+        for name, ks in by_cell.items():
+            if len(ks) > LANDING_CHECK_MAX:
                 continue
             cell = self.layout.cell(name)
-            metal = self._region(cond["layers"], cell)
-            if metal.is_empty():
-                continue
-            own = pya.Region([poly for _n, c, poly in self.cell_pins.get(cell.cell_index(), []) if c == ci])
-            metal -= own
-            for trans in transes:
-                here = metal.transformed(trans)
-                placed.insert(here)
-                pins.insert(own.transformed(trans))
-                boxes.append((here.bbox(), name))
-        if placed.is_empty():
-            return
-        # one boolean against the whole parent per conductor, not one per cell. A parent polygon that also touches a
-        # pin keeps its connection (a pin's metal often reaches past its pin shape).
-        lost = parent.interacting(placed).not_interacting(pins)
-        for poly in (lost & placed).merged().each():
-            x, y = inner_point(poly)
-            self.lost_spots.append((next((n for b, n in boxes if b.contains(pya.Point(x, y))), "?"), ci, x, y))
+            for k in ks:
+                trans = self.bb_instances[k][1]
+                box = cell.bbox().transformed(trans)
+                for ci, cond in enumerate(self.conductors):
+                    nodes = self._nodes_in_box(ci, box) - pin_nodes[k]
+                    if not nodes:
+                        continue
+                    above = pya.Region([self.node_poly[n] for n in nodes]) & pya.Region(box)
+                    if above.is_empty():
+                        continue
+                    search = above.bbox().transformed(trans.inverted())
+                    metal = pya.Region()
+                    for spec in cond["layers"]:
+                        li = self._layer_index(spec)
+                        if li is not None:
+                            metal.insert(pya.RecursiveShapeIterator(self.layout, cell, li, search, True))
+                    if metal.is_empty():
+                        continue
+                    metal -= pya.Region([poly for _n, c, poly in self.cell_pins.get(cell.cell_index(), []) if c == ci])
+                    for poly in (above & metal.transformed(trans)).merged().each():
+                        x, y = inner_point(poly)
+                        self.lost_spots.append((name, ci, x, y))
 
     def _mark_interacting(self, ci: int, region, other, name: str) -> None:
         for poly in region.interacting(other).each():
