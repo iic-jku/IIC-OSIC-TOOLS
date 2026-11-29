@@ -226,9 +226,10 @@ class Extraction:
     def _cell_pins(self, cell) -> list:
         """The pin shapes of a cell as (name, conductor, polygon) in cell coordinates."""
         pins = []
+        label_pins = self.stack.get("label_pins")
         for ci, cond in enumerate(self.conductors):
             pin_li = self._layer_index(cond.get("pin"))
-            if pin_li is None:
+            if pin_li is None and not (label_pins and self._layer_index(cond.get("label")) is not None):
                 continue
             texts = defaultdict(list)  # bucket -> (text, point), a cell can hold thousands of pins and labels
             b = self.bucket
@@ -243,8 +244,8 @@ class Extraction:
                         text = shape.text.transformed(it.trans())
                         texts[(text.x // b, text.y // b)].append((text.string, pya.Point(text.x, text.y)))
                     it.next()
-            it = pya.RecursiveShapeIterator(self.layout, cell, pin_li)
-            while not it.at_end():
+            it = pya.RecursiveShapeIterator(self.layout, cell, pin_li) if pin_li is not None else None
+            while it is not None and not it.at_end():
                 shape = it.shape()
                 if shape.is_box() or shape.is_polygon() or shape.is_path():
                     poly = shape.polygon.transformed(it.trans())
@@ -254,7 +255,7 @@ class Extraction:
                                     for t, p in texts.get((ix, iy), ()) if poly.inside(p)})
                     pins.append((names[0] if names else "", ci, poly))
                 it.next()
-            if self.stack.get("label_pins"):
+            if label_pins:
                 pins += self._label_pins(cell, ci, texts, [poly for _name, c, poly in pins if c == ci])
         if any(not name for name, _ci, _poly in pins):
             pins = self._name_by_connectivity(cell, pins)

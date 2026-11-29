@@ -306,6 +306,7 @@ STACKS = {
         "pad": {"layers": [(76, 20)], "conductor": "met5"},
         "io_cells": "sky130_ef_io__*_pad",
         "pin_ratings": [],
+        "label_pins": True,  # the SRAM and the IO cells mark pins by labels on their metal, without pin shapes
         "conductors": [
             *_SKY_FEOL,
             _sky_metal("li1", 67, 12.8, 0.17, None),

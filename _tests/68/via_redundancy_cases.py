@@ -270,6 +270,18 @@ def sky_mcon(c, ly):
     label(c, ly, (68, 5), "A", 9.85, 9.85)
 
 
+def sky_label_pin(c, ly):
+    # sky130A: a black box whose supply ring is met4 under a label, without a pin shape (as the sky130 SRAM), joined to
+    # a labelled met5 strap by one via4 without room for a second (2.4 um needed)
+    bb = ly.create_cell("sklbb")
+    box(bb, ly, (71, 20), 0, 0, 1.2, 10)
+    label(bb, ly, (71, 5), "vccd1", 0.6, 5)
+    c.insert(pya.DCellInstArray(bb.cell_index(), pya.DTrans(pya.DVector(10, 0))))
+    box(c, ly, (72, 20), 0, 8.4, 11.2, 10)
+    via(c, ly, 10.6, 9.2, layer=(71, 44), size=0.8)
+    label(c, ly, (72, 5), "vccd1", 0.8, 9.2)
+
+
 def gf_label_pin(c, ly):
     # gf180mcuD: a black box whose pin is Metal1 under a label, without a pin shape (as in gf180mcu's standard
     # cells), joined to a labelled Metal2 line by one Via1 without room for a second (0.78 um)
@@ -303,6 +315,7 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("abutting", abutting, 0, 0, 0, ["-b", "abta", "-b", "abtb"]),
     ("sky_mcon", sky_mcon, 1, 0, 0, ["-t", "sky130A"]),
     ("gf_label_pin", gf_label_pin, 1, 0, 0, ["-t", "gf180mcuD", "-b", "gflbb"]),
+    ("sky_label_pin", sky_label_pin, 1, 0, 0, ["-t", "sky130A", "-b", "sklbb"]),
 ]
 
 def run(args):
