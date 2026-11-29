@@ -354,6 +354,8 @@ if mutate w "$D/nf4.sch" "$W8/wide/nf4.sch" 's/^W=1.68u$/W=3.36u/'; then
     check "gf180: -k 4 fingers with the width doubled" 1 "$SAK" -k -s "$W8/wide/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8/wide"
     check "gf180: -m 4 fingers with the width doubled" 1 "$SAK" -m -s "$W8/wide/nf4.sch" -l "$D/nf4.gds" -c nf4 -w "$W8/wide"
 fi
+# combine also folds series resistors across a net that is no pin, so the labelled tap of a resistor string has to stay one
+check "gf180: -k resistor string with a labelled tap" 0 "$SAK" -k -s "$D/rdiv.cdl" -l "$D/rdiv.gds" -c rdiv -w "$W8"
 
 # ============================================================================
 # sky130A
