@@ -1,0 +1,4 @@
+.SUBCKT rdiv R0 MID R1
+R1 R0 MID rm1 W=0.23u L=1u
+R2 MID R1 rm1 W=0.23u L=1u
+.ENDS
