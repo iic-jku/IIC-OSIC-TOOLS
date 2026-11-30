@@ -136,29 +136,42 @@ fi
 # when cap_cmomf arrived).
 echo "[INFO] Preparing IHP CMOS5L PDK for VACASK."
 cd /tmp || exit 1
-rm -rf "${VACASK_NAME}"
 
-if [ -z "${VACASK_REPO_COMMIT:-}" ]; then
-	# No specific ref -> shallow clone the default branch for speed
-	git clone --filter=blob:none --depth 1 "${VACASK_REPO_URL}" "${VACASK_NAME}"
-	cd "${VACASK_NAME}" || exit 1
-else
+clone_vacask () {
+	rm -rf "${VACASK_NAME}"
+	if [ -z "${VACASK_REPO_COMMIT:-}" ]; then
+		# No specific ref -> shallow clone the default branch for speed
+		git clone --filter=blob:none --depth 1 "${VACASK_REPO_URL}" "${VACASK_NAME}"
+		return
+	fi
 	# When a specific ref (branch, tag, or commit) is given try a shallow fetch of that ref.
 	# Use --no-checkout so we can fetch a single ref shallowly without downloading history.
-	git clone --filter=blob:none --no-checkout "${VACASK_REPO_URL}" "${VACASK_NAME}"
-	cd "${VACASK_NAME}" || exit 1
+	git clone --filter=blob:none --no-checkout "${VACASK_REPO_URL}" "${VACASK_NAME}" || return 1
 
 	# Try to fetch the exact ref shallowly. This usually works for branches and tags and
 	# for commit SHAs on servers that allow fetching by SHA with depth.
-	if git fetch --depth 1 origin "${VACASK_REPO_COMMIT}" >/dev/null 2>&1; then
-		git checkout FETCH_HEAD
+	if git -C "${VACASK_NAME}" fetch --depth 1 origin "${VACASK_REPO_COMMIT}" >/dev/null 2>&1; then
+		git -C "${VACASK_NAME}" checkout FETCH_HEAD
 	else
 		# Fallback: fetch all refs and tags, then checkout the requested ref (slower but reliable)
-		git fetch --all --tags --prune
-		git checkout "${VACASK_REPO_COMMIT}"
+		git -C "${VACASK_NAME}" fetch --all --tags --prune &&
+			git -C "${VACASK_NAME}" checkout "${VACASK_REPO_COMMIT}"
 	fi
-fi
-cd /tmp || exit 1
+}
+
+# Codeberg answers with HTTP 504 at times, so retry the clone and the checkout.
+CLONE_ATTEMPTS=5
+for attempt in $(seq 1 "${CLONE_ATTEMPTS}"); do
+	if clone_vacask; then
+		break
+	fi
+	if [ "${attempt}" -eq "${CLONE_ATTEMPTS}" ]; then
+		echo "[ERROR] Could not clone ${VACASK_REPO_URL}"
+		exit 1
+	fi
+	echo "[WARNING] Cloning ${VACASK_REPO_URL} failed (attempt ${attempt} of ${CLONE_ATTEMPTS}), retrying in $((attempt * 30)) s"
+	sleep $((attempt * 30))
+done
 
 # Reconcile the converter's lists with the PDK before running it. The
 # MOS capacitor's model files set SWSOA globally like the MOS transistors' do,
