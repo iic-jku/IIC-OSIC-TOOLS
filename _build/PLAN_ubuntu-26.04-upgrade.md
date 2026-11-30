@@ -46,7 +46,7 @@ the pinned slang no longer needs it), and the distro now ships adequate versions
 |---|---|---|
 | `71_fix_gobject_introspection.sh` | g-i 1.80 imports `distutils.msvccompiler` | g-i 1.86 — **must** be deleted, script hard-fails by design |
 | Boost 1.88 source build (vacask only) | noble's 1.83 lacks `concurrent_flat_set.hpp` | default Boost is 1.90 |
-| spdlog 1.15.1 source build (openroad-librelane) | noble ships 1.12 | archive ships 1.15 |
+| spdlog 1.15.1 source build (openroad-librelane) | noble ships 1.12 | archive ships 1.15, but **keep**: it links fmt 10, OpenROAD 26Q4 builds fmt 12 via slang-elab (undefined `log_msg` at link) |
 | SWIG 4.3.0 source build (openroad-librelane) | OpenROAD 26Q4 needs SWIG ≥ 4.3, noble ships 4.2 | archive ships 4.4 |
 | `OMPI_MCA_btl_vader_*` | OpenMPI 4.1.6 | OpenMPI 5.0.10, knob renamed `..._btl_sm_...` (the runtime base now also carries `libopenmpi-dev`, see Phase A) |
 | `30_install_boost.sh`, `34_install_spdlog.sh` | — | already 100 % commented out, dead files |
