@@ -795,7 +795,8 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		# combine=true (run_lvs.py --combine) folds parallel devices into one in both netlists, and series resistors and
 		# capacitors across a net that is no pin. The deck defaults to false, and then every finger of a multi-finger MOS
 		# (nf > 1) is a device of its own and cannot match the schematic. top_lvl_pins=true makes every labelled net a pin,
-		# as check_ports=true does, so a labelled tap of a resistor string is not folded away.
+		# as check_ports=true does, so a labelled tap of a resistor string is not folded away. The IHP and sky130 decks get
+		# both steps from their default simplify, so they need neither switch (in sky130.lvs either switch turns simplify off).
 		# The metal stack follows the variant letter of the PDK name (e.g. gf180mcuD -> D), with D as fallback.
 		GF180_VARIANT=$(printf '%s' "$PDK" | sed 's/.*[Gg][Ff]180[Mm][Cc][Uu]//' | cut -c1 | tr 'a-z' 'A-Z')
 		case "$GF180_VARIANT" in
