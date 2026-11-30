@@ -52,7 +52,7 @@
   commit: 037a1b97086ef8425bdd9379e38f6aada4f327e7
 - name: iverilog
   repo: https://github.com/steveicarus/iverilog.git
-  commit: a2f4a3ac1bb7b63722787c93db3ecf60b2ea52ec
+  commit: d83e60876b3c1110891cfdb035bb0dc6e8e63eae
 - name: kactus2
   repo: https://github.com/kactus2/kactus2dev.git
   commit: v3.14.2
@@ -73,7 +73,7 @@
   commit: 1.5.334
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: 87109b99fcd2b64561ec79bc13aa699a56322ae2
+  commit: e8cf79797e3d5f924854035ebe3e8e286126098d
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -95,7 +95,7 @@
   commit: f1d021db79acbd644ebcc899247bec72d0f55f9d
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 66a862c61e21698ea618ff16f5070f7dfae29938
+  commit: bd77eae23cbd8ce1f21d46e925625285d2d9dd09
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
   commit: 8ba54e723175036fbe1a3541c7a1141cfc4f83b9
@@ -115,7 +115,7 @@
   commit: 17fba2638142baa4dc6e2a0b18cb1cd542017e16
 - name: palace
   repo: https://github.com/awslabs/palace.git
-  commit: b816d6edbd648ebdbd4bc29a81ae638016a263dc
+  commit: 4a0c6bd4936ac01312b327472a595904effc77ec
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 2d12005ab9703ff60603d7ae91dca254939e671f
@@ -148,7 +148,7 @@
   commit: 9c61d29846d8521d9487a57739330f9682d5b542
 - name: slang
   repo: https://github.com/MikePopoloski/slang.git
-  commit: 8970e0b1e3a9a142817e62079ea3c3b22ac3def0
+  commit: 9e0307eae1e77d32c58911e618e273817cdf74e3
 - name: slang-yosys-plugin
   repo: https://github.com/povik/yosys-slang.git
   commit: 35b689f58d20de64b2ea5a933e1f48d1383de104
@@ -157,10 +157,10 @@
   commit: 668b9a6a1b474f7b5181b5caed915e8d0a1505bd
 - name: spike
   repo: https://github.com/riscv-software-src/riscv-isa-sim.git
-  commit: c54717c22e89de5338e2b30ec540b7035ac6c634
+  commit: 7df94dc089650d157b48cfb2f6bf935166fc6124
 - name: surelog
   repo: https://github.com/chipsalliance/Surelog.git
-  commit: v1.92
+  commit: v1.93
 - name: surfer
   repo: https://gitlab.com/surfer-project/surfer.git
   commit: v0.7.0
