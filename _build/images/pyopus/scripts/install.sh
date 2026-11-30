@@ -9,9 +9,23 @@ set -e
 mkdir -p "$TOOLS"
 cd /tmp || exit 1
 # No --depth: setuptools_scm derives the package version from the nearest tag.
-git clone --filter=blob:none --no-checkout "${PYOPUS_REPO_URL}" "${PYOPUS_NAME}"
+# Codeberg answers with HTTP 504 at times, so retry. The checkout is part of
+# the retry because with --filter=blob:none it fetches the file contents.
+CLONE_ATTEMPTS=5
+for attempt in $(seq 1 "${CLONE_ATTEMPTS}"); do
+    rm -rf "${PYOPUS_NAME}"
+    if git clone --filter=blob:none --no-checkout "${PYOPUS_REPO_URL}" "${PYOPUS_NAME}" &&
+        git -C "${PYOPUS_NAME}" checkout "${PYOPUS_REPO_COMMIT}"; then
+        break
+    fi
+    if [ "${attempt}" -eq "${CLONE_ATTEMPTS}" ]; then
+        echo "[ERROR] Could not clone ${PYOPUS_REPO_URL} at ${PYOPUS_REPO_COMMIT}"
+        exit 1
+    fi
+    echo "[WARNING] Cloning ${PYOPUS_REPO_URL} failed (attempt ${attempt} of ${CLONE_ATTEMPTS}), retrying in $((attempt * 30)) s"
+    sleep $((attempt * 30))
+done
 cd "${PYOPUS_NAME}" || exit 1
-git checkout "${PYOPUS_REPO_COMMIT}"
 # Release that the pinned commit descends from (v0.12 -> 0.12), names the doc download below
 PYOPUS_RELEASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
 PYOPUS_RELEASE=${PYOPUS_RELEASE#v}
