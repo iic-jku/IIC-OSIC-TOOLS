@@ -38,6 +38,9 @@ apt-get -y install openjdk-17-jdk
 # headers include <mpi.h>, and buildxyceplugin (also behind the IHP PDKs'
 # adms-compile-va.sh) compiles a user Verilog-A model with mpicxx against them.
 # It depends on gfortran, which therefore reaches the runtime image after all.
+# gfortran is requested explicitly: libopenmpi-dev on 26.04 depends on
+# "gfortran-16 | gfortran-15", so without it apt installs a second toolchain
+# (gcc-16, cpp-16, gfortran-16, about 790 MB) next to the default GCC 15.
 #
 # The Qt5 and Qt6 runtimes both have to stay: the CMake-built OpenROAD for
 # LibreLane has a Qt5-only GUI (src/gui/CMakeLists.txt does find_package(Qt5
@@ -84,6 +87,7 @@ apt-get -y install \
 	gawk \
 	gcc \
 	gdb \
+	gfortran \
 	gettext \
 	ghostscript \
 	git \
