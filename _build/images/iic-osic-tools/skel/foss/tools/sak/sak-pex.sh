@@ -20,7 +20,7 @@
 #
 # Usage: sak-pex.sh [-d] [-k] [-m <mode>] [-s <mode>] [-n <subcktname>] [-w <workdir>]
 #                   [-c <cthresh>] [-t <threshold>] [-r <minres>] [-y <mindelay>]
-#                   [-S <schematic>] [-R <reduction>] [-g <net>] <cellname>
+#                   [-S <schematic>] [-R <reduction>] [-g <net>] [-u] <cellname>
 #        -k  Use the KPEX 2.5D engine instead of Magic
 #        -m  Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)
 #        -s  Subcircuit definition (1 = include [default], 0 = no subcircuit)
@@ -33,6 +33,7 @@
 #        -S  kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default: none)
 #        -R  kpex, full-RC only: netlist reduction (none, floating, ticer [default])
 #        -g  kpex only: net the substrate port is tied to (default: VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)
+#        -u  kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default: stop)
 #        -d  Enable debug information
 #
 #        <cellname> may be a cell name or a layout file (.mag, .mag.gz, .gds, .gds.gz), kpex reads GDS only
@@ -57,7 +58,7 @@ if [ $# -eq 0 ]; then
 	echo
 	echo "Usage: $0 [-d] [-k] [-m <mode>] [-s <mode>] [-n <subcktname>] [-w <workdir>]"
 	echo "       [-c <cthresh>] [-t <threshold>] [-r <minres>] [-y <mindelay>]"
-	echo "       [-S <schematic>] [-R <reduction>] [-g <net>] <cellname>"
+	echo "       [-S <schematic>] [-R <reduction>] [-g <net>] [-u] <cellname>"
 	echo
 	echo "       -k Use the KPEX 2.5D engine instead of Magic"
 	echo "       -m Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)"
@@ -71,6 +72,7 @@ if [ $# -eq 0 ]; then
 	echo "       -S kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default none)"
 	echo "       -R kpex, full-RC only: netlist reduction (none, floating, ticer [default])"
 	echo "       -g kpex only: net the substrate port is tied to (default VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)"
+	echo "       -u kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default stop)"
 	echo "       -d Enable debug information"
 	echo
 	echo "       <cellname> may be a cell name or a layout file (.mag, .mag.gz, .gds, .gds.gz), kpex reads GDS only"
@@ -103,6 +105,7 @@ KPEX_SCHEMATIC=""
 KPEX_REDUCE=ticer
 KPEX_SUB_NET=VSS
 KPEX_SUB_NET_SET=0
+KPEX_UNMAPPED=error
 # flags given for the other engine, rejected below
 MAGIC_ONLY_FLAGS=""
 KPEX_ONLY_FLAGS=""
@@ -110,7 +113,7 @@ KPEX_ONLY_FLAGS=""
 # check flags
 # -----------
 
-while getopts "m:s:n:w:c:t:r:y:dkS:R:g:" flag; do
+while getopts "m:s:n:w:c:t:r:y:dkS:R:g:u" flag; do
 	case $flag in
 		k)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -k is set."
@@ -131,6 +134,11 @@ while getopts "m:s:n:w:c:t:r:y:dkS:R:g:" flag; do
 			KPEX_SUB_NET=${OPTARG}
 			KPEX_SUB_NET_SET=1
 			KPEX_ONLY_FLAGS="$KPEX_ONLY_FLAGS -g"
+			;;
+		u)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -u is set."
+			KPEX_UNMAPPED=keep
+			KPEX_ONLY_FLAGS="$KPEX_ONLY_FLAGS -u"
 			;;
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set to <$OPTARG>."
@@ -454,6 +462,8 @@ if [ "$ENGINE" = "kpex" ]; then
 		--2.5D --mode "$KPEX_MODE" --blackbox y --out-dir "$KPEX_DIR" --out-netlist "$NETLIST_PEX.tmp"
 	[ "$EXT_MODE" -eq 3 ] && set -- "$@" --reduce "$KPEX_REDUCE"
 	[ -n "$KPEX_SCHEMATIC" ] && set -- "$@" --schematic "$KPEX_SCHEMATIC"
+	# opt-in: the kept device is written with kpex's LVS class name as model, which the PDK may not simulate
+	[ "$KPEX_UNMAPPED" = "keep" ] && set -- "$@" --unmapped-devices keep
 	[ $DEBUG -eq 1 ] && echo "[INFO] Running <$*>."
 
 	if [ $DEBUG -eq 0 ]; then
@@ -469,6 +479,9 @@ if [ "$ENGINE" = "kpex" ]; then
 	# kpex exits non-zero also for a failed --check (in full-RC, a device or port mismatch against -S), after it wrote the netlist
 	if [ "$KPEX_EXIT" != "0" ]; then
 		grep -q "Could not find cell" "$PEX_LOG" && echo "[ERROR] The GDS has no cell <$CELL_NAME>, rename the layout file/cell so they match, then re-run."
+		# kpex's log wraps its message, "no mapping" stands on a line of its own
+		[ "$KPEX_UNMAPPED" = "error" ] && grep -q "no mapping" "$PEX_LOG" && \
+			echo "[ERROR] kpex has no model for a device of the layout, -u keeps it with its LVS class name as model."
 		echo "[ERROR] kpex stopped with exit code <$KPEX_EXIT>, see <$PEX_LOG>!"
 		echo "[ERROR] Its run directory <$KPEX_DIR> is kept for inspection."
 		rm -f "$NETLIST_PEX.tmp"
@@ -482,10 +495,13 @@ if [ "$ENGINE" = "kpex" ]; then
 	# outside full-RC a failed --check is a warning, which would otherwise stay in the log
 	grep -q "The extracted netlist is inconsistent" "$PEX_LOG" && \
 		echo "[WARNING] kpex found the extracted netlist inconsistent with its LVS netlist or the schematic, see <$PEX_LOG>."
+	[ "$KPEX_UNMAPPED" = "keep" ] && grep -q "Keeping unmapped devices" "$PEX_LOG" && \
+		echo "[WARNING] kpex kept a device it has no model for under its LVS class name, supply a model for it (see the comment in the netlist)."
 
 	HEADER="* PEX produced on $(date) using $0 with m=$EXT_MODE and s=$SUBCIRCUIT (kpex 2.5D: --mode $KPEX_MODE"
 	[ "$EXT_MODE" -eq 3 ] && HEADER="$HEADER --reduce $KPEX_REDUCE"
 	HEADER="$HEADER --blackbox y"
+	[ "$KPEX_UNMAPPED" = "keep" ] && HEADER="$HEADER --unmapped-devices keep"
 
 	# rename the subcircuit (-n), drop its wrapper (-s 0) and tie the substrate port to a port net (-g)
 	if ! python3 -I - "$NETLIST_PEX.tmp" "$NETLIST_PEX" "$HEADER" "$CELL_NAME" "$CELL_NAME_PEX" "$SUBCIRCUIT" \
