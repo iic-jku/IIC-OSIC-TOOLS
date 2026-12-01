@@ -179,7 +179,8 @@ NO_GROUP_ENV = "SAK_OPEN_NO_GROUP"
 # Sent for every click after an instance's first: switch to the file's tab or
 # open a new one, and return which. Not load_new_window: on an open file it
 # waits in a modal warning, which xschem's TCP handler does not survive (the
-# instance loses `puts`). `noconfirm` keeps that warning away in any case.
+# instance loses `puts`, StefanSchippers/xschem#520). `noconfirm` keeps that
+# warning away in any case.
 XSCHEM_SHOW = (
     "apply {{f} {"
     "set f [file normalize $f]; set w {}; "
