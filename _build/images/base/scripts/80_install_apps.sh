@@ -201,7 +201,11 @@ def end_headers(self):
 
 WebSockifyRequestHandler.end_headers = end_headers
 
-sys.exit(websockify_init())
+# websockify serves each client in a multiprocessing child. Python 3.14 starts those with
+# forkserver instead of fork, so the child imports this script again, and without the guard
+# it starts a second server (port in use) instead of serving the client.
+if __name__ == "__main__":
+    sys.exit(websockify_init())
 EOF
 chmod 755 /usr/local/bin/websockify
 
