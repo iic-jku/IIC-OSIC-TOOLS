@@ -47,7 +47,8 @@ container.
 
 Schematics and symbols of one design unit share a single tabbed xschem
 instance rather than getting one process per click, remote-controlled through
-xschem's TCP interface. The unit is found from the clicked file's directory:
+xschem's TCP interface. A click on a file the instance already has open
+switches to its tab. The unit is found from the clicked file's directory:
 without an xschemrc the directory stands alone, with one the nearest ancestor
 holding a Makefile (the macro root in the IIC design templates) is the unit,
 and when no such ancestor exists up to a .git boundary or `$DESIGNS`, the
@@ -175,6 +176,23 @@ GROUP_MARKERS = "Makefile"
 GROUP_MARKERS_ENV = "SAK_OPEN_GROUP_MARKERS"
 NO_GROUP_ENV = "SAK_OPEN_NO_GROUP"
 
+# Sent for every click after an instance's first: switch to the file's tab or
+# open a new one, and return which. Not load_new_window: on an open file it
+# waits in a modal warning, which xschem's TCP handler does not survive (the
+# instance loses `puts`). `noconfirm` keeps that warning away in any case.
+XSCHEM_SHOW = (
+    "apply {{f} {"
+    "set f [file normalize $f]; set w {}; "
+    "foreach {t n} [xschem tab_list] "
+    "{if {[file normalize $n] eq $f} {set w $t; break}}; "
+    "if {$w eq {}} "
+    "{xschem new_schematic create noconfirm $f; update_recent_file $f} "
+    "else {xschem new_schematic switch $w {} 1}; "
+    "if {[wm state .] eq {iconic}} {wm deiconify .}; raise .; "
+    "expr {$w eq {} ? {new} : {tab}}"
+    "}} %s"
+)
+
 # Where "Save view" keeps the folded directories, per scanned tree.
 CONFIG = Path(
     os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
@@ -293,6 +311,13 @@ def group_root(directory):
         if boundary or ancestor.parent == ancestor:
             return directory
         ancestor = ancestor.parent
+
+
+def tcl_word(text):
+    """`text` as a single Tcl word, whatever characters it holds."""
+    return "".join(
+        "\\n" if c == "\n" else "\\" + c if c in ' \t"$;[]{}\\' else c for c in text
+    )
 
 
 def free_port():
@@ -913,15 +938,19 @@ class Launcher:
         """Open `path` as a tab of its design unit's shared xschem instance.
 
         The first file of a unit starts xschem with a remote-control port and
-        the tabbed interface, every later one is handed to that instance as a
-        load_new_window command. A unit whose instance was closed, or one that
-        does not answer on its port, gets a fresh instance.
+        the tabbed interface, every later one is handed to that instance, which
+        switches to the file's tab when it has one (XSCHEM_SHOW). A unit whose
+        instance was closed, or one that does not answer on its port, gets a
+        fresh instance.
         """
         group = group_root(path.parent)
         entry = self.xschem_groups.get(group)
         if entry and entry["proc"].poll() is None:
-            if self.xschem_send(entry["port"], f"xschem load_new_window {{{path}}}"):
-                self.set_status(f"{path.name}   (tab in the {group.name} xschem)")
+            reply = self.xschem_send(entry["port"], XSCHEM_SHOW % tcl_word(str(path)))
+            if reply is not None:
+                where = f"in the {group.name} xschem"
+                what = f"already open {where}" if reply == "tab" else f"new tab {where}"
+                self.set_status(f"{path.name}   ({what})")
                 return
         port = free_port()
         proc = self.launch(
@@ -937,31 +966,39 @@ class Launcher:
         if proc is not None:
             self.xschem_groups[group] = {"proc": proc, "port": port}
 
-    def xschem_send(self, port, command, wait=4.0):
-        """Send a remote command, giving a starting instance time to listen.
+    def xschem_send(self, port, command, wait=4.0, reply_wait=5.0):
+        """Send a one-line remote command and return its result.
 
-        True when the command reached the instance. The wait covers the gap
-        between launching xschem and its server socket coming up, in which a
-        click on a second file of the unit would otherwise fork a stray
-        second instance.
+        None when the instance cannot be reached, "" when it took the command
+        but did not answer within `reply_wait`. The connect retries for `wait`
+        cover the gap between launching xschem and its server socket coming
+        up, in which a click on a second file of the unit would otherwise fork
+        a stray second instance.
         """
         deadline = time.monotonic() + wait
         while True:
             try:
-                with socket.create_connection(
-                    ("127.0.0.1", port), timeout=1.0
-                ) as sock:
-                    sock.sendall(command.encode() + b"\n")
-                    sock.shutdown(socket.SHUT_WR)
-                    try:
-                        sock.recv(1024)  # the command's result, not needed
-                    except OSError:
-                        pass
-                return True
+                sock = socket.create_connection(("127.0.0.1", port), timeout=1.0)
+                break
             except OSError:
                 if time.monotonic() >= deadline:
-                    return False
+                    return None
                 time.sleep(0.3)
+        # No half-close: an EOF that arrives while the command runs an event
+        # loop re-enters xschem's handler, which runs the command again.
+        reply = b""
+        with sock:
+            try:
+                sock.sendall(command.encode() + b"\n")
+            except OSError:
+                return None
+            try:
+                sock.settimeout(reply_wait)
+                while chunk := sock.recv(4096):
+                    reply += chunk
+            except OSError:
+                return ""
+        return reply.decode(errors="replace").strip()
 
     def launch(self, cmd, cwd, note):
         self.procs = [p for p in self.procs if p.poll() is None]  # reap

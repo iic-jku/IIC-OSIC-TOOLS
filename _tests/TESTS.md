@@ -111,3 +111,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 66       | Icarus Verilog elaborates and simulates a flip-flop of the sky130 HD standard cells with `-gspecify` (timing checks with timestamp/timecheck conditions) |
 | 67       | gf180mcuD 3.3 V IO and SRAM: OpenROAD links and times `gf180mcu_ocd_ip_sram` and `gf180mcu_ocd_io` at the 3.3 V corners LibreLane uses |
 | 68       | xezim: SystemVerilog counter with FST dump, DPI-C import from a C source, UVM test against `$UVM_HOME` (package with and without DPI), cocotb test through `xezim_runner` |
+| 69       | `sak-open.py` with xschem: a second click on an open schematic switches to its tab without a dialog, and the shared instance keeps answering |
