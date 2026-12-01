@@ -8,6 +8,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `kpex` `0.12.0` (was `klayout-pex` `0.11.1`)
 * [Update] `sak-pex.sh -k -u` keeps a device `kpex` has no model for, such as the sky130A photodiode, with its LVS class name as model (`--unmapped-devices keep`), where the run stopped before
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*` `0.3.0`
+* [Changing] `sak-open.py` opens each file once: a click on a file that is already open brings its window to the front (through the new `wmctrl`) instead of starting a second copy
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
 

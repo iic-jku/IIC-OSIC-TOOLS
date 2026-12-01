@@ -36,7 +36,7 @@ launches
     .vcd .fst .gtkw                  gtkwave
     .raw                             gaw               (ngspice rawfile)
     .png .pdf                        xdg-open          (the desktop's handler)
-    everything textual               gvim              (RTL, SPICE decks, flow
+    everything textual               gvim -f           (RTL, SPICE decks, flow
                                                        collateral, Makefiles,
                                                        scripts, prose)
 
@@ -57,6 +57,12 @@ in their xschemrc files, so every tab writes its simulations to one agreed
 place. `SAK_OPEN_GROUP_MARKERS` replaces the Makefile marker with a
 comma-separated list of file names, `SAK_OPEN_NO_GROUP=1` turns the sharing
 off entirely.
+
+Every other file is open at most once: while the viewer a click started still
+runs, the next click on that file brings its window to the front (through
+`wmctrl`) instead of starting a second copy, which would silently lose the
+edits saved first. A viewer that detaches from the process sak-open started,
+such as `xdg-open` or `gvim` without `-f`, cannot be followed and opens again.
 
 Without an argument it scans `$DESIGNS`, falling back to the current directory
 when that is unset.
@@ -137,9 +143,10 @@ TOOLS = (
     # (the noVNC/VNC desktop), not over a bare X forward.
     (["xdg-open"], "#8a2a4a", (".png", ".pdf")),
     # Everything textual, which is everything else: RTL, decks, flow collateral,
-    # scripts and prose all open in the same editor.
+    # scripts and prose all open in the same editor. -f keeps gvim in the
+    # process sak-open started, which is how a second click finds it open.
     (
-        ["gvim"],
+        ["gvim", "-f"],
         "#123a8a",
         (
             ".sv", ".svh", ".v", ".vh", ".vhd", ".vhdl",
@@ -168,6 +175,10 @@ VIEWERS = {
 # The terminal the right-click menu opens, and its override.
 TERMINAL = ["xfce4-terminal"]
 TERMINAL_ENV = "SAK_OPEN_TERMINAL"
+
+# Raises the window of a file that is already open. Without it such a click
+# only says so in the status line.
+WMCTRL = "wmctrl"
 
 # Marker files whose directory roots a design unit for xschem instance
 # sharing, the override for that list, and the switch that turns the sharing
@@ -318,6 +329,51 @@ def tcl_word(text):
     )
 
 
+def descendants(pid):
+    """The processes below `pid`, read from /proc."""
+    children = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        # "pid (comm) state ppid ...", and comm may hold spaces and parentheses.
+        children.setdefault(int(stat.rsplit(")", 1)[1].split()[1]), []).append(
+            int(entry.name)
+        )
+    found, todo = set(), [pid]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child not in found:
+                found.add(child)
+                todo.append(child)
+    return found
+
+
+def raise_window(pid):
+    """Bring a window of process `pid` or of a child to the front.
+
+    False when wmctrl is missing or finds no such window.
+    """
+    pids = {pid} | descendants(pid)
+    try:
+        listing = subprocess.run(
+            [WMCTRL, "-lp"], capture_output=True, text=True, timeout=3
+        ).stdout
+        for line in listing.splitlines():
+            fields = line.split(None, 3)  # window id, desktop, pid, host and title
+            if len(fields) > 2 and fields[2].isdigit() and int(fields[2]) in pids:
+                done = subprocess.run(
+                    [WMCTRL, "-i", "-a", fields[0]], capture_output=True, timeout=3
+                )
+                return done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def free_port():
     """An unused TCP port. The small race until xschem binds it is accepted."""
     with socket.socket() as sock:
@@ -400,6 +456,7 @@ class Launcher:
         self.files = []
         self.found = {}  # extension -> how many the last scan turned up
         self.procs = []
+        self.opened = {}  # resolved path -> the viewer process that has it open
         self.xschem_groups = {}  # group_root -> {"proc": ..., "port": ...}
 
         self.win = tk.Tk()
@@ -926,11 +983,22 @@ class Launcher:
         if cmd[0] == "xschem" and not os.environ.get(NO_GROUP_ENV):
             self.open_xschem(cmd, path)
             return
-        self.launch(
+        # Keyed by the resolved path, so a file reached through a symlink
+        # counts as the same file.
+        key = path.resolve()
+        self.opened = {k: p for k, p in self.opened.items() if p.poll() is None}
+        proc = self.opened.get(key)
+        if proc is not None:
+            raised = "" if raise_window(proc.pid) else ", window not found"
+            self.set_status(f"{path.name}   (already open, pid {proc.pid}{raised})")
+            return
+        proc = self.launch(
             cmd + [path.name],
             path.parent,
             f"in {path.parent.relative_to(self.root_dir)}",
         )
+        if proc is not None:
+            self.opened[key] = proc
 
     def open_xschem(self, cmd, path):
         """Open `path` as a tab of its design unit's shared xschem instance.
