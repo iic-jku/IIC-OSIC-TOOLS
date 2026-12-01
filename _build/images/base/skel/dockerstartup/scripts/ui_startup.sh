@@ -147,6 +147,13 @@ if [ "$start_vnc" = true ]; then
     # "xauth: file /headless/.Xauthority does not exist".
     touch "$HOME/.Xauthority"
 
+    # Start the session bus before the desktop. The XFCE 4.20 xinitrc calls
+    # dbus-update-activation-environment before xfce4-session starts its own bus, and with no
+    # bus yet libdbus autolaunches a second one through X11 that nothing else uses.
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
+        eval "$(dbus-launch --sh-syntax)"
+    fi
+
     if [ "$(arch)" == "aarch64" ]; then
         OLD_LD_PRELOAD=$LD_PRELOAD
         export LD_PRELOAD="/lib/aarch64-linux-gnu/libgcc_s.so.1 ${LD_PRELOAD}"
