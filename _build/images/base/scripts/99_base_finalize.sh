@@ -49,6 +49,12 @@ userdel ubuntu
 rm -f /usr/share/gvfs/remote-volume-monitors/udisks2.monitor \
       /usr/share/dbus-1/services/org.gtk.vfs.UDisks2VolumeMonitor.service
 
+# Let glycin (gdk-pixbuf image loading) fall back to unsandboxed loaders where
+# bwrap cannot run, e.g. in rootless Podman. See the header of bwrap-wrapper.sh.
+echo "[INFO] Wrapping bwrap for the glycin sandbox probe"
+dpkg-divert --local --rename --divert /usr/bin/bwrap.distrib --add /usr/bin/bwrap
+install -m 755 /images/base/scripts/bwrap-wrapper.sh /usr/bin/bwrap
+
 # Remove Rust toolchains/caches that rustup auto-downloads when pip has to
 # build a package from source (no prebuilt wheel, e.g. on aarch64); a
 # toolchain is re-downloaded on first cargo use if a user needs Rust
