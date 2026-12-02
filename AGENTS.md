@@ -58,7 +58,7 @@ A new tool touches the same files every time (precedent: commits `33d6fb6b` Open
 4. `ARG TOOL_IMAGE_<TOOL>`, a `FROM` line and a `COPY --link --from` line in `_build/images/iic-osic-tools/Dockerfile`.
 5. A line in the tool list of `README.md` section 3.
 
-Build-only packages go into `_build/images/base-dev/scripts/install.sh`, runtime libraries into `_build/images/base/scripts/00_base_install.sh`. Executables in `$TOOLS/<tool>/bin` are linked into `$TOOLS/bin` by `_build/images/iic-osic-tools/skel/headless/scripts/install_links.sh` at image build. Other `PATH`, `PYTHONPATH` and `LD_LIBRARY_PATH` entries go into `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`.
+Build-only packages go into `_build/images/base-dev/scripts/install.sh`, runtime libraries into `_build/images/base/scripts/00_base_install.sh`. Executables in `$TOOLS/<tool>/bin` are linked into `$TOOLS/bin` by `_build/images/iic-osic-tools/skel/headless/scripts/install_links.sh` at image build. Other `PATH` and `LD_LIBRARY_PATH` entries go into `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`. Tool Python module paths for the system interpreter are registered by `_build/images/iic-osic-tools/skel/headless/scripts/install_python_paths.sh` at final image build, not via `PYTHONPATH`.
 
 ## Version bumps
 

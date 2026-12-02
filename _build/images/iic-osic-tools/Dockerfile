@@ -196,6 +196,7 @@ RUN bash /headless/scripts/install_eda.sh && \
     find ${EXAMPLES} -type d -name .git -prune -exec rm -rf {} + && \
     bash /headless/scripts/install_klayout.sh && \
     bash /headless/scripts/install_links.sh && \
+    bash /headless/scripts/install_python_paths.sh && \
     chmod 755 /tool_metadata.yml && \
     chmod -R 777 /headless && \
     find /headless -type f -not -name "*.sh" -exec chmod 666 {} \; && \

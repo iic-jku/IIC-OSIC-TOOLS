@@ -53,7 +53,7 @@ rm -f /usr/share/gvfs/remote-volume-monitors/udisks2.monitor \
 cat >> /etc/bash.bashrc <<'EOF'
 
 # IIC-OSIC-TOOLS interactive shell config (system-level ~/.bashrc).
-# Source the environment for non-login interactive shells. The setup script's FOSS_INIT_DONE guard prevents duplicate PATH/PYTHONPATH growth.
+# Source the environment for non-login interactive shells. The setup script's FOSS_INIT_DONE guard prevents duplicate PATH growth.
 if [ -f /etc/profile.d/iic-osic-tools-setup.sh ]; then
     . /etc/profile.d/iic-osic-tools-setup.sh
 fi

@@ -114,7 +114,8 @@ Each tool's `_build/images/<tool>/scripts/install.sh`:
 ### Environment Setup
 
 `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`:
-- Sourced on container start, sets up PATH, PYTHONPATH, LD_LIBRARY_PATH
+- Sourced on container start, sets up PATH, LD_LIBRARY_PATH (PYTHONPATH is
+  neither generated nor modified, see Python Environment below)
 - Initializes default PDK (ihp-sg13g2)
 - Defines helper functions like `_path_add_tool`, `_add_resolution` (VNC display modes)
 - Sources `$DESIGNS/.designinit` last for user overrides
@@ -123,7 +124,11 @@ Each tool's `_build/images/<tool>/scripts/install.sh`:
 
 - System Python 3.12 with extensive EDA packages (see `_build/images/base/Dockerfile`)
 - Tools with Python bindings: ngspyce, pyopus, gdsfactory, cocotb, amaranth, etc.
-- `PYTHONPATH` includes Yosys, KLayout, OpenEMS python modules
+- Tool Python module paths (ngspyce, OpenEMS, PyOPUS, Yosys, KLayout, VacasK,
+  xezim) are registered by a root-owned `.pth` file in the system
+  interpreter's purelib, installed at final image build time by
+  `_build/images/iic-osic-tools/skel/headless/scripts/install_python_paths.sh`.
+  A caller-supplied `PYTHONPATH` still takes precedence over them
 
 ## Common Pitfalls
 

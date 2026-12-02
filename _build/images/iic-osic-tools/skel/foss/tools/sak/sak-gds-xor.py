@@ -74,8 +74,9 @@ ERR_FAIL = 2
 
 # KLayout provides the same API as the module 'pya' (the name used inside
 # the KLayout application) and as the standalone module 'klayout.db'. The
-# container puts $TOOLS/klayout/pymod on PYTHONPATH, so 'pya' works from a
-# plain python3 as well as from 'klayout -zz -r'.
+# container registers $TOOLS/klayout/pymod with the system Python via a
+# .pth file, so 'pya' works from a plain python3 as well as from
+# 'klayout -zz -r'.
 try:
     import pya
 except ImportError:
