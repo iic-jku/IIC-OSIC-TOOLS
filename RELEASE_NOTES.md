@@ -5,6 +5,8 @@ This document summarizes the most important changes of the individual releases o
 ## 2026.12
 
 * [Adding] [`xezim`](https://github.com/aionhw/xezim) `0.11.7`, a SystemVerilog simulator with UVM, DPI, VPI and a `cocotb` runner (`import xezim_runner`)
+* [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
+* [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current and the IR drop of each pad, holds the rated pins of the IO cells against their ratings and the static IR drop at each load against the budget's limit, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Update] `kpex` `0.12.0` (was `klayout-pex` `0.11.1`)
 * [Update] `sak-pex.sh -k -u` keeps a device `kpex` has no model for, such as the sky130A photodiode, with its LVS class name as model (`--unmapped-devices keep`), where the run stopped before
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*` `0.3.0`
