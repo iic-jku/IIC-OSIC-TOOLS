@@ -444,6 +444,25 @@ def twice_placed(ly, c):
         label(c, ly, M1_TEXT, name, 0.25, y + 0.25)
 
 
+def stub_cells(ly, c):
+    """Five abutting 4 um cells with a subcell, so their pin shapes do not grow. The VDD label sits on a Metal1 stub
+    that one Via1 joins to the Metal2 rail at the cell's top edge, the source S feeds the first rail over 2 um of
+    0.5 um Metal2."""
+    dev = ly.create_cell("dev")
+    box(dev, ly, ACTIV, 0, 0, 1, 1)
+    cell = ly.create_cell("stub")
+    cell.insert(pya.DCellInstArray(dev.cell_index(), pya.DTrans(pya.DVector(1.5, 0.5))))
+    box(cell, ly, M2, 0, 3.5, 4, 4)
+    box(cell, ly, M1, 1.75, 2.5, 2.25, 4)
+    via(cell, ly, 2, 3.75)
+    box(cell, ly, M1_PIN, 1.875, 2.625, 2.125, 2.875)
+    label(cell, ly, M1_TEXT, "VDD", 2, 2.75)
+    for k in range(5):
+        c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans(pya.DVector(2 + 4 * k, 0))))
+    box(c, ly, M2, 0, 3.5, 2, 4)
+    label(c, ly, M2_TEXT, "S", 0.25, 3.75)
+
+
 def metal_res(ly, c):
     """A 20 um Metal1 line, 1 um wide, with a resistor marker across its middle between the source S and the load L."""
     box(c, ly, M1, 0, 0, 20, 1)
@@ -719,6 +738,13 @@ def main():
     chk.expect(abs(entry.get("current_ma", 0) - 0.4) < 1e-9 and net_of(body, "OUT_Q") is None and "sits on" not in text,
                f"twice_placed: OUT_I {entry.get('current_ma')} mA, OUT_Q checked {net_of(body, 'OUT_Q') is not None}, "
                f"label warning {'sits on' in text}")
+    # the stub cells join the parent by their rails, which a black box drops, so their VDD pin is on no net of the
+    # budget. As net_pins (black boxes too) each pin is all the metal of its net in the cell, the rails are one node,
+    # and the 1.5 mA cross the 0.5 um Metal2 feed (1 mA), 1.5 of it
+    stub = ("%s: [stub]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+            "      - {cells: [stub], pin: VDD, current_ma: 1.5, source: test}\n")
+    check_case("stub_pins", stub_cells, stub % "black_box", 2)
+    check_case("stub_nets", stub_cells, stub % "net_pins", 1, "fail", "solve", 1.5)
     # a macro's budget without a pad: both pin shapes of VDD feed the line, the unlabelled one too, so each half of
     # the 0.5 um Metal1 (0.5 mA) carries 0.4 mA
     body = check_case("pin_fed", pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",

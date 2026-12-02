@@ -86,6 +86,7 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
 
   black_box: [<cell glob>, ...]        cells left out, their pin shapes stay
   keep: [<cell glob>, ...]             cells read although a black_box glob matches
+  net_pins: [<cell glob>, ...]         black boxes whose pins are their whole net inside the cell
   views:                               macro current views, their cells become black boxes
     - {view: <view.yaml>, state: <state>}   state: needed only when the view has several
   nets:
@@ -110,7 +111,11 @@ judges the current along a pin shape itself, a long pin stripe needs its whole
 net current against its width by hand. A view's pin currents enter each
 instance of its cell at the pin shapes of the pin, joined into one node (the
 macro inside is taken as ideal). The pin shapes of a black box are named by the label inside them,
-or by the labelled pin they connect to inside the cell.
+or by the labelled pin they connect to inside the cell. A ``net_pins`` cell is
+a black box that takes instead every polygon of each pin's net inside the cell
+as that pin, on all conductors and joined into one node: for analog cells whose
+label sits on a stub while their rails join the parent and the abutting cells,
+so the rails inside the cell are not judged. Its ``cells`` loads enter that node.
 
 An ``ir_drop`` entry holds, at each load instance on its nets, the drop on
 ``supply`` plus the rise on ``ground`` against ``max_mv``: what the instance
@@ -208,7 +213,7 @@ def floor_ma(stack: dict) -> tuple[float, str]:
 
 # --- budget and views -----------------------------------------------------------------------------------------------
 
-BUDGET_KEYS = {"black_box", "keep", "views", "nets", "ir_drop"}
+BUDGET_KEYS = {"black_box", "keep", "net_pins", "views", "nets", "ir_drop"}
 NET_KEYS = {"sources", "loads"}
 LOAD_KEYS = {"cells", "exclude", "pin", "label", "current_ma", "source", "view", "state"}
 IR_KEYS = {"supply", "ground", "cells", "max_mv", "source"}
@@ -829,7 +834,7 @@ def add_budget_load(ext, cases: list, load: dict, net_name, inst_pins) -> None:
     for k, cell, group in members:
         node = ext.pins[group[0]][4]
         by_index[ext.node_net[node]].injections.append(Injection(
-            "spread", -share, node, f"{cell}/{'+'.join(pins)}", source,
+            "ideal" if cell in ext.net_pin_cells else "spread", -share, node, f"{cell}/{'+'.join(pins)}", source,
             polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group], inst=k))
 
 
@@ -1856,7 +1861,7 @@ def cmd_check(args) -> None:
     start = time.time()
     try:
         inputs = [sak_json.input_entry(args.layout)]
-        black_box, keep, views, budget = [], [], [], {}
+        black_box, keep, net_pins, views, budget = [], [], [], [], {}
         if args.budget:
             inputs.append(sak_json.input_entry(args.budget))
             budget = read_yaml(args.budget)
@@ -1864,6 +1869,8 @@ def cmd_check(args) -> None:
             base = os.path.dirname(os.path.abspath(args.budget))
             black_box = names(budget.get("black_box"), f"{args.budget}, black_box")
             keep = names(budget.get("keep"), f"{args.budget}, keep")
+            net_pins = names(budget.get("net_pins"), f"{args.budget}, net_pins")
+            black_box += [p for p in net_pins if p not in black_box]
             for entry in budget.get("views") or []:
                 if not isinstance(entry, dict) or "view" not in entry or set(entry) - {"view", "state"}:
                     raise BudgetError(f"{args.budget}: each views entry needs 'view', 'state' is optional")
@@ -1887,7 +1894,7 @@ def cmd_check(args) -> None:
                 raise BudgetError(f"view {args.view} was written for {own['gds']}, not for {args.layout}")
         layout = sak_netgraph.read_layout(args.layout)
         top = sak_netgraph.pick_top(layout, args.cell, args.layout)
-        ext = sak_netgraph.Extraction(layout, top, stack, black_box, keep)
+        ext = sak_netgraph.Extraction(layout, top, stack, black_box, keep, net_pins=net_pins)
         debug(args, start, f"extraction: {len(ext.node_cond)} polygons, {len(ext.cut_spec)} cuts, {len(ext.nets)} nets")
         ios, rated, limits = [], [], []
         if args.budget:
@@ -1941,7 +1948,8 @@ def cmd_check(args) -> None:
               f"Limits: {stack['limits_source']}, resistance: {stack['resistance_source']}",
               f"Currents: {args.budget or (args.view + ', ' + own['source'])}"]
     if black_box:
-        header.append(f"Black boxes: {' '.join(black_box)}" + (f", kept: {' '.join(keep)}" if keep else ""))
+        header.append(f"Black boxes: {' '.join(black_box)}" + (f", kept: {' '.join(keep)}" if keep else "")
+                      + (f", pins as whole nets: {' '.join(net_pins)}" if net_pins else ""))
     written, due = write_markers(stem + ".lyrdb", ext, cases, args.warn, limits)
     if written < due:
         warnings.append(f"the marker file holds {written} of {due} markers (the cap), the fails first")
