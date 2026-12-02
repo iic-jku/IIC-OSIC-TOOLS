@@ -931,6 +931,10 @@ def main():
         entry = net_of(body, name)
         chk.expect(entry is not None and entry["verdict"] == verdict,
                    f"view mode {name}: {entry and entry['verdict']}, want {verdict}")
+    # the warning says that the two unresolved nets are not checked and names VDD, the one with a pin current
+    chk.expect(any("2 nets stay unresolved, so their wiring is not checked" in w and "VDD 1.000 mA" in w
+                   and "VSS" not in w for w in body.get("warnings", [])),
+               f"view mode: warnings {body.get('warnings')}, want the unresolved nets and VDD named")
     code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", vm_view, "--gds", vm_gds, "--state", "idle",
                            "--source", "test", "--current", "VDD=0.01", "--current", "VSS=-0.01"])
     chk.expect(code == 0, f"view vm state idle: exit {code}, want 0 {err.strip()}")

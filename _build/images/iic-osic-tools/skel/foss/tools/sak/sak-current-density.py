@@ -78,7 +78,9 @@ A macro checked on its own knows the currents of its pins, not of its devices.
 A net that reaches a diffusion or a resistor or inductor body can carry up to
 the macro's whole supply current, any other net (gates, capacitor plates) the
 current of its pins. Such nets get the floor and the screen, and a net the
-screen cannot clear stays unresolved.
+screen cannot clear stays unresolved: its wiring is not checked, which a
+warning at the top of the report says, naming the unresolved nets with a pin
+current. A budget that gives the macro's cells their currents solves them.
 
 Budget (YAML, paths relative to the budget file, currents in mA into the load):
 
@@ -390,6 +392,7 @@ class Case:
         self.pin_sources: set[int] = set()  # entries of sources that are pin shapes of the top cell, not pads
         self.placed = True
         self.bound = None
+        self.pin_ma = None  # the current of the macro's pins on the net (a macro on its own)
         self.source_list: list[str] = []
         self.status = ""
         self.stage = ""
@@ -929,6 +932,7 @@ def build_view_cases(ext, view: dict) -> list:
         case = Case(net)
         case.placed = False
         case.bound = total if dc else pin_ma[net.index]
+        case.pin_ma = pin_ma.get(net.index)
         case.source_list = ["the macro's whole current (a DC path to its devices)" if dc else "its pins' current"]
         cases.append(case)
     return cases
@@ -1913,6 +1917,15 @@ def cmd_check(args) -> None:
             hint_io_cell(ext, case, ios)
             debug(args, start, f"{case.net.name}: {case.total_ma:.4f} mA, {case.status} at {case.stage}")
         warnings += judge_ir(ext, limits)
+        unresolved = [c for c in cases if c.status == "unresolved"]
+        if unresolved:
+            # an unresolved supply net reads like a pass in a table, so say at the top what it means
+            pinned = sorted((c for c in unresolved if c.pin_ma), key=lambda c: -c.pin_ma)
+            warnings.append(f"{len(unresolved)} nets stay unresolved, so their wiring is not checked, since the "
+                            f"current of each device is not known"
+                            + (": among them the nets with a pin current, "
+                               + ", ".join(f"{c.net.name} {c.pin_ma:.3f} mA" for c in pinned[:5]) if pinned else "")
+                            + " (a budget that gives the cells their currents solves them)")
     except (sak_json.InputError, sak_netgraph.LayoutError, BudgetError) as exc:
         sak_json.fail(TOOL, str(exc), as_json)
 
