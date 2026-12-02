@@ -82,13 +82,17 @@ IF %CONTAINER_USER% NEQ 0 if %CONTAINER_USER% LSS 1000 echo WARNING: Selected Us
 IF %CONTAINER_GROUP% NEQ 0 if %CONTAINER_GROUP% LSS 1000 echo WARNING: Selected Group ID %CONTAINER_GROUP% is below 1000. This ID might interfere with Group-IDs inside the container and cause undefined behaviour!
 
 SET PARAMS=--security-opt seccomp=unconfined
-IF DEFINED JUPYTER_PORT SET PARAMS=%PARAMS% -p %JUPYTER_PORT%:8888
+:: Publish the notebook port on the host loopback interface only, the browser
+:: connects to localhost anyway. A port of 0 disables the publishing.
+IF %JUPYTER_PORT% GTR 0 SET PARAMS=%PARAMS% -p 127.0.0.1:%JUPYTER_PORT%:8888
 IF DEFINED DOCKER_EXTRA_PARAMS SET PARAMS=%PARAMS% %DOCKER_EXTRA_PARAMS%
 
 @REM Check if the container exists and if it is running.
 %CONTAINER_ENGINE% container inspect %CONTAINER_NAME% 2>&1 | find "Status" | find /i "running"
 IF NOT ERRORLEVEL 1 (
     ECHO Container is running! Stop with \"%CONTAINER_ENGINE% stop %CONTAINER_NAME%\" and remove with \"%CONTAINER_ENGINE% rm %CONTAINER_NAME%\" if required.
+    IF %JUPYTER_PORT% GTR 0 ECHO Jupyter Notebook is running, point your browser to http://127.0.0.1:%JUPYTER_PORT%
+    ECHO Copy the login token from the container log: %CONTAINER_ENGINE% logs %CONTAINER_NAME%
 ) ELSE (
     %CONTAINER_ENGINE% container inspect %CONTAINER_NAME% 2>&1 | find "Status" | find /i "exited"
     IF NOT ERRORLEVEL 1 (
@@ -96,6 +100,10 @@ IF NOT ERRORLEVEL 1 (
     ) ELSE (
         echo Container does not exist, pulling %IMAGE_NAME% and creating %CONTAINER_NAME% ...
 	%ECHO_IF_DRY_RUN% %CONTAINER_ENGINE% pull %IMAGE_NAME%
-        %ECHO_IF_DRY_RUN% %CONTAINER_ENGINE% run -d --user %CONTAINER_USER%:%CONTAINER_GROUP% %PARAMS% -v "%DESIGNS%":/foss/designs --name %CONTAINER_NAME% %IMAGE_NAME% -s jupyter lab --no-browser
+        IF ERRORLEVEL 1 EXIT /B 1
+        %ECHO_IF_DRY_RUN% %CONTAINER_ENGINE% run -d --user %CONTAINER_USER%:%CONTAINER_GROUP% %PARAMS% -v "%DESIGNS%":/foss/designs --name %CONTAINER_NAME% %IMAGE_NAME% -s jupyter lab --no-browser --ServerApp.ip=0.0.0.0 --ServerApp.root_dir=/foss/designs
+        IF ERRORLEVEL 1 EXIT /B 1
+        IF %JUPYTER_PORT% GTR 0 ECHO Jupyter Notebook is running, point your browser to http://127.0.0.1:%JUPYTER_PORT%
+        ECHO Copy the login token from the container log: %CONTAINER_ENGINE% logs %CONTAINER_NAME%
     )
 )

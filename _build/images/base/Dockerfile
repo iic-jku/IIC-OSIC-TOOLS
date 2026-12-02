@@ -66,7 +66,7 @@ RUN chmod -R 755 /dockerstartup && \
     chmod -R 777 /headless && \
     find /headless -type f -not -name "*.sh" -exec chmod 666 {} \; && \
     # Normalize build-context modes on the system paths the skel now ships: COPY carries the build host's umask, so a 027 umask would leave them unreadable for non-root users.
-    chmod -R a+rX /etc/xdg /etc/jupyter /usr/share/iic-osic-tools && \
+    chmod -R a+rX /etc/xdg /usr/share/iic-osic-tools && \
     chmod 644 /etc/pip.conf
 
 # Rebrand the noVNC web assets. This MUST stay after the RUN above: 80_install_apps.sh wipes

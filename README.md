@@ -117,6 +117,8 @@ If you know what you are doing and want full root access without a graphical int
 
 This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X authority cookie, so GUI tools started from that shell fall back to text mode. Use `./start_x.sh` or `./start_vnc.sh` for graphical work.
 
+For Jupyter notebooks, use `./start_jupyter.sh` (or `.\start_jupyter.bat` on Windows). The server works in `/foss/designs`, and its port is published on `127.0.0.1` only, so it is reachable from the local browser but not from the network. Login uses the native Jupyter token authentication: point your browser to the host URL shown by the launcher, and copy the login token from the container log (`docker logs <container name>` or `podman logs <container name>`).
+
 ## 2. Installed PDKs
 
 As of the `2022.12` tag, the following open-source process-development kits (PDKs) are pre-installed, and the table shows how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
