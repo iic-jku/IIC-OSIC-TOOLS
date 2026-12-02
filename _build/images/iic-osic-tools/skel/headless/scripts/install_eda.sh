@@ -64,7 +64,7 @@ pip3 install $PIP_FLAGS \
 	edalize==0.6.8 \
 	fault-dft==0.9.4 \
 	fusesoc==2.4.7 \
-	gds2palace==0.12.0 \
+	gds2palace==0.13.0 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
@@ -75,8 +75,8 @@ pip3 install $PIP_FLAGS \
 	kpex-plugin-palace==0.3.0 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0.dev6 \
-	najaeda==0.8.0 \
+	librelane==3.1.0.dev8 \
+	najaeda==0.8.4 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \
 	pyrtl==1.0.3 \
@@ -85,7 +85,7 @@ pip3 install $PIP_FLAGS \
 	qutip==5.3.1 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.2.0 \
-	setupEM==0.19.1 \
+	setupEM==0.21.0 \
 	siliconcompiler==0.39.0 \
 	snp2le==0.2.2 \
 	spicelib==1.6.4 \
@@ -114,6 +114,16 @@ LIBRELANE_TOOLBOX="${LIBRELANE_SITE}/librelane/common/toolbox.py"
 [ -f "$LIBRELANE_TOOLBOX" ] || { echo "[ERROR] librelane toolbox.py not found"; exit 1; }
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-get-lib-voltage-gzip.patch
 python3 -m py_compile "$LIBRELANE_TOOLBOX"
+
+# librelane runs its Yosys scripts with plain python3 as soon as a pyosys
+# module is importable there, and pip installs a pyosys wheel as a dependency
+# of nl2bench (fault-dft). That wheel has no ghdl and slang plugins and is not
+# the Yosys built for the image, so make librelane prefer "yosys -y" (see the
+# patch header). Test 07 fails without this. Like the patch above, it stops
+# the build when a librelane bump changes the patched code.
+echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
+patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
+python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 
 # The five packages pulling in PySide6 (chipify, prep-ic, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
@@ -180,7 +190,7 @@ rustup default stable
 # flag only for a single crate, so a second one would break the invocation.
 cargo install \
 	gdscheck@0.2.2 \
-	gdsfill@0.1.11 \
+	gdsfill@0.1.12 \
 	--root "${TOOLS}"
 
 # The venvs use --system-site-packages so large dependencies already in the

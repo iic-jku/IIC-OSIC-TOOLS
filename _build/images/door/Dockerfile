@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS door
 ARG DOOR_REPO_URL="https://github.com/IHP-GmbH/Door.git"
-ARG DOOR_REPO_COMMIT="2da70fb5f90d471019ea46d6a174df992a7ad5e6"
+ARG DOOR_REPO_COMMIT="92af12c8f8f124e2c270e17ed421b34289671671"
 ARG DOOR_NAME="door"
 RUN --mount=type=bind,source=images/door,target=/images/door \
     bash /images/door/scripts/install.sh

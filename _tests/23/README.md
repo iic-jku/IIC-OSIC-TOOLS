@@ -5,6 +5,8 @@
 - Magic+Netgen (`-m`) and KLayout (`-k`) LVS on a known-good standard cell inverter in all supported PDKs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l)
 - input variants: SPICE and CDL netlists, `.gds`/`.mag`/`.klay.gds` layouts, gzipped layouts, positional auto-derive (resolved against the current dir), multi-level `-w` work dirs, `-d` debug
 - xschem schematic (`inv.sch`) in every PDK with `-b`: the schematic is netlisted once per engine and both engines run. With the NMOS width doubled in the schematic, each engine has to fail. In the IHP PDKs this is the path on which the symbols write the Monte Carlo switch `mm_ok=1` into the SPICE netlist, in sky130A the path with subcircuit calls and W and L in micrometers
+- an NMOS with 4 fingers in gf180mcuD (`nf4.sch` with `nf=4`), whose layout holds four parallel devices. KLayout matches it only with the `combine` switch of the deck, which `sak-lvs.sh` sets. With the width doubled both engines have to fail
+- a resistor string with a labelled tap in gf180mcuD (`rdiv`): `combine` also folds series resistors across a net that is no pin, so KLayout matches it only while the labelled tap stays a pin
 - Verilog netlist with a hierarchical layout of two standard cells (ihp-sg13g2), and the same layout against netlists on transistor level
 - `-H` on that layout, with a correct netlist and with drain and gate swapped. `-F` on a copy whose inverters take their pSD implant from the top cell: Magic extracts them wrong with `-H` and also in the flat mode, and right with `-F`. KLayout needs nothing
 - `-J` on a copy with a second label `VSS2` on the VSS strap (fails without `-J`, passes with `-J VSS,VSS2` and with `-J A,B -J VSS,VSS2`, fails with `-J VSS2,VSS`), and `-W` on the chain inside a top cell without labels (fails without `-W`, passes with it, fails with two pad names swapped in the netlist). `-H` on that wrapper, which has no ports. Magic writes this wrapper as a subcircuit also without `ext2spice subcircuit top on`, so the case does not show why the setting is there: on the TinyWhisper delivery GDS Magic wrote the wrapper as bare statements and Netgen took it for the chip cell
@@ -59,8 +61,10 @@ PDKs (`libs.ref/<stdcell-lib>/{gds,cdl,spice}`):
 - `invchain.gds` (ihp-sg13g2): two `sg13g2_inv_1` instances in series, connected with a Metal1 strap, with the pins labelled in the top cell
 - `invchain.v`, `invchain.spice`, `invchain.cdl` (ihp-sg13g2): the netlists for `invchain.gds`, on standard cell level (Verilog) and on transistor level
 - `invchain_psd.gds`, `invchain_joined.gds`, `invchain_wrap.gds`, `invchain_wrap_nolabel.gds` (ihp-sg13g2): `invchain` with the pSD implant of the inverters in the top cell, with a second label `VSS2` on the VSS strap, one level down in a top cell without labels, and the same with the label of pin `A` missing. Their netlists are written at runtime from `invchain.spice` and `invchain.cdl`
+- `rdiv.gds` (gf180mcuD): two `rm1` metal resistors of 1 x 0.23 um in series on one Metal1 strip, with the labels `R0`, `MID` and `R1`, written by `make_layouts.py`, and its netlist `rdiv.cdl`
+- `nf4.gds`, `nf4.sch` (gf180mcuD): an `nfet_03v3` with 4 fingers (`W=1.68u`, `L=0.70u`), drawn with the `nfet` PCell of the `gf180mcu` KLayout library, its sources, drains and gates strapped in Metal1 and Metal2 and its bulk tie strapped to the source. The layout is the cell `gf180_nfet_03v3_nf4` of [open-pdks-regression-tests](https://github.com/iic-jku/open-pdks-regression-tests) with the top cell renamed to `nf4`
 
-`make_layouts.py` writes `inv.gds` and the `invchain*.gds` files from the `<cell>.gds` files: `python3 make_layouts.py . <output dir>`.
+`make_layouts.py` writes `inv.gds` and the `invchain*.gds` files from the `<cell>.gds` files, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
 
 ## Known issues
 

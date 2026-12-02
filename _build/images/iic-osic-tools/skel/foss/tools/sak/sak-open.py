@@ -36,7 +36,7 @@ launches
     .vcd .fst .gtkw                  gtkwave
     .raw                             gaw               (ngspice rawfile)
     .png .pdf                        xdg-open          (the desktop's handler)
-    everything textual               gvim              (RTL, SPICE decks, flow
+    everything textual               gvim -f           (RTL, SPICE decks, flow
                                                        collateral, Makefiles,
                                                        scripts, prose)
 
@@ -47,7 +47,8 @@ container.
 
 Schematics and symbols of one design unit share a single tabbed xschem
 instance rather than getting one process per click, remote-controlled through
-xschem's TCP interface. The unit is found from the clicked file's directory:
+xschem's TCP interface. A click on a file the instance already has open
+switches to its tab. The unit is found from the clicked file's directory:
 without an xschemrc the directory stands alone, with one the nearest ancestor
 holding a Makefile (the macro root in the IIC design templates) is the unit,
 and when no such ancestor exists up to a .git boundary or `$DESIGNS`, the
@@ -56,6 +57,17 @@ in their xschemrc files, so every tab writes its simulations to one agreed
 place. `SAK_OPEN_GROUP_MARKERS` replaces the Makefile marker with a
 comma-separated list of file names, `SAK_OPEN_NO_GROUP=1` turns the sharing
 off entirely.
+
+Every other file is open at most once: while the viewer a click started still
+runs, the next click on that file starts no second copy, which would silently
+lose the edits saved first, and brings the viewer's window to the front. That
+takes `wmctrl` and a window manager that lists its windows (the VNC desktop's
+does, WSLg's does not) and a viewer that names its process on its windows (Tk
+tools such as magic do not). Otherwise the status line only says the file is
+open. The lock follows the viewer, not the file: a viewer that went on to
+another file still holds it, and "Open new copy" in the right-click menu
+starts one anyway. A viewer that detaches from the process sak-open started,
+such as `xdg-open` or `gvim` without `-f`, cannot be followed and opens again.
 
 Without an argument it scans `$DESIGNS`, falling back to the current directory
 when that is unset.
@@ -74,6 +86,7 @@ it away. The right mouse button opens a menu:
     Save view       remember the folded directories and the ticked types for
                     this tree in ~/.config/sak-open.json (XDG_CONFIG_HOME is
                     honoured), and "Restore view" puts them back.
+    Open new copy   a second viewer on a file that is already open.
     Open shell      a terminal in the file's directory.
     Copy path       the path on the clipboard, absolute or root-relative.
 
@@ -136,9 +149,10 @@ TOOLS = (
     # (the noVNC/VNC desktop), not over a bare X forward.
     (["xdg-open"], "#8a2a4a", (".png", ".pdf")),
     # Everything textual, which is everything else: RTL, decks, flow collateral,
-    # scripts and prose all open in the same editor.
+    # scripts and prose all open in the same editor. -f keeps gvim in the
+    # process sak-open started, which is how a second click finds it open.
     (
-        ["gvim"],
+        ["gvim", "-f"],
         "#123a8a",
         (
             ".sv", ".svh", ".v", ".vh", ".vhd", ".vhdl",
@@ -168,12 +182,28 @@ VIEWERS = {
 TERMINAL = ["xfce4-terminal"]
 TERMINAL_ENV = "SAK_OPEN_TERMINAL"
 
+# Raises the window of a file that is already open. Without it such a click
+# only says so in the status line.
+WMCTRL = "wmctrl"
+
 # Marker files whose directory roots a design unit for xschem instance
 # sharing, the override for that list, and the switch that turns the sharing
 # off altogether. See group_root().
 GROUP_MARKERS = "Makefile"
 GROUP_MARKERS_ENV = "SAK_OPEN_GROUP_MARKERS"
 NO_GROUP_ENV = "SAK_OPEN_NO_GROUP"
+
+# A click after an instance's first switches to the file's tab or opens a new
+# one. Not load_new_window: on an open file it waits in a modal warning, which
+# xschem's TCP handler does not survive (the instance loses `puts`,
+# StefanSchippers/xschem#520). `noconfirm` keeps that warning away.
+XSCHEM_SWITCH = "xschem new_schematic switch %s {} 1"
+XSCHEM_CREATE = "xschem new_schematic create noconfirm %s; update_recent_file %s"
+XSCHEM_RAISE = "if {[wm state .] eq {iconic}} {wm deiconify .}; raise ."
+
+# How long a started xschem that does not answer yet counts as starting: a
+# click in that time must not start a second instance on the unit.
+XSCHEM_START_GRACE = 60.0
 
 # Where "Save view" keeps the folded directories, per scanned tree.
 CONFIG = Path(
@@ -295,6 +325,69 @@ def group_root(directory):
         ancestor = ancestor.parent
 
 
+def tcl_word(text):
+    """`text` as a single Tcl word on one line, whatever characters it holds."""
+    return "".join(
+        f"\\u{ord(c):04x}" if ord(c) < 32 or ord(c) == 127
+        else "\\" + c if c in ' "$;[]{}\\'
+        else c
+        for c in text
+    )
+
+
+def descendants(pid):
+    """The processes below `pid`, read from /proc."""
+    children = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        # "pid (comm) state ppid ...", and comm may hold spaces and parentheses.
+        children.setdefault(int(stat.rsplit(")", 1)[1].split()[1]), []).append(
+            int(entry.name)
+        )
+    found, todo = set(), [pid]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child not in found:
+                found.add(child)
+                todo.append(child)
+    return found
+
+
+def raise_window(pid):
+    """Bring a window of process `pid` or of a child to the front.
+
+    False when wmctrl is missing or finds no such window. Only windows from
+    this host count, since the display may also show windows of the host or of
+    other containers, whose PIDs come from another PID namespace.
+    """
+    pids = {pid} | descendants(pid)
+    host = socket.gethostname()
+    try:
+        listing = subprocess.run(
+            [WMCTRL, "-lp"], capture_output=True, text=True, timeout=3
+        ).stdout
+        for line in listing.splitlines():
+            fields = line.split(None, 4)  # window id, desktop, pid, host, title
+            if (
+                len(fields) > 3
+                and fields[2].isdigit()
+                and int(fields[2]) in pids
+                and fields[3] == host
+            ):
+                done = subprocess.run(
+                    [WMCTRL, "-i", "-a", fields[0]], capture_output=True, timeout=3
+                )
+                return done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def free_port():
     """An unused TCP port. The small race until xschem binds it is accepted."""
     with socket.socket() as sock:
@@ -377,6 +470,7 @@ class Launcher:
         self.files = []
         self.found = {}  # extension -> how many the last scan turned up
         self.procs = []
+        self.opened = {}  # resolved path -> the viewer process that has it open
         self.xschem_groups = {}  # group_root -> {"proc": ..., "port": ...}
 
         self.win = tk.Tk()
@@ -542,6 +636,10 @@ class Launcher:
         self.menu.add_checkbutton(
             label="Cell view", variable=self.cell_var, command=self.toggle_cell
         )
+        self.menu.add_command(
+            label="Open new copy",
+            command=lambda: self.menu_path and self.open(self.menu_path, again=True),
+        )
         self.menu.add_command(label="Open shell", command=self.open_shell)
         self.menu.add_separator()
         self.menu.add_command(label="Scope here", command=self.scope_here)
@@ -564,6 +662,11 @@ class Launcher:
         self.menu.entryconfigure(
             "Back to full tree",
             state="normal" if self.root_dir != self.full_root else "disabled",
+        )
+        proc = self.opened.get(path.resolve())
+        self.menu.entryconfigure(
+            "Open new copy",
+            state="normal" if proc is not None and proc.poll() is None else "disabled",
         )
         try:
             self.menu.tk_popup(event.x_root, event.y_root)
@@ -898,30 +1001,59 @@ class Launcher:
         # in its own working directory, not in ours.
         self.launch(terminal_cmd() + [f"--working-directory={where}"], where, str(where))
 
-    def open(self, path):
+    def open(self, path, again=False):
+        """Open `path` in its viewer, or raise the viewer that has it open.
+
+        `again` starts a new viewer anyway, which then holds the file.
+        """
         cmd = viewer_cmd(ext_of(path))
         if cmd[0] == "xschem" and not os.environ.get(NO_GROUP_ENV):
             self.open_xschem(cmd, path)
             return
-        self.launch(
+        # Keyed by the resolved path, so a file reached through a symlink
+        # counts as the same file.
+        key = path.resolve()
+        self.opened = {k: p for k, p in self.opened.items() if p.poll() is None}
+        proc = self.opened.get(key)
+        if proc is not None and not again:
+            raised = "" if raise_window(proc.pid) else ", window not found"
+            self.set_status(f"{path.name}   (already open, pid {proc.pid}{raised})")
+            return
+        proc = self.launch(
             cmd + [path.name],
             path.parent,
             f"in {path.parent.relative_to(self.root_dir)}",
         )
+        if proc is not None:
+            self.opened[key] = proc
 
     def open_xschem(self, cmd, path):
         """Open `path` as a tab of its design unit's shared xschem instance.
 
         The first file of a unit starts xschem with a remote-control port and
-        the tabbed interface, every later one is handed to that instance as a
-        load_new_window command. A unit whose instance was closed, or one that
-        does not answer on its port, gets a fresh instance.
+        the tabbed interface, every later one is handed to that instance, which
+        switches to the file's tab when it has one. A unit whose instance was
+        closed, or does not answer XSCHEM_START_GRACE after its start, gets a
+        fresh instance.
         """
         group = group_root(path.parent)
         entry = self.xschem_groups.get(group)
         if entry and entry["proc"].poll() is None:
-            if self.xschem_send(entry["port"], f"xschem load_new_window {{{path}}}"):
-                self.set_status(f"{path.name}   (tab in the {group.name} xschem)")
+            where = f"the {group.name} xschem"
+            tabs = self.xschem_send(entry["port"], "xschem tab_list")
+            if tabs == "":
+                self.set_status(f"{path.name}   ({where} is busy, click again)")
+                return
+            if tabs is not None:
+                tab = self.xschem_tab_of(tabs, path)
+                word = tcl_word(str(path))
+                action = XSCHEM_SWITCH % tcl_word(tab) if tab else XSCHEM_CREATE % (word, word)
+                self.xschem_send(entry["port"], f"{action}; {XSCHEM_RAISE}")
+                what = "already open in" if tab else "new tab in"
+                self.set_status(f"{path.name}   ({what} {where})")
+                return
+            if time.monotonic() - entry["started"] < XSCHEM_START_GRACE:
+                self.set_status(f"{path.name}   ({where} is still starting, click again)")
                 return
         port = free_port()
         proc = self.launch(
@@ -935,33 +1067,60 @@ class Launcher:
             f"in {path.parent.relative_to(self.root_dir)}",
         )
         if proc is not None:
-            self.xschem_groups[group] = {"proc": proc, "port": port}
+            self.xschem_groups[group] = {
+                "proc": proc, "port": port, "started": time.monotonic()
+            }
 
-    def xschem_send(self, port, command, wait=4.0):
-        """Send a remote command, giving a starting instance time to listen.
+    def xschem_tab_of(self, tabs, path):
+        """The tab in `tabs`, a tab_list reply, that shows `path`, or None.
 
-        True when the command reached the instance. The wait covers the gap
-        between launching xschem and its server socket coming up, in which a
-        click on a second file of the unit would otherwise fork a stray
-        second instance.
+        Compared as resolved paths, so a file opened through a symlink is found
+        under its target too. A tab counts by the hierarchy level it shows, as
+        in xschem's own check for open files.
+        """
+        try:
+            words = self.win.tk.splitlist(tabs)
+        except tk.TclError:  # xschem does not quote braces in the paths it lists
+            return None
+        target = path.resolve()
+        for tab, name in zip(words[::2], words[1::2]):
+            if Path(name).resolve() == target:
+                return tab
+        return None
+
+    def xschem_send(self, port, command, wait=4.0, reply_wait=2.0):
+        """Send a one-line remote command and return its result.
+
+        None when the instance cannot be reached, "" when it took the command
+        but did not answer within `reply_wait`. The connect retries for `wait`
+        cover the gap between launching xschem and its server socket coming
+        up, in which a click on a second file of the unit would otherwise fork
+        a stray second instance.
         """
         deadline = time.monotonic() + wait
         while True:
             try:
-                with socket.create_connection(
-                    ("127.0.0.1", port), timeout=1.0
-                ) as sock:
-                    sock.sendall(command.encode() + b"\n")
-                    sock.shutdown(socket.SHUT_WR)
-                    try:
-                        sock.recv(1024)  # the command's result, not needed
-                    except OSError:
-                        pass
-                return True
+                sock = socket.create_connection(("127.0.0.1", port), timeout=1.0)
+                break
             except OSError:
                 if time.monotonic() >= deadline:
-                    return False
+                    return None
                 time.sleep(0.3)
+        # No half-close: an EOF that arrives while the command runs an event
+        # loop re-enters xschem's handler, which runs the command again.
+        reply = b""
+        with sock:
+            try:
+                sock.sendall(command.encode() + b"\n")
+            except OSError:
+                return None
+            try:
+                sock.settimeout(reply_wait)
+                while chunk := sock.recv(4096):
+                    reply += chunk
+            except OSError:
+                return ""
+        return reply.decode(errors="replace").strip()
 
     def launch(self, cmd, cwd, note):
         self.procs = [p for p in self.procs if p.poll() is None]  # reap

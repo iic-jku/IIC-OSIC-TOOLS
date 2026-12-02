@@ -76,6 +76,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
     export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
     export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    # cocotb runner backend of xezim (import xezim_runner)
+    export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
 
     # Add local directories in $HOME so the user can upgrade PIP packages.
     PYTHON_VERSION=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")

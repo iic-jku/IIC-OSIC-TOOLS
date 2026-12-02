@@ -54,6 +54,7 @@ ARG TOOL_IMAGE_VERIBLE="registry.iic.jku.at:5000/iic-osic-tools:tool-verible-lat
 ARG TOOL_IMAGE_VERILATOR="registry.iic.jku.at:5000/iic-osic-tools:tool-verilator-latest"
 ARG TOOL_IMAGE_VERYL="registry.iic.jku.at:5000/iic-osic-tools:tool-veryl-latest"
 ARG TOOL_IMAGE_XCIRCUIT="registry.iic.jku.at:5000/iic-osic-tools:tool-xcircuit-latest"
+ARG TOOL_IMAGE_XEZIM="registry.iic.jku.at:5000/iic-osic-tools:tool-xezim-latest"
 ARG TOOL_IMAGE_XSCHEM="registry.iic.jku.at:5000/iic-osic-tools:tool-xschem-latest"
 ARG TOOL_IMAGE_XYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-xyce-latest"
 ARG TOOL_IMAGE_YOSYS="registry.iic.jku.at:5000/iic-osic-tools:tool-yosys-latest"
@@ -106,6 +107,7 @@ FROM ${TOOL_IMAGE_VERIBLE} AS verible
 FROM ${TOOL_IMAGE_VERILATOR} AS verilator
 FROM ${TOOL_IMAGE_VERYL} AS veryl
 FROM ${TOOL_IMAGE_XCIRCUIT} AS xcircuit
+FROM ${TOOL_IMAGE_XEZIM} AS xezim
 FROM ${TOOL_IMAGE_XSCHEM} AS xschem
 FROM ${TOOL_IMAGE_XYCE} AS xyce
 FROM ${TOOL_IMAGE_YOSYS} AS yosys
@@ -169,6 +171,7 @@ COPY --link --from=verible                      ${TOOLS}/verible                
 COPY --link --from=verilator                    ${TOOLS}/verilator              ${TOOLS}/verilator/
 COPY --link --from=veryl                        ${TOOLS}/veryl                  ${TOOLS}/veryl/
 COPY --link --from=xcircuit                     ${TOOLS}/xcircuit               ${TOOLS}/xcircuit/
+COPY --link --from=xezim                        ${TOOLS}/xezim                  ${TOOLS}/xezim/
 COPY --link --from=xschem                       ${TOOLS}/xschem                 ${TOOLS}/xschem/
 COPY --link --from=xyce                         ${TOOLS}/xyce                   ${TOOLS}/xyce/
 COPY --link --from=yosys                        ${TOOLS}/yosys                  ${TOOLS}/yosys/

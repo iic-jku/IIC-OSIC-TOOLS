@@ -686,6 +686,20 @@ target "xcircuit" {
   cache-to   = cache_to("xcircuit")
 }
 
+target "xezim" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/xezim/Dockerfile"
+  tags       = [img("tool-xezim-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("xezim")
+  cache-to   = cache_to("xezim")
+}
+
 target "xschem" {
   inherits   = ["base-tool"]
   dockerfile = "images/xschem/Dockerfile"
@@ -941,6 +955,7 @@ target "image-full" {
     "ctx-verilator"            = tooldep("verilator")
     "ctx-veryl"                = tooldep("veryl")
     "ctx-xcircuit"             = tooldep("xcircuit")
+    "ctx-xezim"                = tooldep("xezim")
     "ctx-xschem"               = tooldep("xschem")
     "ctx-xyce"                 = tooldep("xyce")
     "ctx-yosys"                = tooldep("yosys")
@@ -995,6 +1010,7 @@ target "image-full" {
     TOOL_IMAGE_VERILATOR           = "ctx-verilator"
     TOOL_IMAGE_VERYL               = "ctx-veryl"
     TOOL_IMAGE_XCIRCUIT            = "ctx-xcircuit"
+    TOOL_IMAGE_XEZIM               = "ctx-xezim"
     TOOL_IMAGE_XSCHEM              = "ctx-xschem"
     TOOL_IMAGE_XYCE                = "ctx-xyce"
     TOOL_IMAGE_YOSYS               = "ctx-yosys"
@@ -1066,6 +1082,7 @@ group "tools" {
     "verilator",
     "veryl",
     "xcircuit",
+    "xezim",
     "xschem",
     "xyce",
     "yosys",
@@ -1118,6 +1135,7 @@ group "tools-level-1" {
     "verilator",
     "veryl",
     "xcircuit",
+    "xezim",
     "xschem",
     "xyce",
     "yosys",
