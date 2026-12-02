@@ -362,19 +362,27 @@ def pin_rail(ly, c):
     label(c, ly, M2_TEXT, "VDD", 1, 5)
 
 
-def supply_pair(places, vss_at):
-    """Black-box cells with Metal1 pins VSS (y 0 to 0.5) and VDD (y 3.5 to 4) on two 40 um rails of 0.5 um, one row
-    of 0.5 um pixels each, VDD fed by its label at x 0.25 and VSS at vss_at. places: (cell, x) of the 2 um cells."""
+def pin_cell(ly, name):
+    """A 2 um cell with Metal1 pins VSS (y 0 to 0.5) and VDD (y 3.5 to 4)."""
+    cell = ly.create_cell(name)
+    for y, pin in ((0, "VSS"), (3.5, "VDD")):
+        box(cell, ly, M1, 0, y, 2, y + 0.5)
+        box(cell, ly, M1_PIN, 0, y, 2, y + 0.5)
+        label(cell, ly, M1_TEXT, pin, 1, y + 0.25)
+    return cell
+
+
+def supply_pair(places, vss_at, extra=None):
+    """Black-box cells (pin_cell) on two 40 um Metal1 rails of 0.5 um, one row of 0.5 um pixels each, VDD fed by its
+    label at x 0.25 and VSS at vss_at. places: (cell, x) of the cells, extra(ly, c) draws more."""
     def build(ly, c):
         made = {}
         for name, x in places:
             if name not in made:
-                made[name] = ly.create_cell(name)
-                for y, pin in ((0, "VSS"), (3.5, "VDD")):
-                    box(made[name], ly, M1, 0, y, 2, y + 0.5)
-                    box(made[name], ly, M1_PIN, 0, y, 2, y + 0.5)
-                    label(made[name], ly, M1_TEXT, pin, 1, y + 0.25)
+                made[name] = pin_cell(ly, name)
             c.insert(pya.DCellInstArray(made[name].cell_index(), pya.DTrans(pya.DVector(x, 0))))
+        if extra:
+            extra(ly, c)
         box(c, ly, M1, 0, 0, 40, 0.5)
         box(c, ly, M1, 0, 3.5, 40, 4)
         label(c, ly, M1_TEXT, "VDD", 0.25, 3.75)
@@ -767,11 +775,51 @@ def main():
                              ("ir_net", "{supply: VDDX, max_mv: 5}", "no net the budget checks")):
         body = check_case(name, two, PAIR + f"ir_drop:\n  - {item}\n", 2)
         chk.expect(want in body.get("error", ""), f"{name}: {body.get('error')}, want '{want}'")
-    # the drop over a pad's span: 30 mA cross the 1 um link into the IO cell and its 39 more, 40 links of 3 squares in
-    # parallel, 30 x 0.0145 x 40 / 3 = 5.8 mV, plus at most 3 % in the pad metal between the opening and the cell. The
-    # 20 um of the line beyond the cell add 30 x 0.0145 x 20 / 3 = 2.9 mV at L, outside the span, plus up to 5 % where
-    # the current crowds into the one piece under the label. A limit on one net (no ground) has the net solved, which
-    # passes at the screen.
+    for name, item, want in (("ir_alias", "{supply: S, ground: L, max_mv: 5}", "same net"),
+                             ("ir_bool", "{supply: S, max_mv: true}", "not a number")):
+        body = check_case(name, strip(0.5), ONE_LOAD % "0.2" + f"ir_drop:\n  - {item}\n", 2)
+        chk.expect(want in body.get("error", ""), f"{name}: {body.get('error')}, want '{want}'")
+    # a macro with a current view on both rails, its pins joined into one node each: pmac at the far end draws 0.25 mA
+    # behind 76 links of one square, 0.135 x 76 x 0.25 = 2.565 mV on each rail, 5.13 mV in all. That is 0.64 of 8 mV,
+    # a marker in the warn band, and 1.14 of the 4.5 mV of the entry for pmac, a fail marker.
+    pm_gds = os.path.join(out, "pmac.gds")
+    layout = pya.Layout()
+    layout.dbu = 0.001
+    pin_cell(layout, "pmac")
+    layout.write(pm_gds)
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", os.path.join(out, "pmac_current.yaml"), "--gds",
+                           pm_gds, "--source", "test", "--current", "VDD=0.25", "--current", "VSS=-0.25"])
+    chk.expect(code == 0, f"view pmac: exit {code} {err.strip()}")
+    body = check_case("pair_view", supply_pair([("pmac", 38)], 0.25),
+                      "views:\n  - {view: pmac_current.yaml}\nnets:\n  VDD:\n    sources: [VDD]\n"
+                      "  VSS:\n    sources: [VSS]\nir_drop:\n  - {supply: VDD, ground: VSS, max_mv: 8, source: spec}\n"
+                      "  - {supply: VDD, ground: VSS, cells: [pmac], max_mv: 4.5, source: spec}\n", 1, "pass", "solve",
+                      net="VDD")
+    got = [(e["verdict"], e["worst_load"], e["sum_mv"]) for e in body.get("ir_drop", [])]
+    chk.expect([g[:2] for g in got] == [("pass", "pmac"), ("fail", "pmac")]
+               and all(abs(g[2] - 5.13) < 0.01 * 5.13 for g in got), f"pair_view: {got}, want 5.13 mV, pass and fail")
+    with open(body.get("markers", os.devnull), encoding="utf-8") as fh:
+        text = fh.read()
+    chk.expect("IR drop between 0.5 and 1 of its limit" in text and "IR drop above its limit" in text,
+               "pair_view: want an IR marker in the warn band and one above the limit")
+    # label loads have no instance, so a limit with a ground cannot pair them: LV at the far end of VDD and LG at that
+    # of VSS (79 links, 2.666 mV each) are judged one net at a time, with a warning
+    labels = supply_pair([], 0.25, lambda ly, c: (label(c, ly, M1_TEXT, "LV", 39.75, 3.75),
+                                                  label(c, ly, M1_TEXT, "LG", 39.75, 0.25)))
+    body = check_case("pair_labels", labels, "nets:\n  VDD:\n    sources: [VDD]\n    loads:\n"
+                      "      - {label: LV, current_ma: 0.25, source: test}\n  VSS:\n    sources: [VSS]\n    loads:\n"
+                      "      - {label: LG, current_ma: -0.25, source: test}\n"
+                      "ir_drop:\n  - {supply: VDD, ground: VSS, max_mv: 4, source: spec}\n", 0, "pass", "solve",
+                      net="VDD")
+    entry = (body.get("ir_drop") or [{}])[0]
+    chk.expect(abs(entry.get("sum_mv", 0) - 2.666) < 0.01 * 2.666
+               and any("sit on only one of VDD and VSS" in w for w in body.get("warnings", [])),
+               f"pair_labels: {entry}, warnings {body.get('warnings')}, want 2.666 mV and the warning")
+    # the drop over a pad's span: 30 mA cross 40 um of 3 um TopMetal2 from the edge of the pad metal to the far side
+    # of the IO cell, 40 / 3 squares, 30 x 0.0145 x 40 / 3 = 5.8 mV, plus at most 3 % in the pad metal past the
+    # opening. The 20 um of the line beyond the cell add 30 x 0.0145 x 20 / 3 = 2.9 mV at L, outside the span, plus up
+    # to 5 % where the current crowds into the one piece under the label. A limit on one net (no ground) has the net
+    # solved, which passes at the screen.
     body = check_case("pad_drop", pad_drop, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 30, source: test}\n"
                       "ir_drop:\n  - {supply: P, max_mv: 50, source: spec}\n", 0, "pass", "solve", net="P")
     entry = net_of(body, "P") or {}

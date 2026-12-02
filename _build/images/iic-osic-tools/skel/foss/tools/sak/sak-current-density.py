@@ -61,8 +61,9 @@ Pads and IO cells (chip budgets):
     reaches its limit with all loads scaled. A failing element there, whose
     metal the chip cannot change, asks for one more pad of the net. A net
     that passes at the floor or the screen passes at every pad, since no pad
-    carries more than the net. The table also gives the largest IR drop over
-    that span, the part of the net's drop that the pad and its IO cell take.
+    carries more than the net. The table also gives the largest IR drop inside
+    that span, which bounds what the pad and its IO cell add to the drop at
+    the loads.
   - Rated pins: IO cell pins with a published DC rating in the stack (the
     analog pad of IHP: 27 mA on pad, 0.6 mA on padres) are found by their
     labels in each instance and held against it, with the pad current from the
@@ -115,7 +116,9 @@ loses of its supply. ``ground`` is optional (a limit on one net), ``cells``
 limits the entry to the instances of those cells (a ``label`` load has no
 instance and counts only in an entry without ``cells``), and every entry that
 matches an instance applies, so a stricter entry for one macro stands beside
-the chip-wide one. A net with a limit is solved even when it passes at the
+the chip-wide one. A load found on only one of the two nets (a ``label`` load,
+or a cell without a load on the other net) is judged on that net alone, with a
+warning. A net with a limit is solved even when it passes at the
 floor or the screen, since only the solve gives voltages. The drop is the
 static one of the time-averaged currents, from the sources of the net at 0 V:
 the package and the board drop more, and inside a black box its own check
@@ -219,6 +222,8 @@ def check_keys(where: str, mapping, allowed: set) -> None:
 
 
 def number(value, where: str) -> float:
+    if isinstance(value, bool):  # YAML reads true as a boolean, which float() would take as 1
+        raise BudgetError(f"{where}: {value!r} is not a number")
     try:
         result = float(value)
     except (TypeError, ValueError):
@@ -850,7 +855,8 @@ def ir_limits(ext, budget: dict, cases: list) -> list[dict]:
                 if not here:
                     raise BudgetError(f"{where}: {role} {name} is no net the budget checks")
                 nets[role] = (name, here)
-        if "ground" in nets and nets["ground"][0] == nets["supply"][0]:
+        # two labels of one net would add its drop twice
+        if "ground" in nets and {id(c) for c in nets["ground"][1]} & {id(c) for c in nets["supply"][1]}:
             raise BudgetError(f"{where}: supply and ground are the same net")
         cells = names(entry.get("cells"), f"{where}, cells")
         cases_in = [case for _name, here in nets.values() for case in here]
@@ -866,18 +872,27 @@ def ir_limits(ext, budget: dict, cases: list) -> list[dict]:
     return limits
 
 
-def judge_ir(ext, limits: list) -> None:
-    """The worst load instance of each limit: its drop on the supply plus its rise on the ground, from the solves."""
+def judge_ir(ext, limits: list) -> list[str]:
+    """The worst load instance of each limit: its drop on the supply plus its rise on the ground, from the solves.
+    Returns a warning per limit with a ground that holds loads found on one of its nets only."""
     half = ext.to_dbu(0.5)
-    for lim in limits:
+    warnings = []
+    for n, lim in enumerate(limits, 1):
         per_load = {}  # supply mV, ground mV, and the injection of each
         for i, role in enumerate(("supply", "ground")):
             for case in lim["cases"].get(role, []):
                 for key, (mv, inj) in case.ir_at.items():
                     if load_matches(ext, inj, lim["cells"]):
                         entry = per_load.setdefault(key, [0.0, 0.0, None, None])
-                        entry[i] = max(entry[i], mv)
-                        entry[2 + i] = entry[2 + i] or inj
+                        if entry[2 + i] is None or mv > entry[i]:
+                            entry[i], entry[2 + i] = mv, inj
+        if lim["ground"]:
+            # a label load has no instance, and a cell may draw on one net only: their sum holds one net
+            alone = [e for e in per_load.values() if e[2] is None or e[3] is None]
+            if alone:
+                names_alone = sorted({(e[2] or e[3]).what for e in alone})
+                warnings.append(f"ir_drop entry {n}: {len(alone)} loads sit on only one of {lim['supply']} and "
+                                f"{lim['ground']}, so their sum holds that net alone: " + ", ".join(names_alone[:5]))
         sup, gnd, inj_s, inj_g = max(per_load.values(), key=lambda e: e[0] + e[1])
         inj = inj_s or inj_g
         box = pya.Box()
@@ -887,6 +902,7 @@ def judge_ir(ext, limits: list) -> None:
         lim.update(supply_mv=sup, ground_mv=gnd, sum_mv=sup + gnd, ratio=(sup + gnd) / lim["max_mv"], box=box,
                    load=ext.bb_instances[inj.inst][0] if inj.inst is not None else inj.what,
                    verdict="fail" if sup + gnd > lim["max_mv"] else "pass")
+    return warnings
 
 
 def build_view_cases(ext, view: dict) -> list:
@@ -1896,7 +1912,7 @@ def cmd_check(args) -> None:
             rate_pins(ext, case, rated)
             hint_io_cell(ext, case, ios)
             debug(args, start, f"{case.net.name}: {case.total_ma:.4f} mA, {case.status} at {case.stage}")
-        judge_ir(ext, limits)
+        warnings += judge_ir(ext, limits)
     except (sak_json.InputError, sak_netgraph.LayoutError, BudgetError) as exc:
         sak_json.fail(TOOL, str(exc), as_json)
 
