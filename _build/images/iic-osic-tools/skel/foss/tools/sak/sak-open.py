@@ -176,23 +176,17 @@ GROUP_MARKERS = "Makefile"
 GROUP_MARKERS_ENV = "SAK_OPEN_GROUP_MARKERS"
 NO_GROUP_ENV = "SAK_OPEN_NO_GROUP"
 
-# Sent for every click after an instance's first: switch to the file's tab or
-# open a new one, and return which. Not load_new_window: on an open file it
-# waits in a modal warning, which xschem's TCP handler does not survive (the
-# instance loses `puts`, StefanSchippers/xschem#520). `noconfirm` keeps that
-# warning away in any case.
-XSCHEM_SHOW = (
-    "apply {{f} {"
-    "set f [file normalize $f]; set w {}; "
-    "foreach {t n} [xschem tab_list] "
-    "{if {[file normalize $n] eq $f} {set w $t; break}}; "
-    "if {$w eq {}} "
-    "{xschem new_schematic create noconfirm $f; update_recent_file $f} "
-    "else {xschem new_schematic switch $w {} 1}; "
-    "if {[wm state .] eq {iconic}} {wm deiconify .}; raise .; "
-    "expr {$w eq {} ? {new} : {tab}}"
-    "}} %s"
-)
+# A click after an instance's first switches to the file's tab or opens a new
+# one. Not load_new_window: on an open file it waits in a modal warning, which
+# xschem's TCP handler does not survive (the instance loses `puts`,
+# StefanSchippers/xschem#520). `noconfirm` keeps that warning away.
+XSCHEM_SWITCH = "xschem new_schematic switch %s {} 1"
+XSCHEM_CREATE = "xschem new_schematic create noconfirm %s; update_recent_file %s"
+XSCHEM_RAISE = "if {[wm state .] eq {iconic}} {wm deiconify .}; raise ."
+
+# How long a started xschem that does not answer yet counts as starting: a
+# click in that time must not start a second instance on the unit.
+XSCHEM_START_GRACE = 60.0
 
 # Where "Save view" keeps the folded directories, per scanned tree.
 CONFIG = Path(
@@ -315,9 +309,12 @@ def group_root(directory):
 
 
 def tcl_word(text):
-    """`text` as a single Tcl word, whatever characters it holds."""
+    """`text` as a single Tcl word on one line, whatever characters it holds."""
     return "".join(
-        "\\n" if c == "\n" else "\\" + c if c in ' \t"$;[]{}\\' else c for c in text
+        f"\\u{ord(c):04x}" if ord(c) < 32 or ord(c) == 127
+        else "\\" + c if c in ' "$;[]{}\\'
+        else c
+        for c in text
     )
 
 
@@ -940,18 +937,28 @@ class Launcher:
 
         The first file of a unit starts xschem with a remote-control port and
         the tabbed interface, every later one is handed to that instance, which
-        switches to the file's tab when it has one (XSCHEM_SHOW). A unit whose
-        instance was closed, or one that does not answer on its port, gets a
+        switches to the file's tab when it has one. A unit whose instance was
+        closed, or does not answer XSCHEM_START_GRACE after its start, gets a
         fresh instance.
         """
         group = group_root(path.parent)
         entry = self.xschem_groups.get(group)
         if entry and entry["proc"].poll() is None:
-            reply = self.xschem_send(entry["port"], XSCHEM_SHOW % tcl_word(str(path)))
-            if reply is not None:
-                where = f"in the {group.name} xschem"
-                what = f"already open {where}" if reply == "tab" else f"new tab {where}"
-                self.set_status(f"{path.name}   ({what})")
+            where = f"the {group.name} xschem"
+            tabs = self.xschem_send(entry["port"], "xschem tab_list")
+            if tabs == "":
+                self.set_status(f"{path.name}   ({where} is busy, click again)")
+                return
+            if tabs is not None:
+                tab = self.xschem_tab_of(tabs, path)
+                word = tcl_word(str(path))
+                action = XSCHEM_SWITCH % tcl_word(tab) if tab else XSCHEM_CREATE % (word, word)
+                self.xschem_send(entry["port"], f"{action}; {XSCHEM_RAISE}")
+                what = "already open in" if tab else "new tab in"
+                self.set_status(f"{path.name}   ({what} {where})")
+                return
+            if time.monotonic() - entry["started"] < XSCHEM_START_GRACE:
+                self.set_status(f"{path.name}   ({where} is still starting, click again)")
                 return
         port = free_port()
         proc = self.launch(
@@ -965,9 +972,28 @@ class Launcher:
             f"in {path.parent.relative_to(self.root_dir)}",
         )
         if proc is not None:
-            self.xschem_groups[group] = {"proc": proc, "port": port}
+            self.xschem_groups[group] = {
+                "proc": proc, "port": port, "started": time.monotonic()
+            }
 
-    def xschem_send(self, port, command, wait=4.0, reply_wait=5.0):
+    def xschem_tab_of(self, tabs, path):
+        """The tab in `tabs`, a tab_list reply, that shows `path`, or None.
+
+        Compared as resolved paths, so a file opened through a symlink is found
+        under its target too. A tab counts by the hierarchy level it shows, as
+        in xschem's own check for open files.
+        """
+        try:
+            words = self.win.tk.splitlist(tabs)
+        except tk.TclError:  # xschem does not quote braces in the paths it lists
+            return None
+        target = path.resolve()
+        for tab, name in zip(words[::2], words[1::2]):
+            if Path(name).resolve() == target:
+                return tab
+        return None
+
+    def xschem_send(self, port, command, wait=4.0, reply_wait=2.0):
         """Send a one-line remote command and return its result.
 
         None when the instance cannot be reached, "" when it took the command
