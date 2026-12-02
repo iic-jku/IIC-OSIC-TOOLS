@@ -12,8 +12,12 @@ This document summarizes the most important changes of the individual releases o
 ## 2026.12
 
 * [Adding] [`xezim`](https://github.com/aionhw/xezim) `0.11.7`, a SystemVerilog simulator with UVM, DPI, VPI and a `cocotb` runner (`import xezim_runner`)
+* [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
+* [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current and the IR drop of each pad, holds the rated pins of the IO cells against their ratings and the static IR drop at each load against the budget's limit, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Update] `kpex` `0.12.0` (was `klayout-pex` `0.11.1`)
 * [Update] `sak-pex.sh -k -u` keeps a device `kpex` has no model for, such as the sky130A photodiode, with its LVS class name as model (`--unmapped-devices keep`), where the run stopped before
+* [Update] `sak-lvs.sh -H` compares a chip hierarchically with Magic+Netgen, `-F <cells>` reads cells flat that take an implant from outside
+* [Update] `sak-lvs.sh -J <nets>` and `-W` accept the port mismatches of joined nets and of a fill wrapper without labels in the KLayout verdict
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*` `0.3.0`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger

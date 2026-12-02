@@ -8,6 +8,12 @@
 - an NMOS with 4 fingers in gf180mcuD (`nf4.sch` with `nf=4`), whose layout holds four parallel devices. KLayout matches it only with the `combine` switch of the deck, which `sak-lvs.sh` sets. With the width doubled both engines have to fail
 - a resistor string with a labelled tap in gf180mcuD (`rdiv`): `combine` also folds series resistors across a net that is no pin, so KLayout matches it only while the labelled tap stays a pin
 - Verilog netlist with a hierarchical layout of two standard cells (ihp-sg13g2), and the same layout against netlists on transistor level
+- `-H` on that layout, with a correct netlist and with drain and gate swapped, and that the extracted netlist keeps the inverter cell with `-H` and not without it. `-F` on a copy whose inverters take their pSD implant from the top cell: Magic extracts them wrong with `-H` and also in the flat mode, and right with `-F`. KLayout needs nothing
+- `-J` on a copy with a second label `VSS2` on the VSS strap (fails without `-J`, passes with `-J VSS,VSS2` and with `-J A,B -J VSS,VSS2`, fails with `-J VSS2,VSS`), and `-W` on the chain inside a top cell without labels (fails without `-W`, passes with it, fails with two pad names swapped in the netlist). `-W` with `-J` on the wrapper whose chain carries a second label `A2` on its input (fails with `-W` alone, passes with `-W -J A,A2`). `-H` on that wrapper, which has no ports. Magic writes this wrapper as a subcircuit also without `ext2spice subcircuit top on`, so the case does not show why the setting is there: on the TinyWhisper delivery GDS Magic wrote the wrapper as bare statements and Netgen took it for the chip cell
+- the blind spot of `-W`: with the label of pin `A` missing, the wrapper passes with `-W` and a warning, and the chain cell on its own fails
+- the blind spot of `-H` on a wrapper: with `A` and `Y` swapped inside the chain cell of the netlist, the wrapper passes, because Netgen matches the pins of the chain cell by their connections, and the chain cell on its own fails
+- the verdict of `-W` on a report that a stand-in for `klayout` replays in the gf180mcuD part: the whole report of the wrapper run passes, the same report cut off before or after the pair of the top cell, or without that pair, fails
+- the guards of the new options: `-H` without Magic, `-J` without KLayout, with one net or with an empty name, an empty `-F`, a `-F` name with a blank or a backslash, a `-F` pattern that matches the top cell, `-F` with a `.mag` layout, and `-b` that drops Magic and ignores `-H` with a warning
 - engine selection: `-b` fallback behavior, last-flag-wins
 - error classes: a netlist with one deliberate error must fail with exit 1 (see below)
 - verdict: every result Netgen can write after `Final result:` is judged correctly, only `Circuits match uniquely.` without property errors is a pass
@@ -56,10 +62,11 @@ PDKs (`libs.ref/<stdcell-lib>/{gds,cdl,spice}`):
 - `inv.gds` (every PDK): `<cell>.gds` with the top cell renamed to `inv`. A schematic named like a standard cell would get the standard cell library appended to its netlist
 - `invchain.gds` (ihp-sg13g2): two `sg13g2_inv_1` instances in series, connected with a Metal1 strap, with the pins labelled in the top cell
 - `invchain.v`, `invchain.spice`, `invchain.cdl` (ihp-sg13g2): the netlists for `invchain.gds`, on standard cell level (Verilog) and on transistor level
+- `invchain_psd.gds`, `invchain_joined.gds`, `invchain_wrap.gds`, `invchain_wrap_nolabel.gds`, `invchain_wrap_joined.gds` (ihp-sg13g2): `invchain` with the pSD implant of the inverters in the top cell, with a second label `VSS2` on the VSS strap, one level down in a top cell without labels, the same with the label of pin `A` missing, and the same with a second label `A2` on pin `A`. Their netlists are written at runtime from `invchain.spice` and `invchain.cdl`
 - `rdiv.gds` (gf180mcuD): two `rm1` metal resistors of 1 x 0.23 um in series on one Metal1 strip, with the labels `R0`, `MID` and `R1`, written by `make_layouts.py`, and its netlist `rdiv.cdl`
 - `nf4.gds`, `nf4.sch` (gf180mcuD): an `nfet_03v3` with 4 fingers (`W=1.68u`, `L=0.70u`), drawn with the `nfet` PCell of the `gf180mcu` KLayout library, its sources, drains and gates strapped in Metal1 and Metal2 and its bulk tie strapped to the source. The layout is the cell `gf180_nfet_03v3_nf4` of [open-pdks-regression-tests](https://github.com/iic-jku/open-pdks-regression-tests) with the top cell renamed to `nf4`
 
-`make_layouts.py` writes `inv.gds` and `invchain.gds` from the `<cell>.gds` files, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
+`make_layouts.py` writes `inv.gds` and the `invchain*.gds` files from the `<cell>.gds` files, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
 
 ## Known issues
 
