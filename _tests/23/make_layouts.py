@@ -1,6 +1,7 @@
 # Builds the layouts of test 23 that are not a plain copy of a standard cell:
 #   <pdk>/inv.gds          the inverter standard cell with the top cell renamed to "inv" (for inv.sch)
 #   ihp-sg13g2/invchain.gds two sg13g2_inv_1 instances in series, hierarchical (for invchain.v)
+#   gf180mcuD/rdiv.gds      two rm1 metal resistors in series with a labelled tap MID (for rdiv.cdl)
 # usage: python3 make_layouts.py <dir with the test 23 data> <output dir>
 import sys, os
 import klayout.db as kdb
@@ -29,3 +30,15 @@ for name, box in pins.items():
     top.shapes(m1).insert(box); top.shapes(m1pin).insert(box)
     top.shapes(m1txt).insert(kdb.Text(name, kdb.Trans(box.center().x, box.center().y)))
 ly.write(os.path.join(out, 'ihp-sg13g2', 'invchain.gds'))
+
+# rdiv: two 1 x 0.23 um rm1 resistors (Metal1 under Metal1_Res 110/11 and RES_MK 110/5) on one Metal1 strip, the ends and
+# the tap between them labelled. KLayout's combine folds series resistors unless the tap is a pin.
+ly = kdb.Layout(); ly.dbu = 0.001
+top = ly.create_cell('rdiv')
+m1, m1res, resmk, m1txt = ly.layer(34, 0), ly.layer(110, 11), ly.layer(110, 5), ly.layer(34, 10)
+top.shapes(m1).insert(kdb.Box(-280, 0, 2560, 230))
+for x in (0, 1280):
+    top.shapes(m1res).insert(kdb.Box(x, 0, x + 1000, 230)); top.shapes(resmk).insert(kdb.Box(x, 0, x + 1000, 230))
+for name, x in (('R0', -140), ('MID', 1140), ('R1', 2420)):
+    top.shapes(m1txt).insert(kdb.Text(name, kdb.Trans(x, 115)))
+ly.write(os.path.join(out, 'gf180mcuD', 'rdiv.gds'))

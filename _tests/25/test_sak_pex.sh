@@ -356,6 +356,7 @@ check "kpex guard: -t with -k"                4 "$SAK" -k -t 5000 -w "$W" "$D/$C
 check "kpex guard: -c with -k"                4 "$SAK" -k -c 0.1 -w "$W" "$D/$CELL.gds"
 check "kpex guard: -S without -k"             4 "$SAK" -S "$CDL" -w "$W" "$D/$CELL.gds"
 check "kpex guard: -g without -k"             4 "$SAK" -g VSS -w "$W" "$D/$CELL.gds"
+check "kpex guard: -u without -k"             4 "$SAK" -u -w "$W" "$D/$CELL.gds"
 check "kpex guard: -R unknown reduction"      4 "$SAK" -k -m 3 -R fast -w "$W" "$D/$CELL.gds"
 check "kpex guard: -S file not found"         2 "$SAK" -k -S "$W/does_not_exist.cdl" -w "$W" "$D/$CELL.gds"
 check "kpex guard: -g net is no port"         1 "$SAK" -k -g no_such_net -w "$W" "$SUBTIE"
@@ -405,6 +406,22 @@ check "kpex sky130: default (C-coupled) GDS"  0 "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "kpex sky130: no VSS, sky130_gnd kept"  0 bash -c "grep -qi '^\.subckt $CELL .*sky130_gnd' '$W/$CELL.pex.spice'"
 check "kpex sky130: -m 3 -g VGND"             0 "$SAK" -k -m 3 -g VGND -w "$W" "$D/$CELL.gds"
 check "kpex sky130: sky130_gnd tied to VGND"  0 bash -c "grep -q 'created by KPEX' '$W/$CELL.pex.spice' && ! grep -v '^\*' '$W/$CELL.pex.spice' | grep -q 'sky130_gnd'"
+check "kpex sky130: inverter without -u"      0 bash -c "'$SAK' -k -w '$W' '$D/$CELL.gds' > /dev/null && tail -n +2 '$W/$CELL.pex.spice' > '$W/no_u_body.spice'"
+check "kpex sky130: -u on the inverter, no warning" 0 bash -c "'$SAK' -k -u -w '$W' '$D/$CELL.gds' > '$W/u.out' && ! grep -q '^\[WARNING\] kpex kept' '$W/u.out'"
+check "kpex sky130: -u leaves mapped devices" 0 bash -c "head -1 '$W/$CELL.pex.spice' | grep -q -- '--blackbox y --unmapped-devices keep)$' && tail -n +2 '$W/$CELL.pex.spice' | grep -v '^\*' | cmp -s - <(grep -v '^\*' '$W/no_u_body.spice')"
+
+# the photodiode has no model in the PDK: kpex extracts sky130_fd_pr__photodiode and stops, unless -u keeps it
+PD=sky130_photodiode
+check "kpex sky130: photodiode stops without -u" 1 "$SAK" -k -w "$W" "$D/$PD.gds"
+check "kpex sky130: the stop points at -u"    0 bash -c "'$SAK' -k -w '$W' '$D/$PD.gds' > '$W/pd.out'; grep -q '^\[ERROR\] kpex has no model for a device of the layout, -u keeps it' '$W/pd.out'"
+rm -rf "$W"/.pextmp_kpex_*
+check "kpex sky130: photodiode -u warns"      0 bash -c "'$SAK' -k -u -w '$W' '$D/$PD.gds' > '$W/pd_u.out' && grep -q '^\[WARNING\] kpex kept a device it has no model for' '$W/pd_u.out'"
+check "kpex sky130: -u keeps the photodiode"  0 bash -c "grep -q '^D.* A C .*sky130_fd_pr__photodiode' '$W/$PD.pex.spice' && grep -q '^\* Unmapped LVS device: sky130_fd_pr__photodiode' '$W/$PD.pex.spice' && head -1 '$W/$PD.pex.spice' | grep -q -- '--mode CC --blackbox y --unmapped-devices keep)$'"
+check "kpex sky130: photodiode -u -m 1"       0 "$SAK" -k -u -m 1 -w "$W" "$D/$PD.gds"
+check "kpex sky130: -u -m 1 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice'"
+check "kpex sky130: photodiode -u -m 3"       0 "$SAK" -k -u -m 3 -w "$W" "$D/$PD.gds"
+check "kpex sky130: -u -m 3 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice' && head -1 '$W/$PD.pex.spice' | grep -q -- '--mode RC --reduce ticer --blackbox y --unmapped-devices keep)$'"
+check "kpex sky130: -u leaves no run dir"     0 bash -c "! ls -d '$W'/.pextmp_kpex_* 2>/dev/null"
 
 # ============================================================================
 # summary
