@@ -59,9 +59,14 @@ comma-separated list of file names, `SAK_OPEN_NO_GROUP=1` turns the sharing
 off entirely.
 
 Every other file is open at most once: while the viewer a click started still
-runs, the next click on that file brings its window to the front (through
-`wmctrl`) instead of starting a second copy, which would silently lose the
-edits saved first. A viewer that detaches from the process sak-open started,
+runs, the next click on that file starts no second copy, which would silently
+lose the edits saved first, and brings the viewer's window to the front. That
+takes `wmctrl` and a window manager that lists its windows (the VNC desktop's
+does, WSLg's does not) and a viewer that names its process on its windows (Tk
+tools such as magic do not). Otherwise the status line only says the file is
+open. The lock follows the viewer, not the file: a viewer that went on to
+another file still holds it, and "Open new copy" in the right-click menu
+starts one anyway. A viewer that detaches from the process sak-open started,
 such as `xdg-open` or `gvim` without `-f`, cannot be followed and opens again.
 
 Without an argument it scans `$DESIGNS`, falling back to the current directory
@@ -81,6 +86,7 @@ it away. The right mouse button opens a menu:
     Save view       remember the folded directories and the ticked types for
                     this tree in ~/.config/sak-open.json (XDG_CONFIG_HOME is
                     honoured), and "Restore view" puts them back.
+    Open new copy   a second viewer on a file that is already open.
     Open shell      a terminal in the file's directory.
     Copy path       the path on the clipboard, absolute or root-relative.
 
@@ -355,16 +361,24 @@ def descendants(pid):
 def raise_window(pid):
     """Bring a window of process `pid` or of a child to the front.
 
-    False when wmctrl is missing or finds no such window.
+    False when wmctrl is missing or finds no such window. Only windows from
+    this host count, since the display may also show windows of the host or of
+    other containers, whose PIDs come from another PID namespace.
     """
     pids = {pid} | descendants(pid)
+    host = socket.gethostname()
     try:
         listing = subprocess.run(
             [WMCTRL, "-lp"], capture_output=True, text=True, timeout=3
         ).stdout
         for line in listing.splitlines():
-            fields = line.split(None, 3)  # window id, desktop, pid, host and title
-            if len(fields) > 2 and fields[2].isdigit() and int(fields[2]) in pids:
+            fields = line.split(None, 4)  # window id, desktop, pid, host, title
+            if (
+                len(fields) > 3
+                and fields[2].isdigit()
+                and int(fields[2]) in pids
+                and fields[3] == host
+            ):
                 done = subprocess.run(
                     [WMCTRL, "-i", "-a", fields[0]], capture_output=True, timeout=3
                 )
@@ -622,6 +636,10 @@ class Launcher:
         self.menu.add_checkbutton(
             label="Cell view", variable=self.cell_var, command=self.toggle_cell
         )
+        self.menu.add_command(
+            label="Open new copy",
+            command=lambda: self.menu_path and self.open(self.menu_path, again=True),
+        )
         self.menu.add_command(label="Open shell", command=self.open_shell)
         self.menu.add_separator()
         self.menu.add_command(label="Scope here", command=self.scope_here)
@@ -644,6 +662,11 @@ class Launcher:
         self.menu.entryconfigure(
             "Back to full tree",
             state="normal" if self.root_dir != self.full_root else "disabled",
+        )
+        proc = self.opened.get(path.resolve())
+        self.menu.entryconfigure(
+            "Open new copy",
+            state="normal" if proc is not None and proc.poll() is None else "disabled",
         )
         try:
             self.menu.tk_popup(event.x_root, event.y_root)
@@ -978,7 +1001,11 @@ class Launcher:
         # in its own working directory, not in ours.
         self.launch(terminal_cmd() + [f"--working-directory={where}"], where, str(where))
 
-    def open(self, path):
+    def open(self, path, again=False):
+        """Open `path` in its viewer, or raise the viewer that has it open.
+
+        `again` starts a new viewer anyway, which then holds the file.
+        """
         cmd = viewer_cmd(ext_of(path))
         if cmd[0] == "xschem" and not os.environ.get(NO_GROUP_ENV):
             self.open_xschem(cmd, path)
@@ -988,7 +1015,7 @@ class Launcher:
         key = path.resolve()
         self.opened = {k: p for k, p in self.opened.items() if p.poll() is None}
         proc = self.opened.get(key)
-        if proc is not None:
+        if proc is not None and not again:
             raised = "" if raise_window(proc.pid) else ", window not found"
             self.set_status(f"{path.name}   (already open, pid {proc.pid}{raised})")
             return
