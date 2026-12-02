@@ -63,7 +63,7 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	edalize==0.6.8 \
 	fusesoc==2.4.7 \
-	gds2palace==0.13.0 \
+	gds2palace==0.13.1 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
@@ -83,9 +83,9 @@ pip3 install $PIP_FLAGS \
 	pyverilog==1.3.0 \
 	qutip==5.3.1 \
 	"schemdraw[svgmath]==0.23" \
-	scikit-rf==2.2.0 \
+	scikit-rf==2.3.0 \
 	setupEM==0.21.0 \
-	siliconcompiler==0.39.0 \
+	siliconcompiler==0.39.1 \
 	snp2le==0.2.2 \
 	spicelib==1.6.4 \
 	spyci==1.0.2 \
