@@ -245,6 +245,8 @@ check "ihp: -k CDL + hierarchical GDS"      0 "$SAK" -k -s "$D/invchain.cdl"   -
 
 # -H: Magic keeps the hierarchy, Netgen compares cell by cell
 check "ihp: -m -H SPICE + hierarchical GDS" 0 "$SAK" -m -H -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/hier"
+check "ihp: -m -H keeps the inverter cell"  0 grep -q -i '^\.subckt sg13g2_inv_1' "$W6/hier/invchain.magic.lvs/invchain.ext.spc"
+check "ihp: -m flattens it without -H"      1 grep -q -i '^\.subckt sg13g2_inv_1' "$W6/invchain.magic.lvs/invchain.ext.spc"
 mutate swap "$D/invchain.spice" "$W6/hier_swap.spice" &&
     check "ihp: -m -H with drain and gate swapped" 1 "$SAK" -m -H -s "$W6/hier_swap.spice" -l "$D/invchain.gds" -c invchain -w "$W6/hier_swap"
 # -F: the pSD implant of the inverters sits in the top cell. Magic sets the device types per cell while it reads the GDS,
@@ -271,13 +273,25 @@ mutate swapnames "$W6/invchain_wrap.cdl" "$W6/invchain_wrap_swap.cdl" 's/ A / Y_
     check "ihp: -k -W wrapper"                      0 "$SAK" -k -W -s "$W6/invchain_wrap.cdl" -l "$D/invchain_wrap.gds" -c invchain_wrap -w "$W6/wrap_ok"
     check "ihp: -k -W with two pad names swapped"   1 "$SAK" -k -W -s "$W6/invchain_wrap_swap.cdl" -l "$D/invchain_wrap.gds" -c invchain_wrap -w "$W6/wrap_swap"
 }
+# -W with -J: inside the wrapper the input of the chain carries a second label A2, a named net with two labels
+mutate rename "$D/invchain.cdl" "$W6/invchain_wrap_joined.cdl" 's/^\.SUBCKT invchain A Y VDD VSS$/.SUBCKT invchain_wrap_joined/; /PININFO/d' && {
+    check "ihp: -k -W joined labels fail without -J" 1 "$SAK" -k -W -s "$W6/invchain_wrap_joined.cdl" -l "$D/invchain_wrap_joined.gds" -c invchain_wrap_joined -w "$W6/wrap_join"
+    check "ihp: -k -W -J A,A2"                      0 "$SAK" -k -W -J A,A2 -s "$W6/invchain_wrap_joined.cdl" -l "$D/invchain_wrap_joined.gds" -c invchain_wrap_joined -w "$W6/wrap_join_ok"
+}
 # -H writes a top cell without ports as a subcircuit, so Netgen finds the wrapper by its name
 { cat "$D/invchain.spice"; printf '.subckt invchain_wrap\nXchain A Y VDD VSS invchain\n.ends\n'; } > "$W6/invchain_wrap.spice"
 check "ihp: -m -H wrapper without ports"            0 "$SAK" -m -H -s "$W6/invchain_wrap.spice" -l "$D/invchain_wrap.gds" -c invchain_wrap -w "$W6/wrap_m"
+# the blind spot of -H on a wrapper: Netgen matches the pins of the chain cell by their connections, so pin names swapped inside
+# the chain pass under the wrapper, and the chain cell on its own fails
+mutate swapnames "$D/invchain.spice" "$W6/invchain_pinswap.spice" 's/ A / Y_tmp /g; s/ Y / A /g; s/ Y_tmp / Y /g' && {
+    { cat "$W6/invchain_pinswap.spice"; printf '.subckt invchain_wrap\nXchain A Y VDD VSS invchain\n.ends\n'; } > "$W6/invchain_wrap_pinswap.spice"
+    check "ihp: -m -H wrapper passes swapped pin names" 0 "$SAK" -m -H -s "$W6/invchain_wrap_pinswap.spice" -l "$D/invchain_wrap.gds" -c invchain_wrap -w "$W6/wrap_m_pinswap"
+    check "ihp: -m -H chain cell with swapped pin names" 1 "$SAK" -m -H -s "$W6/invchain_pinswap.spice" -l "$D/invchain.gds" -c invchain -w "$W6/hier_pinswap"
+}
 # the blind spot of -W: a pad without its label is an unnamed net inside the wrapper and passes, the design cell on its own fails
 mutate rename "$D/invchain.cdl" "$W6/invchain_wrap_nolabel.cdl" 's/^\.SUBCKT invchain A Y VDD VSS$/.SUBCKT invchain_wrap_nolabel/; /PININFO/d' &&
 mutate rename "$D/invchain.cdl" "$W6/invchain_nolabel.cdl" 's/^\.SUBCKT invchain /.SUBCKT invchain_nolabel /' && {
-    check "ihp: -k -W passes a missing pad label with a warning" 0 bash -c "'$SAK' -k -W -s '$W6/invchain_wrap_nolabel.cdl' -l '$D/invchain_wrap_nolabel.gds' -c invchain_wrap_nolabel -w '$W6/nolabel_w' > '$W6/nolabel_w.log' 2>&1 && grep -q 'pad without its label' '$W6/nolabel_w.log'"
+    check "ihp: -k -W passes a missing pad label with a warning" 0 bash -c "'$SAK' -k -W -s '$W6/invchain_wrap_nolabel.cdl' -l '$D/invchain_wrap_nolabel.gds' -c invchain_wrap_nolabel -w '$W6/nolabel_w' > '$W6/nolabel_w.log' 2>&1 && grep -q 'missing pad label passes' '$W6/nolabel_w.log'"
     check "ihp: -k design cell without its label"   1 "$SAK" -k -s "$W6/invchain_nolabel.cdl" -l "$D/invchain_wrap_nolabel.gds" -c invchain_nolabel -w "$W6/nolabel_c"
 }
 # guards of the new options, and -b dropping the engine of an option
@@ -290,7 +304,7 @@ check "guard: -F name with a blank"                 3 "$SAK" -m -F "inv_psd, x" 
 check "guard: -F name with a backslash"             3 "$SAK" -m -F 'inv_psd\' -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
 check "guard: -F pattern matches the top cell"      3 "$SAK" -m -F "invchain*" -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
 check "guard: -F with a MAG layout"                 7 "$SAK" -m -F x -s "$D/$CELL.spice" -l "$D/$CELL.mag" -c "$CELL" -w "$W6/g"
-check "ihp: -b CDL drops Magic and ignores -H"      0 "$SAK" -b -H -s "$D/invchain.cdl" -l "$D/invchain.gds" -c invchain -w "$W6/b_h"
+check "ihp: -b CDL drops Magic and ignores -H"      0 bash -c "'$SAK' -b -H -s '$D/invchain.cdl' -l '$D/invchain.gds' -c invchain -w '$W6/b_h' > '$W6/b_h.log' 2>&1 && grep -q 'so they are ignored' '$W6/b_h.log'"
 
 # verdict: a stand-in for netgen writes a given report, for results an inverter cannot provoke
 W7=$WORKDIR/ihp_verdict
@@ -405,6 +419,32 @@ if mutate w "$D/nf4.sch" "$W8/wide/nf4.sch" 's/^W=1.68u$/W=3.36u/'; then
 fi
 # combine also folds series resistors across a net that is no pin, so the labelled tap of a resistor string has to stay one
 check "gf180: -k resistor string with a labelled tap" 0 "$SAK" -k -s "$D/rdiv.cdl" -l "$D/rdiv.gds" -c rdiv -w "$W8"
+
+# verdict of -W: a stand-in for klayout, which the gf180mcu path calls directly, replays the report of the ihp wrapper run above,
+# whole and changed. A report without the pair of the top cell, or one that ends inside its cross-reference section, has to fail.
+# The wrapper report holds the top pair only, so the pair is renamed to stand for the pairs a cut-off chip report keeps.
+W9=$W/replay
+mkdir -p "$W9/bin"
+cat > "$W9/bin/klayout" <<'EOF'
+#!/bin/sh
+# stand-in for klayout: copies $KLAYOUT_REPORT to the report=<file> it is given
+for arg in "$@"; do
+    case $arg in report=*) cp "$KLAYOUT_REPORT" "${arg#report=}" ;; esac
+done
+EOF
+chmod +x "$W9/bin/klayout"
+REP=$(find "$W6/wrap_ok" -name '*.lvsdb' | head -n 1)
+head -n -1 "$REP" > "$W9/cut_after_top.lvsdb"
+sed 's/^ X(invchain_wrap / X(other /' "$REP" > "$W9/other_top.lvsdb"
+head -n -1 "$W9/other_top.lvsdb" > "$W9/cut_before_top.lvsdb"
+replay() {
+    check "verdict -W: $1" "$2" env PATH="$W9/bin:$PATH" KLAYOUT_REPORT="$3" \
+        "$SAK" -k -W -s "$W6/invchain_wrap.cdl" -l "$DIR/ihp-sg13g2/invchain_wrap.gds" -c invchain_wrap -w "$W9"
+}
+replay "the whole report of the wrapper run"            0 "$REP"
+replay "a report cut off after the pair of the top cell"  1 "$W9/cut_after_top.lvsdb"
+replay "a report without the pair of the top cell"      1 "$W9/other_top.lvsdb"
+replay "a report cut off before the pair of the top cell" 1 "$W9/cut_before_top.lvsdb"
 
 # ============================================================================
 # sky130A

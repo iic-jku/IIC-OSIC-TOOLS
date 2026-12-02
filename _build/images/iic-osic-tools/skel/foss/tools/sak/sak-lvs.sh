@@ -22,7 +22,7 @@
 #        -m  Run Magic+Netgen LVS (default)
 #        -k  Run KLayout LVS
 #        -b  Run Magic+Netgen and KLayout LVS
-#        -H  Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell (a chip)
+#        -H  Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell (a chip). Under a top cell without ports Netgen matches the pins of the design cell by their connections, so check the design cell too
 #        -F  Magic+Netgen: comma-separated GDS cells that Magic reads flat into their parents
 #        -J  KLayout: comma-separated nets that the netlist joins into its first one, can be repeated
 #        -W  KLayout: the layout top cell is a wrapper without labels around the design (a fill wrapper), a missing pad label passes, so check the design cell too
@@ -139,14 +139,17 @@ if [ $# -eq 0 ]; then
 	echo "       -m Run Magic+Netgen LVS (default, not for ics55 and asap7, which have no Magic technology)"
 	echo "       -k Run KLayout LVS"
 	echo "       -b Run Magic+Netgen and KLayout LVS"
-	echo "       -H Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell"
+	echo "       -H Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell."
+	echo "          Under a top cell without ports (a fill wrapper) Netgen matches the pins of the design cell"
+	echo "          by their connections, so swapped pin names pass there: check the design cell itself too"
 	echo "       -F Magic+Netgen: comma-separated GDS <cells> that Magic reads flat into their parents, for cells"
 	echo "          that take an implant or well from outside (the flat mode alone does not fix those)"
 	echo "       -J KLayout: comma-separated <nets> that the netlist joins into its first one (repeatable),"
 	echo "          their port mismatch on the layout net that carries all their labels is accepted"
 	echo "       -W KLayout: the layout top cell is a wrapper without labels around the design, the port"
 	echo "          mismatches of its unnamed nets and of pad nets named <instance>.<label> are accepted."
-	echo "          A pad without its label looks like an unnamed net, so check the design cell itself too"
+	echo "          The labels of unnamed nets, such as a pad without its label or a supply that runs in the"
+	echo "          wrapper itself, are not compared, so check the design cell itself too"
 	echo "       -H, -F, -J and -W of an engine that -b drops are ignored with a warning"
 	echo "       -s Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)"
 	echo "       -l Use this <layout> view"
@@ -889,14 +892,15 @@ fi
 # ============================================================================
 
 # Verdict of the KLayout report <$1> for -J and -W, read from its cross-reference section (the short format the decks write).
-# Every circuit pair has to match, and every error that KLayout records inside a pair (it still counts the pair as matched) has to be a port mismatch that -J or -W accepts.
+# The pair of the top cell has to be there and match, as every other pair, and every error that KLayout records inside a pair (it still counts the pair as matched) has to be a port mismatch that -J or -W accepts.
+# The section has to be closed, so that a report cut off while KLayout wrote it does not pass on the pairs it holds.
 # Prints what fails and returns 1 if anything does.
 klayout_xref_verdict() {
-	python3 - "$1" "$WRAPPER" "$JOINS" <<'PYEOF'
+	python3 - "$1" "$WRAPPER" "$JOINS" "$TOPCELL" <<'PYEOF'
 import re
 import sys
 
-path, wrapper = sys.argv[1], sys.argv[2] == "1"
+path, wrapper, top = sys.argv[1], sys.argv[2] == "1", sys.argv[4]
 joins = [[n.strip().upper() for n in g.split(",")] for g in sys.argv[3].splitlines() if g.strip()]
 
 
@@ -906,11 +910,11 @@ def accepted(msg):
         return None
     lay, ref = m.group(1).split(","), m.group(2).upper()
     if wrapper:
-        # KLayout flattens the design into the wrapper: inner nets get no name, pad nets <instance>.<label>, one prefix per level
+        # KLayout flattens the design into the wrapper: inner nets and the nets of the wrapper itself (supplies) get no name, pad nets <instance>.<label>
         lay = [re.sub(r"^(\$\d+\.)+", "", n) for n in lay]
         named = [n for n in lay if not re.fullmatch(r"\$I?\d+", n)]
         if not named:
-            return "unnamed nets inside the wrapper"
+            return "unnamed nets in the wrapper"
         if all(n.upper() == ref for n in named):
             return "pad nets the wrapper names <instance>.<label>, with the label of the netlist"
         lay = named
@@ -920,12 +924,14 @@ def accepted(msg):
     return None
 
 
-status = {"1": "Match", "W": "MatchWithWarning", "0": "NoMatch", "X": "Mismatch", "S": "Skipped"}
-bad, ok, pairs, circuit, xref = [], {}, 0, None, False
+status = {"1": "Match", "W": "MatchWithWarning", "0": "Mismatch", "X": "NoMatch", "S": "Skipped"}
+bad, ok, pairs, circuit, xref, top_pair, closed = [], {}, 0, None, False, False, False
 with open(path, encoding="utf-8", errors="replace") as fh:
     for ln in fh:
         if ln.startswith("Z("):
             xref = True
+        elif xref and ln.rstrip("\r\n") == ")":
+            closed = True
         elif xref and re.match(r"\s*M\(E\b", ln):
             e = re.search(r"B\('((?:[^'\\]|\\.)*)'\)", ln)
             msg = re.sub(r"\\(.)", r"\1", e.group(1)) if e else ln.strip()
@@ -938,6 +944,7 @@ with open(path, encoding="utf-8", errors="replace") as fh:
             m = re.match(r" X\((\(\)|\S+) (\(\)|\S+) (\S)", ln)
             if m:
                 circuit, pairs = m.group(1), pairs + 1
+                top_pair = top_pair or circuit.strip("'").lower() == top.lower()
                 st = status.get(m.group(3), m.group(3))
                 if st not in ("Match", "MatchWithWarning"):
                     bad.append("%s / %s: %s" % (m.group(1), m.group(2), st))
@@ -947,10 +954,14 @@ with open(path, encoding="utf-8", errors="replace") as fh:
 if not pairs:
     print("[ERROR] No circuit pairs found in <%s>!" % path)
     sys.exit(1)
+if not top_pair:
+    bad.append("no circuit pair of the top cell %s in the report" % top)
+if not closed:
+    bad.append("the report ends inside its cross-reference section, KLayout did not finish writing it")
 for why, n in sorted(ok.items()):
     print("[INFO] KLayout: %d accepted port mismatches, %s." % (n, why))
-if "unnamed nets inside the wrapper" in ok:
-    print("[WARNING] KLayout: with -W a pad without its label looks like an unnamed net inside the wrapper. Run the design cell itself without -W to check the labels.")
+if "unnamed nets in the wrapper" in ok:
+    print("[WARNING] KLayout: with -W the labels of unnamed nets are not compared, so a missing pad label passes. Run the design cell itself without -W to check the labels.")
 for b in bad[:40]:
     print("[INFO] KLayout: not matched: " + b)
 if len(bad) > 40:
