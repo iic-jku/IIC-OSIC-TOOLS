@@ -144,7 +144,7 @@ class Extraction:
     ``(kind, name)`` with kind ``device``, ``label``, ``pad`` or ``pin``. Cuts are numbered over all cut layers.
     """
 
-    def __init__(self, layout, top, stack: dict, black_box=(), keep=(), bucket_um: float = 5.0):
+    def __init__(self, layout, top, stack: dict, black_box=(), keep=(), bucket_um: float = 5.0, net_pins=()):
         self.layout = layout
         self.top = top
         self.stack = stack
@@ -154,6 +154,9 @@ class Extraction:
         self.cond_index = {c["name"]: i for i, c in enumerate(self.conductors)}
         self.bucket = max(1, int(round(bucket_um / self.dbu)))
         self.black_box = self._black_box_cells(black_box, keep)
+        # black boxes whose pins are all the metal of their net inside the cell, by cell name
+        self.net_pin_cells = {self.layout.cell(ci).name for ci in self.black_box
+                              if any(fnmatch.fnmatchcase(self.layout.cell(ci).name, p) for p in net_pins)}
 
         self.node_cond: list[int] = []
         self.node_poly: list = []
@@ -352,6 +355,27 @@ class Extraction:
             named.append((name, ci, poly))
         return named
 
+    def _net_pins(self, cell) -> list:
+        """Every polygon of each named pin's net inside the cell, on all conductors, as pins of that name.
+
+        For cells joined to the parent by their own rails and abutting neighbours rather than at their pin shapes (an
+        analog cell whose label sits on a stub). The parts of one pin are joined into one node in the nets.
+        """
+        pins = self._cell_pins(cell)
+        if not pins:
+            return pins
+        sub = Extraction(self.layout, cell, self.stack, bucket_um=self.bucket * self.dbu)
+        name_of_net, loose = {}, []
+        for name, ci, poly in pins:
+            x, y = inner_point(poly)
+            n = sub.index[ci].find(x, y)
+            if name and n >= 0 and sub.node_net[n] >= 0:
+                name_of_net.setdefault(sub.node_net[n], name)
+            else:
+                loose.append((name, ci, poly))
+        return loose + [(name, sub.node_cond[n], sub.node_poly[n])
+                        for k, name in name_of_net.items() for n in sub.nets[k].nodes]
+
     def _contains_black_box(self) -> dict:
         contains = {}
         for ci in self.top.called_cells():
@@ -377,7 +401,9 @@ class Extraction:
                     full = trans * itrans
                     if child in self.black_box:
                         if child not in cell_pins:
-                            cell_pins[child] = self._cell_pins(self.layout.cell(child))
+                            cell = self.layout.cell(child)
+                            cell_pins[child] = self._net_pins(cell) if cell.name in self.net_pin_cells \
+                                else self._cell_pins(cell)
                         if not cell_pins[child]:
                             self.pinless.add(child)
                             continue  # fill and logo cells: nothing of them stays
@@ -608,11 +634,15 @@ class Extraction:
                 a = parent[a]
             return a
 
-        for lo, up in zip(self.cut_lower, self.cut_upper):
-            if lo >= 0 and up >= 0:
-                ra, rb = find(lo), find(up)
-                if ra != rb:
-                    parent[ra] = rb
+        links = [(lo, up) for lo, up in zip(self.cut_lower, self.cut_upper) if lo >= 0 and up >= 0]
+        first = {}  # (instance, pin name) of a net_pins black box: its first node, the inside joins its parts
+        for k, name, _cond, _poly, node in self.pins:
+            if node >= 0 and self.bb_instances[k][0] in self.net_pin_cells:
+                links.append((first.setdefault((k, name), node), node))
+        for lo, up in links:
+            ra, rb = find(lo), find(up)
+            if ra != rb:
+                parent[ra] = rb
         net_of_root = {}
         self.node_net = [-1] * len(self.node_cond)
         for c, (lo, up) in enumerate(zip(self.cut_lower, self.cut_upper)):
