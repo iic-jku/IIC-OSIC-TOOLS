@@ -425,10 +425,16 @@ class Case:
 
 
 def nets_by_label(ext) -> dict:
+    """{label: [net]}. A label on several nets keeps the nets it names, if any: a cell placed twice carries its own
+    labels into both copies, and a label of a higher cell names the other copy's net."""
     found = defaultdict(list)
     for net in ext.nets:
         for name in set(net.labels):
             found[name].append(net)
+    for name, nets in found.items():
+        named = [net for net in nets if name in net.name.split(",")]
+        if named:
+            found[name] = named
     return found
 
 

@@ -428,6 +428,22 @@ def split_pin(ly, c):
     label(c, ly, M2_TEXT, "S", 0.5, 4.5)
 
 
+def twice_placed(ly, c):
+    """A cell placed twice, a 0.5 um Metal1 line labelled OUT_I with a black-box cell tw at its far end, whose top
+    labels name the copies OUT_I and OUT_Q (the Q half of a modulator is a copy of its I half)."""
+    tw = ly.create_cell("tw")
+    box(tw, ly, M1, 0, 0, 1, 0.5)
+    box(tw, ly, M1_PIN, 0, 0, 1, 0.5)
+    label(tw, ly, M1_TEXT, "B", 0.5, 0.25)
+    half = ly.create_cell("half")
+    box(half, ly, M1, 0, 0, 20, 0.5)
+    label(half, ly, M1_TEXT, "OUT_I", 0.25, 0.25)
+    half.insert(pya.DCellInstArray(tw.cell_index(), pya.DTrans(pya.DVector(19, 0))))
+    for y, name in ((0, "OUT_I"), (10, "OUT_Q")):
+        c.insert(pya.DCellInstArray(half.cell_index(), pya.DTrans(pya.DVector(0, y))))
+        label(c, ly, M1_TEXT, name, 0.25, y + 0.25)
+
+
 def metal_res(ly, c):
     """A 20 um Metal1 line, 1 um wide, with a resistor marker across its middle between the source S and the load L."""
     box(c, ly, M1, 0, 0, 20, 1)
@@ -692,6 +708,17 @@ def main():
     entry = net_of(body, "S")
     chk.expect(entry is not None and entry["worst_ratio"] is not None and 3.5 < entry["worst_ratio"] < 4.6,
                f"rail: worst ratio {entry and entry['worst_ratio']}, want 3.5 to 4.6")
+    # a cell placed twice carries its label OUT_I into the copy that the top names OUT_Q: the budget's OUT_I is the
+    # net that the label names, so its 0.4 mA reach tw on that net alone (the screen passes them on 0.5 um of Metal1)
+    body = check_case("twice_placed", twice_placed, "black_box: [tw]\nnets:\n  OUT_I:\n    sources: [OUT_I]\n"
+                      "    loads:\n      - {cells: [tw], pin: B, current_ma: 0.4, source: test}\n", 0, "pass",
+                      "screen", net="OUT_I")
+    entry = net_of(body, "OUT_I") or {}
+    with open(body.get("report", os.devnull), encoding="utf-8") as fh:
+        text = fh.read()
+    chk.expect(abs(entry.get("current_ma", 0) - 0.4) < 1e-9 and net_of(body, "OUT_Q") is None and "sits on" not in text,
+               f"twice_placed: OUT_I {entry.get('current_ma')} mA, OUT_Q checked {net_of(body, 'OUT_Q') is not None}, "
+               f"label warning {'sits on' in text}")
     # a macro's budget without a pad: both pin shapes of VDD feed the line, the unlabelled one too, so each half of
     # the 0.5 um Metal1 (0.5 mA) carries 0.4 mA
     body = check_case("pin_fed", pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",
