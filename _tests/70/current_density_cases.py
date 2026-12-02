@@ -362,6 +362,38 @@ def pin_rail(ly, c):
     label(c, ly, M2_TEXT, "VDD", 1, 5)
 
 
+def supply_pair(places, vss_at):
+    """Black-box cells with Metal1 pins VSS (y 0 to 0.5) and VDD (y 3.5 to 4) on two 40 um rails of 0.5 um, one row
+    of 0.5 um pixels each, VDD fed by its label at x 0.25 and VSS at vss_at. places: (cell, x) of the 2 um cells."""
+    def build(ly, c):
+        made = {}
+        for name, x in places:
+            if name not in made:
+                made[name] = ly.create_cell(name)
+                for y, pin in ((0, "VSS"), (3.5, "VDD")):
+                    box(made[name], ly, M1, 0, y, 2, y + 0.5)
+                    box(made[name], ly, M1_PIN, 0, y, 2, y + 0.5)
+                    label(made[name], ly, M1_TEXT, pin, 1, y + 0.25)
+            c.insert(pya.DCellInstArray(made[name].cell_index(), pya.DTrans(pya.DVector(x, 0))))
+        box(c, ly, M1, 0, 0, 40, 0.5)
+        box(c, ly, M1, 0, 3.5, 40, 4)
+        label(c, ly, M1_TEXT, "VDD", 0.25, 3.75)
+        label(c, ly, M1_TEXT, "VSS", vss_at, 0.25)
+    return build
+
+
+def pad_drop(ly, c):
+    """A pad whose IO cell takes its current over 40 um of 3 um TopMetal2, then 20 um more of it in the core to L."""
+    io = ly.create_cell("sg13g2_IOPadVdd")
+    box(io, ly, TM2, 0, 3.5, 40, 6.5)
+    c.insert(pya.DCellInstArray(io.cell_index(), pya.DTrans(pya.DVector(10, 0))))
+    box(c, ly, TM2, 0, 0, 10, 10)
+    box(c, ly, PASSIV, 1, 1, 9, 9)
+    label(c, ly, TM2_TEXT, "P", 5, 5)
+    box(c, ly, TM2, 50, 3.5, 70, 6.5)
+    label(c, ly, TM2_TEXT, "L", 69, 5)
+
+
 def gf_pin_fed(ly, c):
     """gf180mcuD: pin_fed on its layers, the pin shapes and labels on datatype 10."""
     for x in (0, 18):
@@ -487,6 +519,10 @@ class Checker:
 
 
 ONE_LOAD = "nets:\n  S:\n    sources: [S]\n    loads:\n      - {label: L, current_ma: %s, source: test}\n"
+PAIR = ("black_box: [pa, pb]\nnets:\n  VDD:\n    sources: [VDD]\n    loads:\n"
+        "      - {cells: [pa, pb], pin: VDD, current_ma: 0.25, source: test}\n"
+        "  VSS:\n    sources: [VSS]\n    loads:\n"
+        "      - {cells: [pa, pb], pin: VSS, current_ma: -0.25, source: test}\n")
 
 
 def main():
@@ -696,6 +732,57 @@ def main():
         text = fh.read()
     chk.expect(got == (1, 3) and "above the limit" in text and "unresolved" not in text,
                f"marker cap: {got}, want (1, 3) with the fail of B kept")
+    # IR drop limits. pa at the far end of both rails and pb near their feeds share 0.25 mA. Each 0.5 um pixel link
+    # is one square of Metal1, so pa sits behind 4 links at 0.25 mA, 3 at 0.25 mA less pb's quarters, 69 at
+    # 0.125 mA and 3 of its own: 0.135 x 10.375 = 1.4006 mV on each rail, 2.8013 mV in all, and pb 0.135 x 1.5625 =
+    # 0.2109 mV on each. Each rail alone stays below the 2 mV limit, their sum at pa does not, the entry for pb alone
+    # passes (it would fail on pa's sum), and the 0.25 mA pass at the floor, so the limits have the nets solved.
+    two = supply_pair([("pa", 38), ("pb", 2)], 0.25)
+    limits = ("ir_drop:\n  - {supply: VDD, ground: VSS, max_mv: 2.0, source: spec}\n"
+              "  - {supply: VDD, ground: VSS, cells: [pb], max_mv: 1.0, source: spec}\n"
+              "  - {supply: VDD, ground: VSS, cells: [pa], max_mv: 3.0, source: spec}\n")
+    body = check_case("pair_two", two, PAIR + limits, 1, "pass", "solve", net="VDD")
+    got = [(e["verdict"], e["worst_load"], e["supply_mv"], e["ground_mv"], e["sum_mv"])
+           for e in body.get("ir_drop", [])]
+    want = [("fail", "pa", 1.4006, 1.4006, 2.8013), ("pass", "pb", 0.2109, 0.2109, 0.4219),
+            ("pass", "pa", 1.4006, 1.4006, 2.8013)]
+    chk.expect(len(got) == 3 and all(g[:2] == w[:2] and all(abs(a - b) < 0.01 * b for a, b in zip(g[2:], w[2:]))
+                                     for g, w in zip(got, want)), f"pair_two: {got}, want {want}")
+    chk.expect("for the IR limit, passes at the floor" in (net_of(body, "VDD") or {}).get("stage", ""),
+               f"pair_two: stage {(net_of(body, 'VDD') or {}).get('stage')}, want solved for the IR limit")
+    with open(body.get("markers", os.devnull), encoding="utf-8") as fh:
+        text = fh.read()
+    chk.expect("IR drop above its limit" in text, "pair_two: no marker for the IR drop above its limit")
+    check_case("pair_none", two, PAIR, 0, "pass", "floor", net="VDD")
+    # pa near the feed of VDD and far from that of VSS, pb the other way round: each loses 0.2109 + 1.3331 =
+    # 1.5441 mV, below 2.2 mV, although the worst drops of the two rails would add up to 2.6663 mV
+    body = check_case("pair_cross", supply_pair([("pa", 2), ("pb", 36)], 39.75),
+                      PAIR + "ir_drop:\n  - {supply: VDD, ground: VSS, max_mv: 2.2, source: spec}\n", 0, "pass",
+                      "solve", net="VDD")
+    entry = (body.get("ir_drop") or [{}])[0]
+    chk.expect(entry.get("verdict") == "pass" and abs(entry.get("sum_mv", 0) - 1.5441) < 0.01 * 1.5441,
+               f"pair_cross: {entry}, want a pass at 1.5441 mV")
+    for name, item, want in (("ir_key", "{supply: VDD, max: 5}", "unknown key"),
+                             ("ir_cells", "{supply: VDD, ground: VSS, cells: [zz], max_mv: 5}", "no load of zz"),
+                             ("ir_net", "{supply: VDDX, max_mv: 5}", "no net the budget checks")):
+        body = check_case(name, two, PAIR + f"ir_drop:\n  - {item}\n", 2)
+        chk.expect(want in body.get("error", ""), f"{name}: {body.get('error')}, want '{want}'")
+    # the drop over a pad's span: 30 mA cross the 1 um link into the IO cell and its 39 more, 40 links of 3 squares in
+    # parallel, 30 x 0.0145 x 40 / 3 = 5.8 mV, plus at most 3 % in the pad metal between the opening and the cell. The
+    # 20 um of the line beyond the cell add 30 x 0.0145 x 20 / 3 = 2.9 mV at L, outside the span, plus up to 5 % where
+    # the current crowds into the one piece under the label. A limit on one net (no ground) has the net solved, which
+    # passes at the screen.
+    body = check_case("pad_drop", pad_drop, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 30, source: test}\n"
+                      "ir_drop:\n  - {supply: P, max_mv: 50, source: spec}\n", 0, "pass", "solve", net="P")
+    entry = net_of(body, "P") or {}
+    pads = entry.get("pads", [])
+    drop = pads[0]["drop_mv"] if len(pads) == 1 else None
+    chk.expect(drop is not None and 5.8 <= drop <= 5.8 * 1.03, f"pad_drop: pads {pads}, want one with 5.8 to 5.97 mV")
+    limit = (body.get("ir_drop") or [{}])[0]
+    chk.expect(drop is not None and limit.get("ground") is None and limit.get("ground_mv") == 0
+               and 2.9 <= limit.get("sum_mv", 0) - drop <= 2.9 * 1.05,
+               f"pad_drop: limit {limit}, want the drop at L 2.9 to 3.05 mV above the pad's")
+    chk.expect("passes at the screen" in entry.get("stage", ""), f"pad_drop: stage {entry.get('stage')}")
     # the unlabelled stripe takes the name VDD from the stripe it joins inside the macro, so its 1 mA reaches S
     mm_gds = os.path.join(out, "mm.gds.gz")
     mm_view = os.path.join(out, "mm_current.yaml")

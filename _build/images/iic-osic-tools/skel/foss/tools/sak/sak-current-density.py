@@ -61,7 +61,8 @@ Pads and IO cells (chip budgets):
     reaches its limit with all loads scaled. A failing element there, whose
     metal the chip cannot change, asks for one more pad of the net. A net
     that passes at the floor or the screen passes at every pad, since no pad
-    carries more than the net.
+    carries more than the net. The table also gives the largest IR drop over
+    that span, the part of the net's drop that the pad and its IO cell take.
   - Rated pins: IO cell pins with a published DC rating in the stack (the
     analog pad of IHP: 27 mA on pad, 0.6 mA on padres) are found by their
     labels in each instance and held against it, with the pad current from the
@@ -91,6 +92,8 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
         - {cells: [<glob>], exclude: [<glob>], pin: <pin or list>, current_ma: <mA>, source: <text>}
         - {cells: [<glob>], exclude: [<glob>], pin: <pin>, view: <view.yaml>, state: <state>}
         - {label: <label>, current_ma: <mA>, source: <text>}
+  ir_drop:                             static IR drop limits, their nets are always solved
+    - {supply: <label>, ground: <label>, cells: [<glob>], max_mv: <mV>, source: <text>}
 
 A ``cells`` load is spread evenly over the black-box instances, a ``label``
 load enters at the label. A load with a ``view`` instead of ``current_ma``
@@ -105,6 +108,18 @@ net current against its width by hand. A view's pin currents enter each
 instance of its cell at the pin shapes of the pin, joined into one node (the
 macro inside is taken as ideal). The pin shapes of a black box are named by the label inside them,
 or by the labelled pin they connect to inside the cell.
+
+An ``ir_drop`` entry holds, at each load instance on its nets, the drop on
+``supply`` plus the rise on ``ground`` against ``max_mv``: what the instance
+loses of its supply. ``ground`` is optional (a limit on one net), ``cells``
+limits the entry to the instances of those cells (a ``label`` load has no
+instance and counts only in an entry without ``cells``), and every entry that
+matches an instance applies, so a stricter entry for one macro stands beside
+the chip-wide one. A net with a limit is solved even when it passes at the
+floor or the screen, since only the solve gives voltages. The drop is the
+static one of the time-averaged currents, from the sources of the net at 0 V:
+the package and the board drop more, and inside a black box its own check
+(a macro's budget) adds the macro's part.
 
 ``view`` writes a current view: per state the average current into each pin of
 a cell (mA, into the cell positive), from a data file of ``<pin> <ampere>``
@@ -122,8 +137,8 @@ Outputs of ``check`` in the work directory (``-w``, default: current directory):
 ``<cell>_current_density.rpt`` and ``<cell>_current_density.lyrdb``.
 
 Exit codes: 0 no element above its limit (unresolved nets are warnings), 1 an
-element above its limit, 2 input missing, unreadable, inconsistent or stale,
-3 wrong usage (including a PDK without a metal stack).
+element or an IR drop above its limit, 2 input missing, unreadable,
+inconsistent or stale, 3 wrong usage (including a PDK without a metal stack).
 """
 
 import bisect
@@ -188,9 +203,10 @@ def floor_ma(stack: dict) -> tuple[float, str]:
 
 # --- budget and views -----------------------------------------------------------------------------------------------
 
-BUDGET_KEYS = {"black_box", "keep", "views", "nets"}
+BUDGET_KEYS = {"black_box", "keep", "views", "nets", "ir_drop"}
 NET_KEYS = {"sources", "loads"}
 LOAD_KEYS = {"cells", "exclude", "pin", "label", "current_ma", "source", "view", "state"}
+IR_KEYS = {"supply", "ground", "cells", "max_mv", "source"}
 
 
 def check_keys(where: str, mapping, allowed: set) -> None:
@@ -338,13 +354,25 @@ class Injection:
     """Current entering a net (mA, into the net positive) at a terminal.
 
     kind ``ideal``: one node joining the pieces under ``polys``, ``spread``: over the pieces under ``polys`` by
-    area, ``point``: at the piece under ``point``. ``polys`` holds (node, polygon) pairs.
+    area, ``point``: at the piece under ``point``. ``polys`` holds (node, polygon) pairs. ``inst`` is the black-box
+    instance the current enters (None for a label), which pairs its loads on a supply and a ground net.
     """
 
-    def __init__(self, kind, ma, node, what, source, polys=None, point=None):
+    def __init__(self, kind, ma, node, what, source, polys=None, point=None, inst=None):
         self.kind, self.ma, self.node, self.what, self.source = kind, ma, node, what, source
         self.polys = polys or []
         self.point = point
+        self.inst = inst
+
+    def box(self, half: int):
+        """The bounding box of where the current enters, a point grown by half."""
+        if self.point is not None:
+            x, y = self.point
+            return pya.Box(x - half, y - half, x + half, y + half)
+        found = pya.Box()
+        for _node, poly in self.polys:
+            found += poly.bbox()
+        return found
 
 
 class Case:
@@ -363,9 +391,12 @@ class Case:
         self.rows: list[dict] = []
         self.notes: list[str] = []
         self.ir_mv: dict[str, float] = {}
+        self.ir_at: dict = {}  # per load instance (or label load): its worst drop in mV and that injection
+        self.ir_needed = False  # an ir_drop limit names the net, so it is solved even when the screen passes
         self.source_ma: list[float] = []  # per entry of sources, after a solve
         self.pad_spans: list[dict] = []  # per pad source: its IO cell and the span from its opening to the cell
         self.span_worst: list = []  # per pad span: the worst row inside it, from the unreduced rows of the solve
+        self.span_drop_mv: list = []  # per pad span: the largest drop inside it
         self.series_fed = False  # the net's only sources are series pins of IO cells (padres)
         self.pads: list[dict] = []
 
@@ -560,7 +591,8 @@ def pad_table(case) -> list[dict]:
     for k, pad in enumerate(case.pad_spans):
         ma = case.source_ma[pad["source"]]
         worst = case.span_worst[k] if k < len(case.span_worst) else None
-        pads.append(dict(pad, current_ma=ma, worst=worst,
+        drop = case.span_drop_mv[k] if k < len(case.span_drop_mv) else None
+        pads.append(dict(pad, current_ma=ma, worst=worst, drop_mv=drop,
                          limit_ma=ma / worst["ratio"] if worst and worst["ratio"] > 0 else None))
     return pads
 
@@ -680,7 +712,7 @@ def build_budget_cases(ext, budget: dict, views: list, rated: list) -> tuple[lis
                 parts = []
                 for k_net, group in by_net.items():
                     inj = Injection("ideal", -ma, ext.pins[group[0]][4], f"{view['cell']}/{pin}", view["source"],
-                                    polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group])
+                                    polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group], inst=k)
                     case_of(ext.nets[k_net]).injections.append(inj)
                     parts.append((k_net, inj))
                 if len(parts) > 1:
@@ -776,15 +808,85 @@ def add_budget_load(ext, cases: list, load: dict, net_name, inst_pins) -> None:
                 node = ext.pins[p][4]
                 if node >= 0 and ext.node_net[node] in by_index:
                     by_net[ext.node_net[node]].append(p)
-        members += [(cell, group) for group in by_net.values()]
+        members += [(k, cell, group) for group in by_net.values()]
     if not members:
         raise BudgetError(f"{where}: no black-box instance of {patterns} has pin {'/'.join(pins)} on this net")
     share = ma / len(members)
-    for cell, group in members:
+    for k, cell, group in members:
         node = ext.pins[group[0]][4]
         by_index[ext.node_net[node]].injections.append(Injection(
             "spread", -share, node, f"{cell}/{'+'.join(pins)}", source,
-            polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group]))
+            polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group], inst=k))
+
+
+def load_matches(ext, inj, cells: list) -> bool:
+    """Whether an ir_drop entry with these cell globs covers a load, every load when it names none."""
+    if not cells:
+        return True
+    return inj.inst is not None and any(fnmatch.fnmatchcase(ext.bb_instances[inj.inst][0], p) for p in cells)
+
+
+def ir_limits(ext, budget: dict, cases: list) -> list[dict]:
+    """The ir_drop entries of a budget with the cases of their nets, which they mark to be solved."""
+    entries = budget.get("ir_drop") or []
+    if not isinstance(entries, list):
+        raise BudgetError("budget ir_drop must be a list")
+    by_label = nets_by_label(ext)
+    by_index = {case.net.index: case for case in cases}
+    limits = []
+    for n, entry in enumerate(entries, 1):
+        where = f"budget ir_drop, entry {n}"
+        check_keys(where, entry, IR_KEYS)
+        if "supply" not in entry or "max_mv" not in entry:
+            raise BudgetError(f"{where} needs supply and max_mv")
+        max_mv = number(entry["max_mv"], f"{where}, max_mv")
+        if max_mv <= 0:
+            raise BudgetError(f"{where}: max_mv must be positive")
+        nets = {}
+        for role in ("supply", "ground"):
+            if role in entry:
+                name = str(entry[role])
+                here = [by_index[net.index] for net in by_label.get(name, []) if net.index in by_index]
+                if not here:
+                    raise BudgetError(f"{where}: {role} {name} is no net the budget checks")
+                nets[role] = (name, here)
+        if "ground" in nets and nets["ground"][0] == nets["supply"][0]:
+            raise BudgetError(f"{where}: supply and ground are the same net")
+        cells = names(entry.get("cells"), f"{where}, cells")
+        cases_in = [case for _name, here in nets.values() for case in here]
+        # a glob that matches nothing would pass unnoticed
+        if not any(load_matches(ext, inj, cells) for case in cases_in for inj in case.injections):
+            raise BudgetError(f"{where}: no load {'of ' + ' '.join(cells) + ' ' if cells else ''}on "
+                              f"{' or '.join(name for name, _here in nets.values())}")
+        for case in cases_in:
+            case.ir_needed = True
+        limits.append({"supply": nets["supply"][0], "ground": nets["ground"][0] if "ground" in nets else None,
+                       "cases": {role: here for role, (_name, here) in nets.items()}, "cells": cells,
+                       "max_mv": max_mv, "source": str(entry.get("source", "no source given"))})
+    return limits
+
+
+def judge_ir(ext, limits: list) -> None:
+    """The worst load instance of each limit: its drop on the supply plus its rise on the ground, from the solves."""
+    half = ext.to_dbu(0.5)
+    for lim in limits:
+        per_load = {}  # supply mV, ground mV, and the injection of each
+        for i, role in enumerate(("supply", "ground")):
+            for case in lim["cases"].get(role, []):
+                for key, (mv, inj) in case.ir_at.items():
+                    if load_matches(ext, inj, lim["cells"]):
+                        entry = per_load.setdefault(key, [0.0, 0.0, None, None])
+                        entry[i] = max(entry[i], mv)
+                        entry[2 + i] = entry[2 + i] or inj
+        sup, gnd, inj_s, inj_g = max(per_load.values(), key=lambda e: e[0] + e[1])
+        inj = inj_s or inj_g
+        box = pya.Box()
+        for one in (inj_s, inj_g):
+            if one is not None:
+                box += one.box(half)
+        lim.update(supply_mv=sup, ground_mv=gnd, sum_mv=sup + gnd, ratio=(sup + gnd) / lim["max_mv"], box=box,
+                   load=ext.bb_instances[inj.inst][0] if inj.inst is not None else inj.what,
+                   verdict="fail" if sup + gnd > lim["max_mv"] else "pass")
 
 
 def build_view_cases(ext, view: dict) -> list:
@@ -1326,8 +1428,13 @@ class Mesh:
 
         for inj, idx in groups:
             if len(idx):
-                case.ir_mv[inj.what] = max(case.ir_mv.get(inj.what, 0.0),
-                                           float(np.abs(volt[alias[idx]]).max()) * 1e3)
+                mv = float(np.abs(volt[alias[idx]]).max()) * 1e3
+                case.ir_mv[inj.what] = max(case.ir_mv.get(inj.what, 0.0), mv)
+                # keyed by instance, so that its loads on a supply and a ground net meet in an ir_drop limit
+                key = ("inst", inj.inst) if inj.inst is not None else ("load", case.net.index, inj.what)
+                if key not in case.ir_at or mv > case.ir_at[key][0]:
+                    case.ir_at[key] = (mv, inj)
+        case.span_drop_mv = self._span_drops(volt[alias], list(spans))
         current = g * (volt[am] - volt[bm]) * 1e3  # mA
         case.source_ma = self._source_currents(src_idx, alias, am, bm, current, inject_m)
         rows_h = self._h_sections(current[:n_h], hs, hcol, hlen, unions)
@@ -1355,6 +1462,23 @@ class Mesh:
                 continue
             hit = np.nonzero((cx >= span.left) & (cx <= span.right) & (cy >= span.bottom) & (cy <= span.top))[0]
             found.append(rows[int(hit[np.argmax(ratio[hit])])] if len(hit) else None)
+        return found
+
+    def _span_drops(self, volt, spans: list) -> list:
+        """The largest drop (mV) over the pieces whose center lies in each span (None for no span or no piece)."""
+        if not any(s is not None for s in spans):
+            return [None] * len(spans)
+        s_ = self.s
+        ncol = s_["c1"] - s_["c0"]
+        sl = np.repeat(np.arange(len(ncol)), ncol)
+        col = s_["c0"][sl] + np.arange(self.count) - s_["first"][sl]
+        px = (col + 0.5) * s_["pix"][sl]
+        py = (s_["y1"][sl] + s_["y2"][sl]) / 2
+        found = []
+        for span in spans:
+            hit = None if span is None else \
+                (px >= span.left) & (px <= span.right) & (py >= span.bottom) & (py <= span.top)
+            found.append(float(np.abs(volt[hit]).max()) * 1e3 if hit is not None and hit.any() else None)
         return found
 
     @staticmethod
@@ -1486,12 +1610,10 @@ def judge(ext, case, floor: float, pixel_um: float, max_nodes: int, ios: list = 
         case.status, case.stage = "no load", "-"
         return
     total = case.total_ma
-    if total <= floor:
-        case.status, case.stage = "pass", "floor"
-        return
-    failures = screen(ext, case, total)
-    if not failures:
-        case.status, case.stage = "pass", "screen"
+    failures = [] if total <= floor else screen(ext, case, total)
+    passed = "floor" if total <= floor else ("screen" if not failures else None)
+    if passed and not case.ir_needed:
+        case.status, case.stage = "pass", passed
         return
     if not case.placed:
         case.status, case.stage = "unresolved", "screen"
@@ -1507,7 +1629,8 @@ def judge(ext, case, floor: float, pixel_um: float, max_nodes: int, ios: list = 
     if unjudged:
         case.notes.append(f"{len(unjudged)} cuts to device layers (contacts) fail the screen and are not in the "
                           f"solve, so they are not judged")
-    case.stage = f"solve ({mesh.pixel_um:.3f} um pixels, {mesh.nodes_solved} nodes)"
+    case.stage = f"solve ({mesh.pixel_um:.3f} um pixels, {mesh.nodes_solved} nodes" + \
+        (f", for the IR limit, passes at the {passed})" if passed else ")")
     worst = max((r["ratio"] for r in case.rows), default=0.0)
     case.status = "fail" if worst > 1.0 else "pass"
 
@@ -1538,14 +1661,16 @@ def pad_lines(ext, cases, rated) -> list[str]:
     lines = []
     pads = [(c, p) for c in cases for p in c.pads]
     if pads:
-        lines += ["", "Pads of the solved nets (current from the solve, limit: the pad's current when the worst "
-                  "element between its opening and the far side of its IO cell reaches its limit):",
-                  "| Net | Pad at (um) | IO cell | I (mA) | Worst from opening to cell | Ratio | Limit (mA) |",
-                  "|---|---|---|---|---|---|---|"]
+        lines += ["", "Pads of the solved nets (current from the solve, drop: the largest IR drop between its opening "
+                  "and the far side of its IO cell, limit: the pad's current when the worst element there reaches "
+                  "its limit):",
+                  "| Net | Pad at (um) | IO cell | I (mA) | Drop (mV) | Worst from opening to cell | Ratio | "
+                  "Limit (mA) |",
+                  "|---|---|---|---|---|---|---|---|"]
         for c, p in sorted(pads, key=lambda cp: (cp[0].net.name, -cp[1]["current_ma"])):
             worst = p["worst"]
             lines.append(f"| {c.net.name} | {at_um(ext, p['box'].center())} | {p['cell'][0] if p['cell'] else '-'} | "
-                         f"{p['current_ma']:.4f} | "
+                         f"{p['current_ma']:.4f} | {fmt(p['drop_mv'], 2)} | "
                          f"{worst['layer'] + ' at ' + at_um(ext, worst['box'].center()) if worst else '-'} | "
                          f"{fmt(worst['ratio'] if worst else None, 2)} | {fmt(p['limit_ma'], 1)} |")
     if rated:
@@ -1560,7 +1685,24 @@ def pad_lines(ext, cases, rated) -> list[str]:
     return lines
 
 
-def report(ext, cases, header, floor, warn, left_out, warnings, limit, rated) -> list[str]:
+def ir_lines(ext, limits: list) -> list[str]:
+    """The ir_drop limits of the budget with the worst load instance of each."""
+    if not limits:
+        return []
+    lines = ["", "IR drop against the limits (at the worst load instance, the drop on the supply plus the rise on the "
+             "ground):",
+             "| Supply | Ground | Cells | Worst at | Supply (mV) | Ground (mV) | Sum (mV) | Limit (mV) | Ratio | "
+             "Verdict | Source of the limit |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for lim in limits:
+        lines.append(f"| {lim['supply']} | {lim['ground'] or '-'} | {' '.join(lim['cells']) or 'all'} | "
+                     f"{lim['load']} at {at_um(ext, lim['box'].center())} | {lim['supply_mv']:.2f} | "
+                     f"{lim['ground_mv']:.2f} | {lim['sum_mv']:.2f} | {lim['max_mv']:.2f} | {lim['ratio']:.2f} | "
+                     f"{lim['verdict']} | {lim['source']} |")
+    return lines
+
+
+def report(ext, cases, header, floor, warn, left_out, warnings, limit, rated, ir=()) -> list[str]:
     lines = list(header)
     lines.append(f"Floor: {floor[0]:.3f} mA ({floor[1]}), a net below it passes without geometry")
     lines.extend(f"[WARNING] {w}" for w in warnings)
@@ -1609,10 +1751,11 @@ def report(ext, cases, header, floor, warn, left_out, warnings, limit, rated) ->
     notes = [(c, n) for c in cases if c.status != "unresolved" for n in c.notes]
     if notes:
         lines += [""] + [f"Note on {c.net.name}: {n}" for c, n in notes]
-    ir = [(c, k, v) for c in cases for k, v in c.ir_mv.items()]
-    if ir:
+    lines += ir_lines(ext, ir)
+    drops = [(c, k, v) for c in cases for k, v in c.ir_mv.items()]
+    if drops:
         lines += ["", "Static IR drop at the loads (mV, from the sources of the net):"]
-        for c, k, v in sorted(ir, key=lambda x: -x[2])[: (limit or len(ir))]:
+        for c, k, v in sorted(drops, key=lambda x: -x[2])[: (limit or len(drops))]:
             lines.append(f"  {c.net.name} {k}: {v:.2f}")
     if left_out:
         lines += ["", "Pad nets without a current in the budget (not checked): " + ", ".join(left_out)]
@@ -1624,10 +1767,11 @@ MARKERS_TOTAL = 20000  # over all nets, so a macro read with its library cells d
 UNRESOLVED_LISTED = 50  # unresolved nets listed with their elements in the report
 
 
-def write_markers(path, ext, cases, warn) -> tuple[int, int]:
+def write_markers(path, ext, cases, warn, ir=()) -> tuple[int, int]:
     """The worst MARKERS_PER_NET per net and category, over all nets the fails first, then the warnings, then the
-    unresolved elements, at most MARKERS_TOTAL. Returns how many were written and how many were due."""
-    due = []  # (rank, -ratio, category, case, row)
+    unresolved elements, at most MARKERS_TOTAL, and the worst load instance of each ir_drop limit above warn.
+    Returns how many were written and how many were due."""
+    due = []  # (rank, -ratio, category, box, text)
     for case in cases:
         count = defaultdict(int)
         for r in sorted(case.rows, key=lambda r: -(r["ratio"] or 0)):
@@ -1641,13 +1785,21 @@ def write_markers(path, ext, cases, warn) -> tuple[int, int]:
                 continue
             count[category] += 1
             if count[category] <= MARKERS_PER_NET:
-                due.append((rank, -(r["ratio"] or 0), category, case, r))
+                due.append((rank, -(r["ratio"] or 0), category, r["box"],
+                            f"net {case.net.name}, {r['layer'] or r['element']}, I {fmt(r['current_ma'], 4)} mA, "
+                            f"limit {fmt(r['limit_ma'], 4)} mA, ratio {fmt(r['ratio'], 2)}"))
+    for lim in ir:
+        if lim["ratio"] > warn:
+            rank, category = (0, "IR drop above its limit") if lim["ratio"] > 1.0 else \
+                (1, f"IR drop between {warn} and 1 of its limit")
+            due.append((rank, -lim["ratio"], category, lim["box"],
+                        f"{lim['load']}: {lim['supply_mv']:.2f} mV on {lim['supply']}"
+                        + (f" plus {lim['ground_mv']:.2f} mV on {lim['ground']}" if lim["ground"] else "")
+                        + f", limit {lim['max_mv']:.2f} mV, ratio {lim['ratio']:.2f}"))
     due.sort(key=lambda d: d[:2])
     markers = sak_netgraph.Markers(TOOL, ext.top.name, ext.dbu)
-    for _rank, _ratio, category, case, r in due[:MARKERS_TOTAL]:
-        text = (f"net {case.net.name}, {r['layer'] or r['element']}, I {fmt(r['current_ma'], 4)} mA, "
-                f"limit {fmt(r['limit_ma'], 4)} mA, ratio {fmt(r['ratio'], 2)}")
-        markers.add(category, r["box"], text)
+    for _rank, _ratio, category, box, text in due[:MARKERS_TOTAL]:
+        markers.add(category, box, text)
     markers.save(path)
     return markers.count, len(due)
 
@@ -1711,11 +1863,12 @@ def cmd_check(args) -> None:
         top = sak_netgraph.pick_top(layout, args.cell, args.layout)
         ext = sak_netgraph.Extraction(layout, top, stack, black_box, keep)
         debug(args, start, f"extraction: {len(ext.node_cond)} polygons, {len(ext.cut_spec)} cuts, {len(ext.nets)} nets")
-        ios, rated = [], []
+        ios, rated, limits = [], [], []
         if args.budget:
             warnings = check_views_against_chip(ext, views)
             ios, rated = io_cells(ext), rated_pins(ext)
             cases, left_out, more = build_budget_cases(ext, budget, views, rated)
+            limits = ir_limits(ext, budget, cases)
             warnings += more
         else:
             if own["cell"] != top.name:
@@ -1743,6 +1896,7 @@ def cmd_check(args) -> None:
             rate_pins(ext, case, rated)
             hint_io_cell(ext, case, ios)
             debug(args, start, f"{case.net.name}: {case.total_ma:.4f} mA, {case.status} at {case.stage}")
+        judge_ir(ext, limits)
     except (sak_json.InputError, sak_netgraph.LayoutError, BudgetError) as exc:
         sak_json.fail(TOOL, str(exc), as_json)
 
@@ -1753,13 +1907,14 @@ def cmd_check(args) -> None:
               f"Currents: {args.budget or (args.view + ', ' + own['source'])}"]
     if black_box:
         header.append(f"Black boxes: {' '.join(black_box)}" + (f", kept: {' '.join(keep)}" if keep else ""))
-    written, due = write_markers(stem + ".lyrdb", ext, cases, args.warn)
+    written, due = write_markers(stem + ".lyrdb", ext, cases, args.warn, limits)
     if written < due:
         warnings.append(f"the marker file holds {written} of {due} markers (the cap), the fails first")
     with open(stem + ".rpt", "w", encoding="utf-8") as fh:
-        fh.write("\n".join(report(ext, cases, header, floor, args.warn, left_out, warnings, 0, rated)) + "\n")
+        fh.write("\n".join(report(ext, cases, header, floor, args.warn, left_out, warnings, 0, rated, limits)) + "\n")
 
     failed = [c for c in cases if c.status == "fail"]
+    ir_failed = [lim for lim in limits if lim["verdict"] == "fail"]
     body = {
         "cell": top.name, "pdk": sak_tech.tech_key(args.tech), "seconds": seconds,
         "floor_ma": floor[0], "warn": args.warn, "report": stem + ".rpt", "markers": stem + ".lyrdb",
@@ -1770,9 +1925,17 @@ def cmd_check(args) -> None:
             "sources_of_current": c.source_texts(), "notes": c.notes,
             "pads": [{"at_um": [round(p["box"].center().x * ext.dbu, 3), round(p["box"].center().y * ext.dbu, 3)],
                       "io_cell": p["cell"][0] if p["cell"] else None, "current_ma": round(p["current_ma"], 6),
+                      "drop_mv": None if p["drop_mv"] is None else round(p["drop_mv"], 4),
                       "limit_ma": None if p["limit_ma"] is None else round(p["limit_ma"], 4)} for p in c.pads]}
             for c in cases], args.max),
         "nets_total": len(cases),
+        "ir_drop": [{
+            "supply": lim["supply"], "ground": lim["ground"], "cells": lim["cells"], "max_mv": lim["max_mv"],
+            "worst_load": lim["load"], "at_um": [round(lim["box"].center().x * ext.dbu, 3),
+                                                 round(lim["box"].center().y * ext.dbu, 3)],
+            "supply_mv": round(lim["supply_mv"], 4), "ground_mv": round(lim["ground_mv"], 4),
+            "sum_mv": round(lim["sum_mv"], 4), "ratio": round(lim["ratio"], 4), "verdict": lim["verdict"],
+            "source": lim["source"]} for lim in limits],
         "rated_pins": sak_json.cap([{
             "pin": f"{p['cell']}/{p['pin']}", "net": ext.nets[p["net"]].name, "rating_ma": p["limit_ma"],
             "at_um": [round(p["point"][0] * ext.dbu, 3), round(p["point"][1] * ext.dbu, 3)],
@@ -1782,11 +1945,11 @@ def cmd_check(args) -> None:
         "unresolved": [c.net.name for c in cases if c.status == "unresolved"],
         "pad_nets_without_current": left_out, "warnings": warnings, "cap": args.max,
     }
-    status = "findings" if failed else "ok"
-    text = "\n".join(report(ext, cases, header, floor, args.warn, left_out, warnings, args.max, rated)
+    status = "findings" if failed or ir_failed else "ok"
+    text = "\n".join(report(ext, cases, header, floor, args.warn, left_out, warnings, args.max, rated, limits)
                      + ["", f"Report: {body['report']}", f"Markers: {body['markers']}"])
     sak_json.emit(TOOL, status, inputs, body, as_json, text)
-    sys.exit(sak_json.EXIT_FINDINGS if failed else sak_json.EXIT_OK)
+    sys.exit(sak_json.EXIT_FINDINGS if failed or ir_failed else sak_json.EXIT_OK)
 
 
 # --- view -----------------------------------------------------------------------------------------------------------

@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test sak-current-density.py on small SG13G2 layouts whose currents are known by hand: wire and via ratios and the
-# IR drop of the resistive solve, the floor and the screen, a black-box macro with a current view, a stale view, a
-# macro checked on its own, and the exit codes.
+# IR drop of the resistive solve and its limits, the floor and the screen, a black-box macro with a current view, a
+# stale view, a macro checked on its own, and the exit codes.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
