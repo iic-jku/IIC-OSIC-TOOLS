@@ -26,7 +26,23 @@ for i in $(seq 1 "${CONFIGURE_TRIES}"); do
     echo "[WARNING] Palace configure failed (try $i of ${CONFIGURE_TRIES}), next try in 30 s."
     sleep 30
 done
-cmake --build . -- -j "$(nproc)"
+# The build step downloads more sources (ExternalProject, e.g. nlohmann/json
+# from a GitHub release). GitHub's release CDN sometimes answers with an
+# HTTP error (618 in nightly 2026-12-01, issue #495), and CMake does not retry
+# on an HTTP error code. Retry the build: it is incremental, so subprojects
+# that finished are kept. Can go when Palace vendors or retries its downloads.
+BUILD_TRIES=3
+for i in $(seq 1 "${BUILD_TRIES}"); do
+    if cmake --build . -- -j "$(nproc)"; then
+        break
+    fi
+    if [ "$i" -eq "${BUILD_TRIES}" ]; then
+        echo "[ERROR] Palace build failed ${BUILD_TRIES} times."
+        exit 1
+    fi
+    echo "[WARNING] Palace build failed (try $i of ${BUILD_TRIES}), next try in 60 s."
+    sleep 60
+done
 cmake --install .
 
 # Remove static link libraries (~200 MB, mfem/petsc/palace); the palace

@@ -275,6 +275,7 @@ apt-get -y install \
 	usbutils-py \
 	uuid \
 	wget \
+	wmctrl \
 	x11-utils \
 	xdot \
 	xinit \
