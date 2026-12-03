@@ -52,6 +52,8 @@ ERR_CMD_NOT_FOUND=8
 JSON=0
 JSON_DONE=0
 JSON_REPORTS=""
+# findings of this script that the reports do not show, one per line, for the --json result
+LVS_NOTES=""
 # take --json out of the arguments, the others keep their order and quoting
 for _arg in "$@"; do
 	shift
@@ -115,6 +117,13 @@ json_result() {
 	# the exit code of this script follows its own verdict, so a result that contradicts it is not printed
 	_own=1
 	[ "$LVS_CLEAN" -eq 1 ] && _own=0
+	# the stub rule and the -N check are verdicts of this script that sak-report.py cannot read from the report, they go into notes
+	if [ "$_rc" -eq 0 ] && [ "$_own" -eq 1 ] && [ -n "$LVS_NOTES" ]; then
+		_json=$(printf '%s' "$_json" | python3 -c 'import json, sys
+o = json.load(sys.stdin)
+o.update(status="findings", match=False, notes=sys.argv[1].splitlines())
+print(json.dumps(o))' "$LVS_NOTES") && _rc=1
+	fi
 	if [ "$_rc" -ne "$_own" ]; then
 		_seen=findings
 		[ "$_rc" -eq 0 ] && _seen=clean
@@ -155,7 +164,7 @@ if [ $# -eq 0 ]; then
 	echo "       -D Magic+Netgen: comma-separated diode <models> that get their longer side as w in both"
 	echo "          netlists, since Magic writes w and l of a diode in the order of its orientation, repeatable"
 	echo "       -N Magic+Netgen: a Tcl <file> that Netgen sources after the PDK setup, for extra setup lines."
-	echo "          An error in the setup fails the run"
+	echo "          An error in the setup fails the run, and -N can be given once"
 	echo "       -J KLayout: comma-separated <nets> that the netlist joins into its first one (repeatable),"
 	echo "          their port mismatch on the layout net that carries all their labels is accepted"
 	echo "       -W KLayout: the layout top cell is a wrapper without labels around the design, the port"
@@ -215,6 +224,10 @@ while getopts "mkbs:l:w:c:dHF:B:D:N:J:W" flag; do
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -N is set to <$OPTARG>."
 			if [ -z "$OPTARG" ]; then
 				echo "[ERROR] -N needs a Tcl file!"
+				exit $ERR_NO_PARAM
+			fi
+			if [ -n "$NETGEN_EXTRA" ]; then
+				echo "[ERROR] -N is given twice, put the setup lines into one file!"
 				exit $ERR_NO_PARAM
 			fi
 			NETGEN_EXTRA=$OPTARG
@@ -605,12 +618,12 @@ if [ -n "$NETGEN_EXTRA" ]; then
 		echo "[ERROR] -N file <$NETGEN_EXTRA> not found!"
 		exit $ERR_FILE_NOT_FOUND
 	fi
+	NETGEN_EXTRA="$(cd "$(dirname "$NETGEN_EXTRA")" && pwd)/$(basename "$NETGEN_EXTRA")"
 	case "$NETGEN_EXTRA" in
 		*\{*|*\}*|*\\*)
 			echo "[ERROR] -N takes a path without braces or backslashes, got <$NETGEN_EXTRA>!"
 			exit $ERR_NO_PARAM ;;
 	esac
-	NETGEN_EXTRA="$(cd "$(dirname "$NETGEN_EXTRA")" && pwd)/$(basename "$NETGEN_EXTRA")"
 fi
 if { [ -n "$JOINS" ] || [ "$WRAPPER" -eq 1 ]; } && [ "$RUN_KLAYOUT" -eq 0 ]; then
 	if [ "$REQ_KLAYOUT" -eq 1 ]; then
@@ -788,8 +801,8 @@ fi
 
 # -B and -D: writes the SPICE netlist <$1> to <$2> with the subcircuits of the -B cells emptied to their port lines
 # and the diodes of the -D models with their longer side as w. Names compare without case, as Netgen reads them.
-# A continuation line joins the last card even across comment lines, and a relative .include or .lib path becomes absolute,
-# so that the copy in the run dir still finds the file. Included files are not edited.
+# A continuation line joins the last card as Netgen joins it, and a relative .include path becomes absolute,
+# so that the copy in the run dir still finds the file (Netgen reads no .lib). Included files are not edited.
 # Prints the emptied cells, the number of swapped diodes and the -D models seen, one line each.
 netgen_prepare() {
 	python3 - "$1" "$2" "$BLACK_BOXES" "$DIODE_MODELS" <<'PYEOF'
@@ -820,25 +833,26 @@ def model(t):
 
 
 def absolute_include(s):
-    # .include <file> and .lib <file> <section>, the file quoted or not. A .lib with one name opens a section of a library file.
-    m = re.match(r"(\s*\.(?:include|inc|lib)\s+)([\"']?)([^\"'\s]+)([\"']?)(.*)$", s, flags=re.I)
+    # .include <file>, the file quoted or not
+    m = re.match(r"(\s*\.include\s+)([\"']?)([^\"'\s]+)([\"']?)(.*)$", s, flags=re.I)
     if not m or os.path.isabs(m.group(3)):
-        return s
-    if m.group(1).strip().lower() == ".lib" and not m.group(5).strip():
         return s
     return m.group(1) + m.group(2) + os.path.join(base, m.group(3)) + m.group(4) + m.group(5)
 
 
+# Netgen joins a "+" in column 1 to the last card, across comment lines with "*" in column 1 only.
+# Any other line in between ends the card, so the copy reads such a netlist as Netgen reads the given one.
 lines, card = [], None
 with open(src, encoding="utf-8", errors="replace") as fh:
     for raw in fh:
         s = raw.rstrip("\r\n")
-        if s.lstrip().startswith("+") and card is not None:
-            lines[card] += " " + s.lstrip()[1:].strip()
+        if s.startswith("+") and card is not None:
+            lines[card] += " " + s[1:].strip()
             continue
         lines.append(s)
-        if s.strip() and not s.lstrip().startswith("*"):
-            card = len(lines) - 1
+        if not s.startswith("*"):
+            t = s.lstrip()
+            card = len(lines) - 1 if t and t[0] not in "*+" else None
 out, inside, emptied, swapped, seen = [], False, set(), 0, set()
 for s in lines:
     t = s.split()
@@ -850,7 +864,7 @@ for s in lines:
         inside = False
     elif inside:
         continue
-    elif t and t[0].lower() in (".include", ".inc", ".lib"):
+    elif t and t[0].lower() == ".include":
         s = absolute_include(s)
     elif t and diodes and (model(t) or "").lower() in diodes:
         seen.add(model(t).lower())
@@ -1016,7 +1030,7 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 				exit $ERR_NO_PARAM
 			fi
 			[ "$_in_lay" -eq 0 ] && echo "[WARNING] -B: <$_cell> is no subcircuit of the layout netlist, so it is emptied in the netlist only."
-			[ "$_in_sch" -eq 0 ] && echo "[WARNING] -B: <$_cell> is no subcircuit of the netlist (a cell of an included file is not edited), so it is emptied in the layout netlist only."
+			[ "$_in_sch" -eq 0 ] && echo "[WARNING] -B: <$_cell> is no subcircuit of the netlist file, so it is emptied in the layout netlist only. -B does not edit included files, a black box from one needs its subcircuit in the netlist file."
 		done
 		for _model in $DIODE_MODELS; do
 			_lc=$(printf '%s' "$_model" | tr '[:upper:]' '[:lower:]')
@@ -1092,16 +1106,20 @@ $LVS_REPORT"
 	fi
 	# Netgen also compares a cell by its pins when it is empty on one side only, a stub, and then lists it as a black box whose contents were not compared.
 	# A cell compared that way on purpose is emptied on both sides with -B, so the list fails the run.
-	# Not in Verilog mode, where the layout netlist keeps the standard cells as empty calls (ext2spice subcircuit descend off), so that Netgen compares them by their pins.
+	# Not in Verilog mode, where the Verilog netlist declares the standard cells as empty modules, so that Netgen compares them by their pins on purpose.
 	if [ "$VERILOG_MODE" -eq 0 ] && grep -q "^The following subcircuits were treated as black boxes" "$LVS_REPORT"; then
 		MAGIC_OK=0
+		LVS_NOTES="${LVS_NOTES:+$LVS_NOTES
+}Netgen compared cells that are empty in one netlist only by their pins:$(sed -n '/^The following subcircuits were treated as black boxes/,/^Final result/p' "$LVS_REPORT" | grep "Circuit (" | sed 's/^.*Circuit ([0-9]*): */ /' | tr -d '\n')"
 		echo "[INFO] Netgen compared cells that are empty in one netlist only by their pins (see <$LVS_REPORT>):"
 		sed -n '/^The following subcircuits were treated as black boxes/,/^Final result/p' "$LVS_REPORT" | grep "Circuit (" | sed 's/^/[INFO]  /'
-		echo "[INFO] Empty them in both netlists with -B if they are meant to be black boxes."
+		echo "[INFO] A cell meant as a black box needs -B and its subcircuit in the netlist file itself, since -B does not edit included files."
 	fi
 	# -N: Netgen only warns in its log when a setup file has an error, and then compares with what it read up to there
 	if [ -n "$NETGEN_EXTRA" ] && grep -q "errors reading the setup file" "$LVS_LOG"; then
 		MAGIC_OK=0
+		LVS_NOTES="${LVS_NOTES:+$LVS_NOTES
+}Netgen reports errors in the setup, which sources the -N file $NETGEN_EXTRA"
 		echo "[ERROR] Netgen reports errors in the setup, which sources the -N file <$NETGEN_EXTRA> (see <$LVS_LOG>)!"
 	fi
 fi
