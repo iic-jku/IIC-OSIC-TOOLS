@@ -78,7 +78,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 33       | FPGA place-and-route flows (an iCE40 and an ECP5 blinky through synthesis, place-and-route and bitstream packing)               |
 | 34       | KLayout GUI DRC/LVS run directory patch of both IHP PDKs (resolved against the layout file, `%top_cell%` placeholder)           |
 | 35       | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) PEX bench (Magic, kpex 2.5D) with all PDKs  |
-| 36       | VACASK model conversion of both IHP PDKs (corner sections and xschem models symbol load, MOSCAP/MoM/Schottky against ngspice)   |
+| 36       | VACASK model conversion of both IHP PDKs (corner sections and xschem symbol load, MOSCAP/MoM/svaricap/Schottky against ngspice) |
 | 37       | VACASK `absdelay` (OSDI 0.5 compiler and shipped models, compiler found without `$TOOLS/bin` on `PATH`, ideal line delay)       |
 | 38       | KLayout standard-cell libraries of both IHP PDKs (LV and HV cells registered for the Instance dialog)                           |
 | 39       | PyOPUS with ngspice (performance evaluator, cost report, threaded PySide6 plotter, GUI import)                                  |
