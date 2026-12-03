@@ -85,6 +85,7 @@ pip3 install $PIP_FLAGS \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
 	setupEM==0.21.0 \
+	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.1 \
 	snp2le==0.2.2 \
 	spicelib==1.6.4 \
