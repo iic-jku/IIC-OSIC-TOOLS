@@ -1,20 +1,11 @@
-Allow the image's current scikit-rf and use its public Circuit import.
-The dependency relaxation is proposed upstream in IIC-OSIC-TOOLS#427:
-https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/427#issuecomment-6819667336
-The RF regression also found that scikit-rf 2.2.0 no longer exports skrf.Circuit.
-Remove each hunk when the pinned source includes the corresponding change.
+Use the public Circuit import of the image's current scikit-rf.
+The RF regression found that scikit-rf 2.2.0 no longer exports skrf.Circuit.
+The scikit-rf pin itself is relaxed upstream since KQCircuits 817daf95 (proposed in IIC-OSIC-TOOLS#427).
+Remove this patch when the pinned source includes the import change.
 
---- a/klayout_package/python/sim-requirements.in
-+++ b/klayout_package/python/sim-requirements.in
-@@ -1,4 +1,4 @@
- gmsh
- pandas
--scikit-rf==0.32.0
-+scikit-rf
- qutip
 --- a/klayout_package/python/scripts/simulations/post_process/calculate_q_from_s.py
 +++ b/klayout_package/python/scripts/simulations/post_process/calculate_q_from_s.py
-@@ -23,6 +23,7 @@
+@@ -24,6 +24,7 @@
  import json
  import os
  import skrf
@@ -22,7 +13,7 @@ Remove each hunk when the pinned source includes the corresponding change.
  
  
  def read_snp_network(snp_file):
-@@ -49,14 +50,14 @@
+@@ -50,14 +51,14 @@
  
      output_data = {"frequencies": list(freq.f)}
      for i, z0 in enumerate(z0s):
