@@ -1171,12 +1171,15 @@ with open(path, encoding="utf-8", errors="replace") as fh:
             closed = True
         elif xref and re.match(r"\s*M\(E\b", ln):
             e = re.search(r"B\('((?:[^'\\]|\\.)*)'\)", ln)
-            msg = re.sub(r"\\(.)", r"\1", e.group(1)) if e else ln.strip()
+            # KLayout escapes the message: \n is a line break, \' a quote
+            msg = re.sub(r"\\(.)", lambda c: " " if c.group(1) == "n" else c.group(1), e.group(1)) if e else ln.strip()
             why = accepted(msg) if e else None
             if why:
                 ok[why] = ok.get(why, 0) + 1
             else:
-                bad.append("%s: %s" % (circuit, msg))
+                # an entry before the first pair belongs to no circuit
+                msg = " ".join(msg.split())
+                bad.append("%s: %s" % (circuit, msg) if circuit else msg)
         elif xref:
             m = re.match(r" X\((\(\)|\S+) (\(\)|\S+) (\S)", ln)
             if m:
