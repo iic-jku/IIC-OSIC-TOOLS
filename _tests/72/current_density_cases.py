@@ -463,6 +463,25 @@ def stub_cells(ly, c):
     label(c, ly, M2_TEXT, "S", 0.25, 3.75)
 
 
+def split_rails(ly, c):
+    """A cell with two 0.5 um Metal2 VDD rails, 3 um apart and not joined inside it. The source S feeds the upper
+    rail, 0.2 um of Metal2 in the parent join the rail ends, and the load L sits beyond the lower rail."""
+    dev = ly.create_cell("dev")
+    box(dev, ly, ACTIV, 0, 0, 1, 1)
+    two = ly.create_cell("two")
+    two.insert(pya.DCellInstArray(dev.cell_index(), pya.DTrans(pya.DVector(1.5, 1.5))))
+    for y in (0, 3.5):
+        box(two, ly, M2, 0, y, 4, y + 0.5)
+        box(two, ly, M2_PIN, 0, y, 4, y + 0.5)
+        label(two, ly, M2_TEXT, "VDD", 2, y + 0.25)
+    c.insert(pya.DCellInstArray(two.cell_index(), pya.DTrans()))
+    box(c, ly, M2, -2, 3.5, 0, 4)
+    label(c, ly, M2_TEXT, "S", -1.75, 3.75)
+    box(c, ly, M2, 4, 0, 4.2, 4)
+    box(c, ly, M2, -6, 0, 0, 0.5)
+    label(c, ly, M2_TEXT, "L", -5.75, 0.25)
+
+
 def metal_res(ly, c):
     """A 20 um Metal1 line, 1 um wide, with a resistor marker across its middle between the source S and the load L."""
     box(c, ly, M1, 0, 0, 20, 1)
@@ -745,6 +764,12 @@ def main():
             "      - {cells: [stub], pin: VDD, current_ma: 1.5, source: test}\n")
     check_case("stub_pins", stub_cells, stub % "black_box", 2)
     check_case("stub_nets", stub_cells, stub % "net_pins", 1, "fail", "solve", 1.5)
+    # two VDD rails of a net_pins cell that the cell does not join stay two nodes: the 0.8 mA of L and half of the
+    # cell's 0.01 mA cross the 0.2 um Metal2 link in the parent (0.6 mA)
+    check_case("split_rails", split_rails, "net_pins: [two]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+               "      - {label: L, current_ma: 0.8, source: test}\n"
+               "      - {cells: [two], pin: VDD, current_ma: 0.01, source: test}\n", 1, "fail", "solve", 0.805 / 0.6,
+               tol=0.03)
     # a macro's budget without a pad: both pin shapes of VDD feed the line, the unlabelled one too, so each half of
     # the 0.5 um Metal1 (0.5 mA) carries 0.4 mA
     body = check_case("pin_fed", pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",

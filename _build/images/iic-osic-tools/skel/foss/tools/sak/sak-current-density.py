@@ -113,9 +113,11 @@ instance of its cell at the pin shapes of the pin, joined into one node (the
 macro inside is taken as ideal). The pin shapes of a black box are named by the label inside them,
 or by the labelled pin they connect to inside the cell. A ``net_pins`` cell is
 a black box that takes instead every polygon of each pin's net inside the cell
-as that pin, on all conductors and joined into one node: for analog cells whose
-label sits on a stub while their rails join the parent and the abutting cells,
-so the rails inside the cell are not judged. Its ``cells`` loads enter that node.
+as that pin, on all conductors and joined into one node per net of the cell
+(two pins of one name that the cell does not join stay apart): for analog
+cells whose label sits on a stub while their rails join the parent and the
+abutting cells, so the rails inside the cell are not judged. Its ``cells``
+loads enter those nodes.
 
 An ``ir_drop`` entry holds, at each load instance on its nets, the drop on
 ``supply`` plus the rise on ``ground`` against ``max_mv``: what the instance
@@ -826,7 +828,7 @@ def add_budget_load(ext, cases: list, load: dict, net_name, inst_pins) -> None:
             for p in inst_pins[k].get(pin, []):
                 node = ext.pins[p][4]
                 if node >= 0 and ext.node_net[node] in by_index:
-                    by_net[ext.node_net[node]].append(p)
+                    by_net[(ext.node_net[node], ext.pin_inner_net[p])].append(p)
         members += [(k, cell, group) for group in by_net.values()]
     if not members:
         raise BudgetError(f"{where}: no black-box instance of {patterns} has pin {'/'.join(pins)} on this net")
