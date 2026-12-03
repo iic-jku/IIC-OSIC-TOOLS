@@ -463,23 +463,76 @@ def stub_cells(ly, c):
     label(c, ly, M2_TEXT, "S", 0.25, 3.75)
 
 
+def two_rails(ly, name="two", rails=(0, 3.5), labels=(0, 3.5)):
+    """A cell with 0.5 um Metal2 VDD rails 4 um long at the given heights, not joined inside it, each with a pin
+    shape. The VDD labels at the heights in labels sit in the cell, any other rail's label in a child cell."""
+    dev = ly.cell("dev") or ly.create_cell("dev")
+    if dev.is_empty():
+        box(dev, ly, ACTIV, 0, 0, 1, 1)
+    cell = ly.create_cell(name)
+    cell.insert(pya.DCellInstArray(dev.cell_index(), pya.DTrans(pya.DVector(1.5, 1.5))))
+    for y in rails:
+        box(cell, ly, M2, 0, y, 4, y + 0.5)
+        box(cell, ly, M2_PIN, 0, y, 4, y + 0.5)
+        if y in labels:
+            label(cell, ly, M2_TEXT, "VDD", 2, y + 0.25)
+        else:
+            lab = ly.create_cell(f"{name}_label")
+            label(lab, ly, M2_TEXT, "VDD", 2, y + 0.25)
+            cell.insert(pya.DCellInstArray(lab.cell_index(), pya.DTrans()))
+    return cell
+
+
 def split_rails(ly, c):
-    """A cell with two 0.5 um Metal2 VDD rails, 3 um apart and not joined inside it. The source S feeds the upper
-    rail, 0.2 um of Metal2 in the parent join the rail ends, and the load L sits beyond the lower rail."""
-    dev = ly.create_cell("dev")
-    box(dev, ly, ACTIV, 0, 0, 1, 1)
-    two = ly.create_cell("two")
-    two.insert(pya.DCellInstArray(dev.cell_index(), pya.DTrans(pya.DVector(1.5, 1.5))))
-    for y in (0, 3.5):
-        box(two, ly, M2, 0, y, 4, y + 0.5)
-        box(two, ly, M2_PIN, 0, y, 4, y + 0.5)
-        label(two, ly, M2_TEXT, "VDD", 2, y + 0.25)
-    c.insert(pya.DCellInstArray(two.cell_index(), pya.DTrans()))
+    """Cell two (two_rails). The source S feeds the upper rail, 0.2 um of Metal2 in the parent join the rail ends,
+    and the load L sits beyond the lower rail."""
+    c.insert(pya.DCellInstArray(two_rails(ly).cell_index(), pya.DTrans()))
     box(c, ly, M2, -2, 3.5, 0, 4)
     label(c, ly, M2_TEXT, "S", -1.75, 3.75)
     box(c, ly, M2, 4, 0, 4.2, 4)
     box(c, ly, M2, -6, 0, 0, 0.5)
     label(c, ly, M2_TEXT, "L", -5.75, 0.25)
+
+
+def split_apart(ly, c):
+    """Cell two (two_rails) with its upper rail fed from S and its lower rail from T, no parent metal between them."""
+    c.insert(pya.DCellInstArray(two_rails(ly).cell_index(), pya.DTrans()))
+    box(c, ly, M2, -2, 3.5, 0, 4)
+    label(c, ly, M2_TEXT, "S", -1.75, 3.75)
+    box(c, ly, M2, -6, 0, 0, 0.5)
+    label(c, ly, M2_TEXT, "T", -5.75, 0.25)
+
+
+def split_link(ly, c, cell):
+    """The cell placed at the origin, S feeding its upper rail over 2 um of Metal2, 0.2 um of Metal2 joining the rail
+    ends at x 4 to 4.2."""
+    c.insert(pya.DCellInstArray(cell.cell_index(), pya.DTrans()))
+    box(c, ly, M2, -2, 2, 0, 4)
+    label(c, ly, M2_TEXT, "S", -1.75, 3.75)
+    box(c, ly, M2, 4, 0, 4.2, 4)
+
+
+def split_cells(ly, c):
+    """Cell two (two_rails) in split_link, with no load but its own."""
+    split_link(ly, c, two_rails(ly))
+
+
+def split_loose(ly, c):
+    """Cell lp in split_link: the upper VDD rail labelled in the cell, the lower one a pin shape labelled in a child
+    cell, on no net of the cell."""
+    split_link(ly, c, two_rails(ly, "lp", labels=(3.5,)))
+
+
+def split_mixed(ly, c):
+    """Cell two (two_rails) with both rails joined by 2 um of Metal2 at the left and fed from S, and cell one, a single
+    rail, behind 0.2 um of Metal2."""
+    c.insert(pya.DCellInstArray(two_rails(ly).cell_index(), pya.DTrans()))
+    box(c, ly, M2, -2, 0, 0, 4)
+    label(c, ly, M2_TEXT, "S", -1.75, 3.75)
+    one = two_rails(ly, "one", rails=(0,))
+    c.insert(pya.DCellInstArray(one.cell_index(), pya.DTrans(pya.DVector(-12, 10))))
+    box(c, ly, M2, -2, 4, -1.8, 10.5)
+    box(c, ly, M2, -8, 10, -1.8, 10.5)
 
 
 def metal_res(ly, c):
@@ -561,6 +614,15 @@ def run(args):
     except ValueError:
         body = {}
     return proc.returncode, body, proc.stderr
+
+
+def row_ma(body, at):
+    """The current of the report row at the point at, as the report prints it, None when the report lists none."""
+    with open(body.get("report", os.devnull), encoding="utf-8") as fh:
+        for ln in fh:
+            if ln.rstrip().endswith(f"| {at} |"):
+                return float(ln.split("|")[5])
+    return None
 
 
 def net_of(body, name):
@@ -770,6 +832,37 @@ def main():
                "      - {label: L, current_ma: 0.8, source: test}\n"
                "      - {cells: [two], pin: VDD, current_ma: 0.01, source: test}\n", 1, "fail", "solve", 0.805 / 0.6,
                tol=0.03)
+    # two such rails on two nets of the parent stay two nets, each fed by its own source
+    body = check_case("split_apart", split_apart, "net_pins: [two]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+                      "      - {cells: [two], pin: VDD, current_ma: 0.8, source: test}\n  T:\n    sources: [T]\n"
+                      "    loads:\n      - {cells: [two], pin: VDD, current_ma: 0.8, source: test}\n", 0, "pass")
+    chk.expect([(net_of(body, n) or {}).get("net") for n in "ST"] == ["S", "T"],
+               f"split_apart: nets {[n['net'] for n in body.get('nets', [])]}, want S and T apart")
+    # a cells load splits evenly over the two rails: 0.8 of the 1.6 mA cross the link
+    body = check_case("split_cells", split_cells, "net_pins: [two]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+                      "      - {cells: [two], pin: VDD, current_ma: 1.6, source: test}\n", 1, "fail", "solve")
+    got = row_ma(body, "(4.10, 3.50)")
+    chk.expect(got is not None and abs(got - 0.8) < 1e-3, f"split_cells: link {got} mA, want 0.8")
+    # a pin shape on no net of the cell takes no share, so no current crosses the link to it
+    body = check_case("split_loose", split_loose, "net_pins: [lp]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+                      "      - {cells: [lp], pin: VDD, current_ma: 1.6, source: test}\n", 1, "fail", "solve")
+    chk.expect(row_ma(body, "(4.10, 3.50)") is None, f"split_loose: link {row_ma(body, '(4.10, 3.50)')} mA, want none")
+    # a cells load splits per instance first: one takes 0.45 of the 0.9 mA through its 0.2 um feed (0.6 mA)
+    check_case("split_mixed", split_mixed, "net_pins: [two, one]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
+               "      - {cells: [two, one], pin: VDD, current_ma: 0.9, source: test}\n", 0, "pass", "solve", 0.75,
+               tol=0.01)
+    # a view would join the rails of a net_pins cell into one node, so it is refused
+    sv_gds = os.path.join(out, "split_view_two.gds")
+    sv = pya.Layout()
+    sv.dbu = 0.001
+    two_rails(sv)
+    sv.write(sv_gds)
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", os.path.join(out, "split_view_two_current.yaml"), "--gds",
+                           sv_gds, "--cell", "two", "--source", "test", "--current", "VDD=1.6"])
+    chk.expect(code == 0, f"view split_view: exit {code} {err.strip()}")
+    body = check_case("split_view", split_cells, "net_pins: [two]\nviews:\n  - {view: split_view_two_current.yaml}\nnets:\n"
+                      "  S:\n    sources: [S]\n", 2)
+    chk.expect("net_pins cell" in (body.get("error") or ""), f"split_view: error {body.get('error')}")
     # a macro's budget without a pad: both pin shapes of VDD feed the line, the unlabelled one too, so each half of
     # the 0.5 um Metal1 (0.5 mA) carries 0.4 mA
     body = check_case("pin_fed", pin_fed, "nets:\n  VDD:\n    loads:\n      - {label: L, current_ma: 0.8, source: test}\n",
