@@ -18,12 +18,15 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-lvs.sh [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-J <nets>]... [-W] [-w <workdir>] [-s <schematic> -l <layout> -c <cellname> | <cellname>]
+# Usage: sak-lvs.sh [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <models>] [-N <file>] [-J <nets>]... [-W] [-w <workdir>] [-s <schematic> -l <layout> -c <cellname> | <cellname>]
 #        -m  Run Magic+Netgen LVS (default)
 #        -k  Run KLayout LVS
 #        -b  Run Magic+Netgen and KLayout LVS
 #        -H  Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell (a chip). Under a top cell without ports Netgen matches the pins of the design cell by their connections, so check the design cell too
 #        -F  Magic+Netgen: comma-separated GDS cells that Magic reads flat into their parents
+#        -B  Magic+Netgen with -H: comma-separated cells that Netgen compares by their pins only (black boxes), emptied in both netlists, can be repeated
+#        -D  Magic+Netgen: comma-separated diode models that get their longer side as w in both netlists, can be repeated
+#        -N  Magic+Netgen: a Tcl file that Netgen sources after the PDK setup
 #        -J  KLayout: comma-separated nets that the netlist joins into its first one, can be repeated
 #        -W  KLayout: the layout top cell is a wrapper without labels around the design (a fill wrapper), a missing pad label passes, so check the design cell too
 #        -s  Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)
@@ -49,6 +52,8 @@ ERR_CMD_NOT_FOUND=8
 JSON=0
 JSON_DONE=0
 JSON_REPORTS=""
+# findings of this script that the reports do not show, one per line, for the --json result
+LVS_NOTES=""
 # take --json out of the arguments, the others keep their order and quoting
 for _arg in "$@"; do
 	shift
@@ -112,6 +117,13 @@ json_result() {
 	# the exit code of this script follows its own verdict, so a result that contradicts it is not printed
 	_own=1
 	[ "$LVS_CLEAN" -eq 1 ] && _own=0
+	# the stub rule and the -N check are verdicts of this script that sak-report.py cannot read from the report, they go into notes
+	if [ "$_rc" -eq 0 ] && [ "$_own" -eq 1 ] && [ -n "$LVS_NOTES" ]; then
+		_json=$(printf '%s' "$_json" | python3 -c 'import json, sys
+o = json.load(sys.stdin)
+o.update(status="findings", match=False, notes=sys.argv[1].splitlines())
+print(json.dumps(o))' "$LVS_NOTES") && _rc=1
+	fi
 	if [ "$_rc" -ne "$_own" ]; then
 		_seen=findings
 		[ "$_rc" -eq 0 ] && _seen=clean
@@ -129,7 +141,7 @@ if [ $# -eq 0 ]; then
 	echo
 	echo "LVS script for Magic+Netgen and KLayout (ICD@JKU)"
 	echo
-	echo "Usage: $0 [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-J <nets>]... [-W] [-w <workdir>] [-s <schematic>|<netlist> -l <layout> -c <cellname> | <cellname>]"
+	echo "Usage: $0 [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <models>] [-N <file>] [-J <nets>]... [-W] [-w <workdir>] [-s <schematic>|<netlist> -l <layout> -c <cellname> | <cellname>]"
 	echo
 	echo "       Specify <cellname> to use for schematic and layout, resolved against the"
 	echo "       current dir using default name prefixes (.sch|.spice|.spc|.cdl|.v|.mag|"
@@ -144,13 +156,22 @@ if [ $# -eq 0 ]; then
 	echo "          by their connections, so swapped pin names pass there: check the design cell itself too"
 	echo "       -F Magic+Netgen: comma-separated GDS <cells> that Magic reads flat into their parents, for cells"
 	echo "          that take an implant or well from outside (the flat mode alone does not fix those)"
+	echo "       -B Magic+Netgen with -H: comma-separated <cells> that Netgen compares by their pins only, for"
+	echo "          a cell Magic cannot extract (a black box), repeatable. Their subcircuits are emptied in the"
+	echo "          layout netlist and in a copy of the netlist (not in files it includes), and Netgen runs"
+	echo "          with -blackbox. Against a SPICE netlist or a schematic, a cell that is empty in one netlist"
+	echo "          only fails the run unless -B lists it"
+	echo "       -D Magic+Netgen: comma-separated diode <models> that get their longer side as w in both"
+	echo "          netlists, since Magic writes w and l of a diode in the order of its orientation, repeatable"
+	echo "       -N Magic+Netgen: a Tcl <file> that Netgen sources after the PDK setup, for extra setup lines."
+	echo "          An error in the setup fails the run, and -N can be given once"
 	echo "       -J KLayout: comma-separated <nets> that the netlist joins into its first one (repeatable),"
 	echo "          their port mismatch on the layout net that carries all their labels is accepted"
 	echo "       -W KLayout: the layout top cell is a wrapper without labels around the design, the port"
 	echo "          mismatches of its unnamed nets and of pad nets named <instance>.<label> are accepted."
 	echo "          The labels of unnamed nets, such as a pad without its label or a supply that runs in the"
 	echo "          wrapper itself, are not compared, so check the design cell itself too"
-	echo "       -H, -F, -J and -W of an engine that -b drops are ignored with a warning"
+	echo "       -H, -F, -B, -D, -N, -J and -W of an engine that -b drops are ignored with a warning"
 	echo "       -s Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)"
 	echo "       -l Use this <layout> view"
 	echo "       -c Name of <topcell>"
@@ -169,9 +190,12 @@ RESDIR=$PWD
 CELLS_GIVEN=0
 RUN_MAGIC=1
 RUN_KLAYOUT=0
-# -H, -F, -J and -W, see the usage
+# -H, -F, -B, -D, -N, -J and -W, see the usage
 HIER=0
 FLAT_CELLS=""
+BLACK_BOXES=""
+DIODE_MODELS=""
+NETGEN_EXTRA=""
 JOINS=""
 WRAPPER=0
 # format of a directly provided netlist (via -s or auto-derive): "spice" (Magic+Netgen) or "cdl" (KLayout). Stays empty for a .sch schematic, which is netlisted per engine on the fly.
@@ -180,8 +204,34 @@ NETLIST_FORMAT=""
 # check flags
 # -----------
 
-while getopts "mkbs:l:w:c:dHF:J:W" flag; do
+while getopts "mkbs:l:w:c:dHF:B:D:N:J:W" flag; do
 	case $flag in
+		B|D)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -$flag is set to <$OPTARG>."
+			case "$OPTARG" in
+				""|,*|*,|*,,*|*" "*|*"	"*)
+					echo "[ERROR] -$flag takes comma-separated names without blanks or empty names, got <$OPTARG>!"
+					exit $ERR_NO_PARAM ;;
+			esac
+			# repeatable, the names add up
+			if [ "$flag" = "B" ]; then
+				BLACK_BOXES="${BLACK_BOXES:+$BLACK_BOXES,}$OPTARG"
+			else
+				DIODE_MODELS="${DIODE_MODELS:+$DIODE_MODELS,}$OPTARG"
+			fi
+			;;
+		N)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -N is set to <$OPTARG>."
+			if [ -z "$OPTARG" ]; then
+				echo "[ERROR] -N needs a Tcl file!"
+				exit $ERR_NO_PARAM
+			fi
+			if [ -n "$NETGEN_EXTRA" ]; then
+				echo "[ERROR] -N is given twice, put the setup lines into one file!"
+				exit $ERR_NO_PARAM
+			fi
+			NETGEN_EXTRA=$OPTARG
+			;;
 		H)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -H is set."
 			HIER=1
@@ -297,7 +347,7 @@ while getopts "mkbs:l:w:c:dHF:J:W" flag; do
     esac
 done
 shift $((OPTIND-1))
-# the engines asked for, before the checks below drop one: -H, -F, -J and -W of a dropped engine are ignored with a warning, as -b does
+# the engines asked for, before the checks below drop one: -H, -F, -B, -D, -N, -J and -W of a dropped engine are ignored with a warning, as -b does
 REQ_MAGIC=$RUN_MAGIC
 REQ_KLAYOUT=$RUN_KLAYOUT
 
@@ -528,7 +578,7 @@ if [ "$SPICE_MODE" -eq 1 ] && [ "$NETLIST_FORMAT" = "cdl" ] && [ "$RUN_MAGIC" -e
 	fi
 fi
 
-# -H and -F shape the Magic extraction, -J and -W the KLayout verdict, so each needs its engine, and -F a GDS layout
+# -H, -F, -B, -D and -N shape the Magic+Netgen run, -J and -W the KLayout verdict, so each needs its engine, and -F a GDS layout
 # ----------------------------------------------------------------------------------------------
 
 if { [ "$HIER" -eq 1 ] || [ -n "$FLAT_CELLS" ]; } && [ "$RUN_MAGIC" -eq 0 ]; then
@@ -540,6 +590,40 @@ if { [ "$HIER" -eq 1 ] || [ -n "$FLAT_CELLS" ]; } && [ "$RUN_MAGIC" -eq 0 ]; the
 		echo "[ERROR] -H and -F apply to Magic+Netgen LVS, which does not run!"
 		exit $ERR_NO_PARAM
 	fi
+fi
+if { [ -n "$BLACK_BOXES" ] || [ -n "$DIODE_MODELS" ] || [ -n "$NETGEN_EXTRA" ]; } && [ "$RUN_MAGIC" -eq 0 ]; then
+	if [ "$REQ_MAGIC" -eq 1 ]; then
+		echo "[WARNING] -B, -D and -N apply to Magic+Netgen LVS, which does not run, so they are ignored."
+		BLACK_BOXES=""
+		DIODE_MODELS=""
+		NETGEN_EXTRA=""
+	else
+		echo "[ERROR] -B, -D and -N apply to Magic+Netgen LVS, which does not run!"
+		exit $ERR_NO_PARAM
+	fi
+fi
+# -B and -D edit the netlist, which a Verilog netlist is not
+if { [ -n "$BLACK_BOXES" ] || [ -n "$DIODE_MODELS" ]; } && [ "$VERILOG_MODE" -eq 1 ]; then
+	echo "[ERROR] -B and -D need a SPICE netlist or a schematic, not a Verilog netlist (got <$CELL_SCH>)!"
+	exit $ERR_UNKNOWN_FILE
+fi
+# A black box is a subcircuit, and only -H keeps the subcircuits of the layout, a flat extraction has none
+if [ -n "$BLACK_BOXES" ] && [ "$HIER" -eq 0 ]; then
+	echo "[ERROR] -B needs -H: the flat extraction leaves no subcircuit to compare by its pins!"
+	exit $ERR_NO_PARAM
+fi
+# The -N file goes braced into the Netgen setup, so its path may hold no brace or backslash
+if [ -n "$NETGEN_EXTRA" ]; then
+	if [ ! -f "$NETGEN_EXTRA" ]; then
+		echo "[ERROR] -N file <$NETGEN_EXTRA> not found!"
+		exit $ERR_FILE_NOT_FOUND
+	fi
+	NETGEN_EXTRA="$(cd "$(dirname "$NETGEN_EXTRA")" && pwd)/$(basename "$NETGEN_EXTRA")"
+	case "$NETGEN_EXTRA" in
+		*\{*|*\}*|*\\*)
+			echo "[ERROR] -N takes a path without braces or backslashes, got <$NETGEN_EXTRA>!"
+			exit $ERR_NO_PARAM ;;
+	esac
 fi
 if { [ -n "$JOINS" ] || [ "$WRAPPER" -eq 1 ]; } && [ "$RUN_KLAYOUT" -eq 0 ]; then
 	if [ "$REQ_KLAYOUT" -eq 1 ]; then
@@ -715,6 +799,91 @@ fi
 # Magic + Netgen LVS
 # ============================================================================
 
+# -B and -D: writes the SPICE netlist <$1> to <$2> with the subcircuits of the -B cells emptied to their port lines
+# and the diodes of the -D models with their longer side as w. Names compare without case, as Netgen reads them.
+# A continuation line joins the last card as Netgen joins it, and a relative .include path becomes absolute,
+# so that the copy in the run dir still finds the file (Netgen reads no .lib). Included files are not edited.
+# Prints the emptied cells, the number of swapped diodes and the -D models seen, one line each.
+netgen_prepare() {
+	python3 - "$1" "$2" "$BLACK_BOXES" "$DIODE_MODELS" <<'PYEOF'
+import os
+import re
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+black = {n.lower() for n in sys.argv[3].split(",") if n}
+diodes = {n.lower() for n in sys.argv[4].split(",") if n}
+SCALE = {"a": 1e-18, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "g": 1e9, "t": 1e12}
+base = os.path.dirname(os.path.abspath(src))
+
+
+def value(text):
+    m = re.match(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[afpnumkgt])?", text.lower())
+    return float(m.group(1)) * SCALE.get(m.group(2), 1.0) if m else None
+
+
+def model(t):
+    # the subcircuit of an X card is its last token without "=", the model of a D card its fourth token
+    if t[0][0] in "Xx":
+        names = [x for x in t[1:] if "=" not in x]
+        return names[-1] if names else None
+    if t[0][0] in "Dd" and len(t) > 3:
+        return t[3]
+    return None
+
+
+def absolute_include(s):
+    # .include <file>, the file quoted or not
+    m = re.match(r"(\s*\.include\s+)([\"']?)([^\"'\s]+)([\"']?)(.*)$", s, flags=re.I)
+    if not m or os.path.isabs(m.group(3)):
+        return s
+    return m.group(1) + m.group(2) + os.path.join(base, m.group(3)) + m.group(4) + m.group(5)
+
+
+# Netgen joins a "+" in column 1 to the last card, across comment lines with "*" in column 1 only.
+# Any other line in between ends the card, so the copy reads such a netlist as Netgen reads the given one.
+lines, card = [], None
+with open(src, encoding="utf-8", errors="replace") as fh:
+    for raw in fh:
+        s = raw.rstrip("\r\n")
+        if s.startswith("+") and card is not None:
+            lines[card] += " " + s[1:].strip()
+            continue
+        lines.append(s)
+        if not s.startswith("*"):
+            t = s.lstrip()
+            card = len(lines) - 1 if t and t[0] not in "*+" else None
+out, inside, emptied, swapped, seen = [], False, set(), 0, set()
+for s in lines:
+    t = s.split()
+    if t and t[0].lower() == ".subckt":
+        inside = len(t) > 1 and t[1].lower() in black
+        if inside:
+            emptied.add(t[1])
+    elif t and t[0].lower() == ".ends":
+        inside = False
+    elif inside:
+        continue
+    elif t and t[0].lower() == ".include":
+        s = absolute_include(s)
+    elif t and diodes and (model(t) or "").lower() in diodes:
+        seen.add(model(t).lower())
+        iw = [i for i, x in enumerate(t) if x.lower().startswith("w=")]
+        il = [i for i, x in enumerate(t) if x.lower().startswith("l=")]
+        if iw and il:
+            w, l = value(t[iw[0]][2:]), value(t[il[0]][2:])
+            if w is not None and l is not None and w < l:
+                t[iw[0]], t[il[0]] = "w=" + t[il[0]][2:], "l=" + t[iw[0]][2:]
+                s, swapped = " ".join(t), swapped + 1
+    out.append(s)
+with open(dst, "w", encoding="utf-8", newline="\n") as fh:
+    fh.write("\n".join(out) + "\n")
+print(" ".join(sorted(n.lower() for n in emptied)))
+print(swapped)
+print(" ".join(sorted(seen)))
+PYEOF
+}
+
 MAGIC_OK=1
 MAGIC_PROPERR=0
 if [ "$RUN_MAGIC" -eq 1 ]; then
@@ -835,29 +1004,78 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 		exit $ERR_NO_RESULT
 	fi
 
+	# -B and -D: the layout netlist is edited in place, the netlist into a copy in the run dir, so that the given file stays as it is
+	if [ -n "$BLACK_BOXES" ] || [ -n "$DIODE_MODELS" ]; then
+		_netlist_netgen="$MAGIC_RUNDIR/${FBASENAME}_netgen.spice"
+		if ! _lay_out=$(netgen_prepare "$NETLIST_LAY" "$NETLIST_LAY") || ! _sch_out=$(netgen_prepare "$NETLIST_SCH" "$_netlist_netgen"); then
+			echo "[ERROR] -B or -D could not edit the netlists!"
+			[ -n "$GZ_TMP" ] && rm -f "$GZ_TMP"
+			exit $ERR_NO_RESULT
+		fi
+		NETLIST_SCH="$_netlist_netgen"
+		# netgen_prepare prints the names in lower case, as Netgen compares them
+		_lay_bb=" $(printf '%s\n' "$_lay_out" | sed -n 1p) "
+		_sch_bb=" $(printf '%s\n' "$_sch_out" | sed -n 1p) "
+		_seen=" $(printf '%s\n' "$_lay_out" | sed -n 3p) $(printf '%s\n' "$_sch_out" | sed -n 3p) "
+		set -f
+		_ifs=$IFS
+		IFS=,
+		for _cell in $BLACK_BOXES; do
+			_lc=$(printf '%s' "$_cell" | tr '[:upper:]' '[:lower:]')
+			case "$_lay_bb" in *" $_lc "*) _in_lay=1 ;; *) _in_lay=0 ;; esac
+			case "$_sch_bb" in *" $_lc "*) _in_sch=1 ;; *) _in_sch=0 ;; esac
+			if [ "$_in_lay" -eq 0 ] && [ "$_in_sch" -eq 0 ]; then
+				echo "[ERROR] -B: <$_cell> is a subcircuit of neither netlist!"
+				[ -n "$GZ_TMP" ] && rm -f "$GZ_TMP"
+				exit $ERR_NO_PARAM
+			fi
+			[ "$_in_lay" -eq 0 ] && echo "[WARNING] -B: <$_cell> is no subcircuit of the layout netlist, so it is emptied in the netlist only."
+			[ "$_in_sch" -eq 0 ] && echo "[WARNING] -B: <$_cell> is no subcircuit of the netlist file, so it is emptied in the layout netlist only. -B does not edit included files, a black box from one needs its subcircuit in the netlist file."
+		done
+		for _model in $DIODE_MODELS; do
+			_lc=$(printf '%s' "$_model" | tr '[:upper:]' '[:lower:]')
+			case "$_seen" in *" $_lc "*) ;; *) echo "[WARNING] -D: no diode of the model <$_model> in either netlist." ;; esac
+		done
+		IFS=$_ifs
+		set +f
+		[ -n "$BLACK_BOXES" ] && echo "[INFO] Netgen compares <$BLACK_BOXES> by their pins only (-B)."
+		[ -n "$DIODE_MODELS" ] && echo "[INFO] Diodes of <$DIODE_MODELS> that get their longer side as w (-D): $(printf '%s\n' "$_lay_out" | sed -n 2p) in the layout netlist, $(printf '%s\n' "$_sch_out" | sed -n 2p) in the netlist."
+	fi
+
 	# now run the LVS using netgen
 	# ----------------------------
 
 	NETGEN_SETUP="$PDK_ROOT/$PDK/libs.tech/netgen/${PDK}_setup.tcl"
 	# IHP: the xschem symbols write the Monte Carlo switch mm_ok=1 into the SPICE netlist, and the PDK netgen setup compares it as a device property.
 	# It does not describe the layout, so netgen gets a setup that sources the PDK setup and then deletes mm_ok from every cell.
-	if echo "$PDK" | grep -q -i "^ihp-sg13"; then
+	# -N: the extra setup file comes last, so that it can change what the PDK setup set.
+	_ihp=0
+	echo "$PDK" | grep -q -i "^ihp-sg13" && _ihp=1
+	if [ "$_ihp" -eq 1 ] || [ -n "$NETGEN_EXTRA" ]; then
 		NETGEN_SETUP_PDK="$NETGEN_SETUP"
 		NETGEN_SETUP="$MAGIC_RUNDIR/netgen_setup_${FBASENAME}.tcl"
 		{
-			echo "# Written by sak-lvs.sh: the PDK setup, then mm_ok deleted from every cell."
+			echo "# Written by sak-lvs.sh: the PDK setup, then the lines below."
 			echo "source {$NETGEN_SETUP_PDK}"
-			echo 'foreach c [cells list -all -circuit1] { catch {property "-circuit1 $c" delete mm_ok} }'
-			echo 'foreach c [cells list -all -circuit2] { catch {property "-circuit2 $c" delete mm_ok} }'
+			if [ "$_ihp" -eq 1 ]; then
+				echo 'foreach c [cells list -all -circuit1] { catch {property "-circuit1 $c" delete mm_ok} }'
+				echo 'foreach c [cells list -all -circuit2] { catch {property "-circuit2 $c" delete mm_ok} }'
+			fi
+			[ -n "$NETGEN_EXTRA" ] && echo "source {$NETGEN_EXTRA}"
 		} > "$NETGEN_SETUP"
-		echo "[INFO] Netgen ignores mm_ok (setup <$NETGEN_SETUP>)."
+		[ "$_ihp" -eq 1 ] && echo "[INFO] Netgen ignores mm_ok (setup <$NETGEN_SETUP>)."
+		[ -n "$NETGEN_EXTRA" ] && echo "[INFO] Netgen sources <$NETGEN_EXTRA> after the PDK setup (-N)."
 	fi
 
 	echo "[INFO] Run netgen..."
 	if [ "$VERILOG_MODE" -eq 0 ]; then
+		# -B: -blackbox declares the emptied subcircuits black boxes, compared by their pins
+		_blackbox=""
+		[ -n "$BLACK_BOXES" ] && _blackbox="-blackbox"
+		# shellcheck disable=SC2086
 		netgen -batch lvs "$NETLIST_LAY $TOPCELL" "$NETLIST_SCH $TOPCELL" \
 			"$NETGEN_SETUP" \
-			"$LVS_REPORT" > "$LVS_LOG"
+			"$LVS_REPORT" $_blackbox > "$LVS_LOG"
 	else
 		# MAGIC_EXT_USE_GDS=1 makes the netgen PDK setup (${PDK}_setup.tcl) do GDS/device-level LVS and ignore the physical-only tap/fill cells (present in the layout, absent from the .v netlist).
 		# It is read by the netgen setup, not magic. On PDKs whose setup ignores it, it has no effect.
@@ -879,11 +1097,30 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 	JSON_REPORTS="$JSON_REPORTS
 $LVS_REPORT"
 	# netgen exits with 0 even on a mismatch, so the verdict is read from the report: only "Final result: Circuits match uniquely." passes.
+	# Netgen writes "Top level cell failed pin matching." and "Subcell(s) failed matching." only in its final result, never with "Circuits match uniquely.", so this line covers them.
 	# Differing device parameters (W, L, ...) keep that line, so the property errors of the top cell and the subcells are checked separately.
 	grep -q "^Final result: Circuits match uniquely\.$" "$LVS_REPORT" || MAGIC_OK=0
 	if grep -q -e "^Property errors were found\." -e "^The following cells had property errors:" "$LVS_REPORT"; then
 		MAGIC_OK=0
 		MAGIC_PROPERR=1
+	fi
+	# Netgen also compares a cell by its pins when it is empty on one side only, a stub, and then lists it as a black box whose contents were not compared.
+	# A cell compared that way on purpose is emptied on both sides with -B, so the list fails the run.
+	# Not in Verilog mode, where the Verilog netlist declares the standard cells as empty modules, so that Netgen compares them by their pins on purpose.
+	if [ "$VERILOG_MODE" -eq 0 ] && grep -q "^The following subcircuits were treated as black boxes" "$LVS_REPORT"; then
+		MAGIC_OK=0
+		LVS_NOTES="${LVS_NOTES:+$LVS_NOTES
+}Netgen compared cells that are empty in one netlist only by their pins:$(sed -n '/^The following subcircuits were treated as black boxes/,/^Final result/p' "$LVS_REPORT" | grep "Circuit (" | sed 's/^.*Circuit ([0-9]*): */ /' | tr -d '\n')"
+		echo "[INFO] Netgen compared cells that are empty in one netlist only by their pins (see <$LVS_REPORT>):"
+		sed -n '/^The following subcircuits were treated as black boxes/,/^Final result/p' "$LVS_REPORT" | grep "Circuit (" | sed 's/^/[INFO]  /'
+		echo "[INFO] A cell meant as a black box needs -B and its subcircuit in the netlist file itself, since -B does not edit included files."
+	fi
+	# -N: Netgen only warns in its log when a setup file has an error, and then compares with what it read up to there
+	if [ -n "$NETGEN_EXTRA" ] && grep -q "errors reading the setup file" "$LVS_LOG"; then
+		MAGIC_OK=0
+		LVS_NOTES="${LVS_NOTES:+$LVS_NOTES
+}Netgen reports errors in the setup, which sources the -N file $NETGEN_EXTRA"
+		echo "[ERROR] Netgen reports errors in the setup, which sources the -N file <$NETGEN_EXTRA> (see <$LVS_LOG>)!"
 	fi
 fi
 
@@ -924,6 +1161,15 @@ def accepted(msg):
     return None
 
 
+def unescape(s):
+    # KLayout escapes \n, \t, \r, \\ and \', and writes every other non-printable byte, each byte of UTF-8 too, as \ooo
+    def one(c):
+        if c.group(1):
+            return bytes(int(o, 8) for o in re.findall(r"[0-7]{3}", c.group(1))).decode("utf-8", "replace")
+        return {"n": "\n", "t": "\t", "r": "\r"}.get(c.group(2), c.group(2))
+    return re.sub(r"((?:\\[0-3][0-7]{2})+)|\\(.)", one, s)
+
+
 status = {"1": "Match", "W": "MatchWithWarning", "0": "Mismatch", "X": "NoMatch", "S": "Skipped"}
 bad, ok, pairs, circuit, xref, top_pair, closed = [], {}, 0, None, False, False, False
 with open(path, encoding="utf-8", errors="replace") as fh:
@@ -934,12 +1180,15 @@ with open(path, encoding="utf-8", errors="replace") as fh:
             closed = True
         elif xref and re.match(r"\s*M\(E\b", ln):
             e = re.search(r"B\('((?:[^'\\]|\\.)*)'\)", ln)
-            msg = re.sub(r"\\(.)", r"\1", e.group(1)) if e else ln.strip()
+            msg = unescape(e.group(1)) if e else ln.strip()
             why = accepted(msg) if e else None
             if why:
                 ok[why] = ok.get(why, 0) + 1
             else:
-                bad.append("%s: %s" % (circuit, msg))
+                # one line per entry: a line break with its indentation and every other control character print as a blank
+                msg = "".join(c if c.isprintable() else " " for c in re.sub(r"\s*\n\s*", " ", msg))
+                # no circuit before the first pair or after an unparsed one
+                bad.append("%s: %s" % (circuit, msg) if circuit else msg)
         elif xref:
             m = re.match(r" X\((\(\)|\S+) (\(\)|\S+) (\S)", ln)
             if m:

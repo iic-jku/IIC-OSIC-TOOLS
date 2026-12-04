@@ -1,0 +1,4 @@
+.subckt sg13g2_antennanp A VDD VSS
+XD1 VSS A dantenna l=780n w=780n m=1
+XD0 A VDD dpantenna l=1.34u w=1.05u m=1
+.ends
