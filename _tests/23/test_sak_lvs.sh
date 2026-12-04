@@ -540,14 +540,15 @@ replay "the whole report of the wrapper run"            0 "$REP"
 replay "a report cut off after the pair of the top cell"  1 "$W9/cut_after_top.lvsdb"
 replay "a report without the pair of the top cell"      1 "$W9/other_top.lvsdb"
 replay "a report cut off before the pair of the top cell" 1 "$W9/cut_before_top.lvsdb"
-# an error entry before the first pair belongs to no circuit, and its escaped line break prints as a blank
+# error entries before the first pair belong to no circuit and print on one line: a line break, a tab and a control byte as a blank, octal UTF-8 bytes decoded
 cat > "$W9/log_entry.txt" <<'EOF'
  L(
   M(E B('Circuits other and OTHER could not be compared because the following subcircuits failed to compare:\n  B: INV'))
+  M(E B('Net a\tb\001c \\x\303\244'))
  )
 EOF
 awk -v f="$W9/log_entry.txt" '{ print } /^Z\(/ && !d { while ((getline l < f) > 0) print l; d = 1 }' "$REP" > "$W9/log_entry.lvsdb"
-check "verdict -W: an entry before the first pair fails and prints as written" 0 bash -c "env PATH='$W9/bin':\"\$PATH\" KLAYOUT_REPORT='$W9/log_entry.lvsdb' '$SAK' -k -W -s '$W6/invchain_wrap.cdl' -l '$DIR/ihp-sg13g2/invchain_wrap.gds' -c invchain_wrap -w '$W9' > '$W9/log_entry.log' 2>&1; [ \$? -eq 1 ] && grep -q -F 'not matched: Circuits other and OTHER could not be compared because the following subcircuits failed to compare: B: INV' '$W9/log_entry.log' && ! grep -q 'None:' '$W9/log_entry.log'"
+check "verdict -W: entries before the first pair fail and print unescaped on one line" 0 bash -c "env PATH='$W9/bin':\"\$PATH\" KLAYOUT_REPORT='$W9/log_entry.lvsdb' '$SAK' -k -W -s '$W6/invchain_wrap.cdl' -l '$DIR/ihp-sg13g2/invchain_wrap.gds' -c invchain_wrap -w '$W9' > '$W9/log_entry.log' 2>&1; [ \$? -eq 1 ] && grep -q -F 'not matched: Circuits other and OTHER could not be compared because the following subcircuits failed to compare: B: INV' '$W9/log_entry.log' && grep -q -F 'not matched: Net a b c \x' '$W9/log_entry.log' && ! grep -q 303244 '$W9/log_entry.log'"
 
 # ============================================================================
 # sky130A

@@ -1161,6 +1161,15 @@ def accepted(msg):
     return None
 
 
+def unescape(s):
+    # KLayout escapes \n, \t, \r, \\ and \', and writes every other non-printable byte, each byte of UTF-8 too, as \ooo
+    def one(c):
+        if c.group(1):
+            return bytes(int(o, 8) for o in re.findall(r"[0-7]{3}", c.group(1))).decode("utf-8", "replace")
+        return {"n": "\n", "t": "\t", "r": "\r"}.get(c.group(2), c.group(2))
+    return re.sub(r"((?:\\[0-3][0-7]{2})+)|\\(.)", one, s)
+
+
 status = {"1": "Match", "W": "MatchWithWarning", "0": "Mismatch", "X": "NoMatch", "S": "Skipped"}
 bad, ok, pairs, circuit, xref, top_pair, closed = [], {}, 0, None, False, False, False
 with open(path, encoding="utf-8", errors="replace") as fh:
@@ -1171,14 +1180,14 @@ with open(path, encoding="utf-8", errors="replace") as fh:
             closed = True
         elif xref and re.match(r"\s*M\(E\b", ln):
             e = re.search(r"B\('((?:[^'\\]|\\.)*)'\)", ln)
-            # KLayout escapes the message: \n is a line break, \' a quote
-            msg = re.sub(r"\\(.)", lambda c: " " if c.group(1) == "n" else c.group(1), e.group(1)) if e else ln.strip()
+            msg = unescape(e.group(1)) if e else ln.strip()
             why = accepted(msg) if e else None
             if why:
                 ok[why] = ok.get(why, 0) + 1
             else:
-                # an entry before the first pair belongs to no circuit
-                msg = " ".join(msg.split())
+                # one line per entry: a line break with its indentation and every other control character print as a blank
+                msg = "".join(c if c.isprintable() else " " for c in re.sub(r"\s*\n\s*", " ", msg))
+                # no circuit before the first pair or after an unparsed one
                 bad.append("%s: %s" % (circuit, msg) if circuit else msg)
         elif xref:
             m = re.match(r" X\((\(\)|\S+) (\(\)|\S+) (\S)", ln)
