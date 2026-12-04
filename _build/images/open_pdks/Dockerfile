@@ -29,7 +29,7 @@ RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
 ARG ICS55_PDK_REPO_URL="https://github.com/openecos-projects/icsprout55-pdk.git"
 ARG ICS55_PDK_REPO_COMMIT="daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e"
 ARG ICS55_OPENPDK_REPO_URL="https://github.com/ckdur/icsprout55-openpdk.git"
-ARG ICS55_OPENPDK_REPO_COMMIT="04ff90d14151dbf8ef13a99ca8892f2bca86b0db"
+ARG ICS55_OPENPDK_REPO_COMMIT="d0f9e151c52a7281b44f6afb6e9af837f5f13c8b"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_ics55.sh
 # Set by docker-bake.hcl, declared here so a new value rebuilds only the IHP layers
@@ -43,7 +43,7 @@ ARG ASAP7_PDK_R1P7_REPO_COMMIT="58d72c9d291e186a77468586ab0c43d8a21eda6a"
 ARG ASAP7SC7P5T_28_REPO_URL="https://github.com/The-OpenROAD-Project/asap7sc7p5t_28.git"
 ARG ASAP7SC7P5T_28_REPO_COMMIT="97f13d43256d3c43e76688d90e6d4f708669351c"
 ARG OPENROAD_FLOW_SCRIPTS_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git"
-ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="03ced472cd6d56726e79c47b1a3f4c5e5be058d7"
+ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="0a50d3f18e509052c9fc29a717d82c33e21db406"
 ARG ASAP7_FOR_KLAYOUT_REPO_URL="https://github.com/laurentc2/ASAP7_for_KLayout.git"
 ARG ASAP7_FOR_KLAYOUT_REPO_COMMIT="ef77f080381cab3993428492a3dcb41044c3f518"
 ARG CMC_JL_REPO_URL="https://github.com/CedarEDA/CMC.jl.git"
