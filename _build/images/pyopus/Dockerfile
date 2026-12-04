@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS pyopus
 ARG PYOPUS_REPO_URL="https://codeberg.org/arpadbuermen/PyOPUS.git"
-ARG PYOPUS_REPO_COMMIT="12253943081e937c1eeee563cefbe2188a32aa24"
+ARG PYOPUS_REPO_COMMIT="3927d764224f09bc655549a2ffe523e31430fd88"
 ARG PYOPUS_NAME="pyopus"
 RUN --mount=type=bind,source=images/pyopus,target=/images/pyopus \
     bash /images/pyopus/scripts/install.sh
