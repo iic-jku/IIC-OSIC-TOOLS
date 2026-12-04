@@ -211,9 +211,11 @@ python3 -m venv --system-site-packages /foss/tools/vlsirtools
 echo "[INFO] Setting up Qucs-S for IHP SG13G2"
 python3 "$PDK_ROOT"/ihp-sg13g2/libs.tech/qucs-s/install.py --no-model-compile --no-qucs-check
 
-# Setup .vacaskrc.toml for IHP SG13G2
+# Setup the vacask config for IHP SG13G2
 echo "[INFO] Setting up VacasK for IHP SG13G2"
-cp "$PDK_ROOT"/ihp-sg13g2/libs.tech/vacask/.vacaskrc.toml /headless
+# VACASK reads /etc/vacask/vacaskrc.toml as the system-wide config, so it no longer depends on HOME.
+mkdir -p /etc/vacask
+cp "$PDK_ROOT"/ihp-sg13g2/libs.tech/vacask/.vacaskrc.toml /etc/vacask/vacaskrc.toml
 
 echo "[INFO] Setting up Veryl toolchain"
 # Run verylup setup at build time: it creates the veryl/veryl-ls proxy

@@ -4,8 +4,9 @@
 # shellcheck shell=dash
 #
 # Single source of truth for the IIC-OSIC-TOOLS shell environment.
-# This file is sourced from /etc/profile (login shells) and from
-# /headless/.bashrc (interactive shells); a guard prevents double init.
+# This file is sourced from /etc/profile (login shells), from /etc/bash.bashrc
+# (interactive shells) and from ui_startup.sh (VNC/X11 startup).
+# A guard prevents double init.
 # Keep it parseable by dash: the login shell can be /bin/sh (Podman adds a
 # passwd entry with /bin/sh for the container UID), and a syntax error aborts
 # `sh -l`, which PyOPUS spawns to read the environment (pyopus/misc/env.py).
@@ -30,16 +31,6 @@ _path_add_tool_custom() {
     done
 }
 
-_path_add_tool_python() {
-    local tool_name=$1
-    local d
-    for d in "$TOOLS/$tool_name"/local/lib/python3*/dist-packages ; do
-        if [ -d "${d}" ]; then
-            export PYTHONPATH=$PYTHONPATH:${d}
-        fi
-    done
-}
-
 _add_resolution() {
     # $1=X, $2=Y
     # Do only in VNC mode
@@ -58,6 +49,18 @@ _add_resolution() {
 }
 
 if [ -z "${FOSS_INIT_DONE+x}" ]; then
+    # Add additional display resolutions (for VNC mode). The helper itself is
+    # a no-op outside of VNC sessions.
+    # POSIX type (no -t) so the dash-sourced file stays silent
+    if type _add_resolution >/dev/null 2>&1; then
+        _add_resolution 2048 1152
+        _add_resolution 2560 1080
+        _add_resolution 2560 1440
+        _add_resolution 2560 1600
+        _add_resolution 3440 1440
+        _add_resolution 3840 2160
+    fi
+
     _path_add_tool          "kactus2"
     _path_add_tool          "klayout"
     _path_add_tool_custom   "osic-multitool"
@@ -67,29 +70,24 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # prepend it again here (it would show up twice).
     export PATH=$TOOLS/bin:$SAK:$PATH
 
-    # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
-    # entries appended below extend (rather than shadow) the system modules.
-    PYTHONPATH=$(python3 -c "import sys; print(':'.join(x for x in sys.path if x))") && export PYTHONPATH
-    _path_add_tool_python "ngspyce"
-    _path_add_tool_python "openems"
-    _path_add_tool_python "pyopus"
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
-    # cocotb runner backend of xezim (import xezim_runner)
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
+    # The Python module paths of the tools (ngspyce, openems, pyopus, yosys,
+    # klayout, vacask, xezim) are registered with the system interpreter by a
+    # .pth file (skel/headless/scripts/install_python_paths.sh), not via
+    # PYTHONPATH: Python owns the precedence, isolated venvs stay clean, and a
+    # caller-provided PYTHONPATH is neither generated nor modified here.
 
     # Add local directories in $HOME so the user can upgrade PIP packages.
-    PYTHON_VERSION=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+    # The user site-packages directory itself is not exported: the interpreter
+    # adds it on its own, and `python3 -s` keeps the option to skip it.
     export PATH=$HOME/.local/bin:$PATH
-    export PYTHONPATH=$HOME/.local/lib/python${PYTHON_VERSION}/site-packages:$PYTHONPATH
-    unset PYTHON_VERSION
 
     # shellcheck disable=SC2086
     LD_LIBRARY_PATH="${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/gtkwave/lib/$(uname -m)-linux-gnu:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib" && export LD_LIBRARY_PATH
     export EDITOR="gedit"
     export PYTHONPYCACHEPREFIX="/tmp/pycache"
     export KLAYOUT_HOME="/headless/.klayout"
+    # verylup toolchain dir: XDG_DATA_HOME follows the host home under distrobox
+    export VERYLUP_HOME=/headless/.local/share/veryl
     export SHELL=/bin/bash
     export UVM_HOME="${TOOLS}/verilator/share/uvm"
 
@@ -146,7 +144,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export NO_AT_BRIDGE=1
 
     [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Final PATH variable: $PATH"
-    [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Final PYTHONPATH variable: $PYTHONPATH"
 
     export FOSS_INIT_DONE=1
 fi
@@ -183,8 +180,8 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "/tmp/host-wayland/${WAYLAND_DISPLAY}" 
 fi
 
 # XDG_DATA_HOME is intentionally left at its spec default ($HOME/.local/share).
-# It was once forced to a custom directory for a pre-installed Veryl toolchain;
-# since only verylup is shipped, tools create the default directory on demand.
+# The pre-installed Veryl toolchain is reached through VERYLUP_HOME instead, so
+# verylup finds it even when distrobox points XDG_DATA_HOME at the host home.
 
 #----------------------------------------
 # Source user configs from $DESIGNS
