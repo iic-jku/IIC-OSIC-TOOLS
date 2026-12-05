@@ -99,8 +99,9 @@ Budget (YAML, paths relative to the budget file, currents in mA into the load):
   ir_drop:                             static IR drop limits, their nets are always solved
     - {supply: <label>, ground: <label>, cells: [<glob>], max_mv: <mV>, source: <text>}
 
-A ``cells`` load is spread evenly over the black-box instances, a ``label``
-load enters at the label. A load with a ``view`` instead of ``current_ma``
+A ``cells`` load is spread evenly over the black-box instances, and within an
+instance over the nets its pin lands on, a ``label`` load enters at the label.
+A load with a ``view`` instead of ``current_ma``
 takes the current of its pin from the current view of the checked cell itself
 (a macro's budget), which must belong to the layout checked. A named source is
 the pad under its label, or else the label's point. A net without a pad, as in
@@ -113,9 +114,12 @@ instance of its cell at the pin shapes of the pin, joined into one node (the
 macro inside is taken as ideal). The pin shapes of a black box are named by the label inside them,
 or by the labelled pin they connect to inside the cell. A ``net_pins`` cell is
 a black box that takes instead every polygon of each pin's net inside the cell
-as that pin, on all conductors and joined into one node: for analog cells whose
-label sits on a stub while their rails join the parent and the abutting cells,
-so the rails inside the cell are not judged. Its ``cells`` loads enter that node.
+as that pin, on all conductors and joined into one node per net of the cell
+(two pins of one name that the cell does not join stay apart): for analog
+cells whose label sits on a stub while their rails join the parent and the
+abutting cells, so the rails inside the cell are not judged. Its ``cells``
+loads enter those nodes, and a pin shape on no net of the cell takes no share.
+A ``net_pins`` cell cannot have a view.
 
 An ``ir_drop`` entry holds, at each load instance on its nets, the drop on
 ``supply`` plus the rise on ``ground`` against ``max_mv``: what the instance
@@ -716,6 +720,9 @@ def build_budget_cases(ext, budget: dict, views: list, rated: list) -> tuple[lis
         return cases[net.index]
 
     for view in views:
+        if view["cell"] in ext.net_pin_cells:
+            # a view joins all shapes of a pin into one node, which would short rails the cell does not join
+            raise BudgetError(f"view {view['path']}: {view['cell']} is a net_pins cell, give it cells loads instead")
         instances = [k for k, (name, _t) in enumerate(ext.bb_instances) if name == view["cell"]]
         if not instances:
             raise BudgetError(f"view {view['path']}: no instance of {view['cell']} in the layout")
@@ -821,21 +828,26 @@ def add_budget_load(ext, cases: list, load: dict, net_name, inst_pins) -> None:
         if not any(fnmatch.fnmatchcase(cell, p) for p in patterns) or \
                 any(fnmatch.fnmatchcase(cell, e) for e in excludes):
             continue
+        net_pins = cell in ext.net_pin_cells
         by_net = defaultdict(list)
         for pin in pins:
             for p in inst_pins[k].get(pin, []):
                 node = ext.pins[p][4]
+                if net_pins and ext.pin_inner_net[p] < 0:
+                    continue  # on no net of the cell, so no device draws through it
                 if node >= 0 and ext.node_net[node] in by_index:
-                    by_net[ext.node_net[node]].append(p)
-        members += [(k, cell, group) for group in by_net.values()]
+                    by_net[(ext.node_net[node], ext.pin_inner_net[p])].append(p)
+        if by_net:
+            members.append((k, cell, list(by_net.values())))
     if not members:
         raise BudgetError(f"{where}: no black-box instance of {patterns} has pin {'/'.join(pins)} on this net")
     share = ma / len(members)
-    for k, cell, group in members:
-        node = ext.pins[group[0]][4]
-        by_index[ext.node_net[node]].injections.append(Injection(
-            "ideal" if cell in ext.net_pin_cells else "spread", -share, node, f"{cell}/{'+'.join(pins)}", source,
-            polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group], inst=k))
+    for k, cell, groups in members:
+        for group in groups:
+            node = ext.pins[group[0]][4]
+            by_index[ext.node_net[node]].injections.append(Injection(
+                "ideal" if cell in ext.net_pin_cells else "spread", -share / len(groups), node,
+                f"{cell}/{'+'.join(pins)}", source, polys=[(ext.pins[p][4], ext.pins[p][3]) for p in group], inst=k))
 
 
 def load_matches(ext, inj, cells: list) -> bool:
