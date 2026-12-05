@@ -6,6 +6,7 @@
 #   ihp-sg13g2/invchain_wrap.gds   invchain inside a top cell without labels (for -W)
 #   ihp-sg13g2/invchain_wrap_nolabel.gds the same with the label of pin A missing (the blind spot of -W)
 #   ihp-sg13g2/invchain_wrap_joined.gds  the same with a second label A2 on pin A (for -W with -J)
+#   ihp-sg13g2/antennanp_r90.gds   the antenna diode cell turned by 90 degrees and flattened (for -D)
 #   gf180mcuD/rdiv.gds             two rm1 metal resistors in series with a labelled tap MID (for rdiv.cdl)
 # usage: python3 make_layouts.py <dir with the test 23 data> <output dir>
 import sys, os
@@ -92,6 +93,16 @@ chain.shapes(ly.layer(8, 25)).insert(kdb.Text('A2', kdb.Trans(350, 1560)))
 wrap = ly.create_cell('invchain_wrap_joined')
 wrap.insert(kdb.CellInstArray(chain.cell_index(), kdb.Trans(0, 0)))
 ly.write(os.path.join(out, 'ihp-sg13g2', 'invchain_wrap_joined.gds'))
+
+# antennanp_r90: sg13g2_antennanp turned by 90 degrees and flattened. Magic writes w and l of a diode in the order of its
+# orientation, so it writes them for dpantenna the other way round than the library netlist does.
+ly = kdb.Layout(); ly.read(os.path.join(src, 'ihp-sg13g2', 'sg13g2_antennanp.gds'))
+cell = ly.top_cell()
+assert cell.name == 'sg13g2_antennanp'
+top = ly.create_cell('antennanp_r90')
+top.insert(kdb.CellInstArray(cell.cell_index(), kdb.Trans(kdb.Trans.R90, 0, 0)))
+top.flatten(True)
+ly.write(os.path.join(out, 'ihp-sg13g2', 'antennanp_r90.gds'))
 
 # rdiv: two 1 x 0.23 um rm1 resistors (Metal1 under Metal1_Res 110/11 and RES_MK 110/5) on one Metal1 strip, the ends and
 # the tap between them labelled. KLayout's combine folds series resistors unless the tap is a pin.

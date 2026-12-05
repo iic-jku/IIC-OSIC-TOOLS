@@ -294,6 +294,85 @@ mutate rename "$D/invchain.cdl" "$W6/invchain_nolabel.cdl" 's/^\.SUBCKT invchain
     check "ihp: -k -W passes a missing pad label with a warning" 0 bash -c "'$SAK' -k -W -s '$W6/invchain_wrap_nolabel.cdl' -l '$D/invchain_wrap_nolabel.gds' -c invchain_wrap_nolabel -w '$W6/nolabel_w' > '$W6/nolabel_w.log' 2>&1 && grep -q 'missing pad label passes' '$W6/nolabel_w.log'"
     check "ihp: -k design cell without its label"   1 "$SAK" -k -s "$W6/invchain_nolabel.cdl" -l "$D/invchain_wrap_nolabel.gds" -c invchain_nolabel -w "$W6/nolabel_c"
 }
+# -B: the inverter as a black box. The netlist calls sg13g2_inv_1 twice, so with -B Netgen compares the two instances by their
+# pins and not by their devices: a wrong W inside the inverter passes with -B and fails without, swapped pins fail with it.
+{ cat "$D/$CELL.spice"; printf '.subckt invchain A Y VDD VSS\nXi0 n1 A VDD VSS sg13g2_inv_1\nXi1 Y n1 VDD VSS sg13g2_inv_1\n.ends\n'; } > "$W6/invchain_bb.spice"
+check "ihp: -m -H hierarchical netlist"             0 "$SAK" -m -H -s "$W6/invchain_bb.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_ref"
+check "ihp: -m -H -B sg13g2_inv_1"                  0 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_bb.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb"
+check "ihp: -B leaves the given netlist as it is"   0 grep -q '^XN0 ' "$W6/invchain_bb.spice"
+# the inverter subcircuit is there and empty: exit 0 only if it is found and has no line before its .ends
+EMPTY_INV='/^\.subckt sg13g2_inv_1 /{f=1;s++;next} f&&/^\.ends/{f=0} f{n++} END{exit !(s>0 && n==0)}'
+check "ihp: -B empties the inverter in the layout netlist" 0 awk "$EMPTY_INV" "$W6/bb/invchain.magic.lvs/invchain.ext.spc"
+check "ihp: -B empties it in the copy of the netlist" 0 awk "$EMPTY_INV" "$W6/bb/invchain.magic.lvs/invchain_netgen.spice"
+check "ihp: -m -H keeps it without -B"              1 awk "$EMPTY_INV" "$W6/bb_ref/invchain.magic.lvs/invchain.ext.spc"
+# --json: the black box report starts with the pins of a cell, which sak-report.py has to read as Netgen's. The directory of the tested
+# script goes first in the PATH, so that its sak-report.py is the one called, as for an installed script.
+check "ihp: --json -m -H -B reads as clean"         0 bash -c "PATH='$(dirname "$SAK")':\"\$PATH\" '$SAK' --json -m -H -B sg13g2_inv_1 -s '$W6/invchain_bb.spice' -l '$D/invchain.gds' -c invchain -w '$W6/bb_json' 2> /dev/null | python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)[\"status\"] != \"clean\")'"
+# a stub (an empty subcircuit in one netlist only) is compared by its pins by Netgen itself, so it fails unless -B lists it
+{ printf '.subckt sg13g2_inv_1 Y A VDD VSS\n.ends\n'; sed -n '/^\.subckt invchain /,/^\.ends/p' "$W6/invchain_bb.spice"; } > "$W6/invchain_stub.spice"
+check "ihp: -m -H fails a stub of the inverter"     1 "$SAK" -m -H -s "$W6/invchain_stub.spice" -l "$D/invchain.gds" -c invchain -w "$W6/stub"
+check "ihp: -m -H -B passes the stub"               0 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_stub.spice" -l "$D/invchain.gds" -c invchain -w "$W6/stub_b"
+# sak-report.py reads the stub report as clean, so --json carries the finding of sak-lvs.sh as a note
+check "ihp: --json -m -H gives a stub as findings with a note" 0 bash -c "PATH='$(dirname "$SAK")':\"\$PATH\" '$SAK' --json -m -H -s '$W6/invchain_stub.spice' -l '$D/invchain.gds' -c invchain -w '$W6/stub_json' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"findings\" and any(\"empty in one netlist only\" in n for n in o.get(\"notes\", []))))'"
+# -B names compare without case, as Netgen reads the netlist
+sed 's/sg13g2_inv_1/SG13G2_INV_1/g; s/^\.subckt /.SUBCKT /; s/^\.ends/.ENDS/; s/^\(XN0 Y A VSS VSS sg13_lv_nmos\) w=740.00n/\1 w=1.48u/' "$W6/invchain_bb.spice" > "$W6/invchain_bb_upper.spice"
+check "ihp: -m -H -B matches an upper case black box" 0 bash -c "'$SAK' -m -H -B sg13g2_inv_1 -s '$W6/invchain_bb_upper.spice' -l '$D/invchain.gds' -c invchain -w '$W6/bb_upper' > '$W6/bb_upper.log' 2>&1 && ! grep -q 'no subcircuit' '$W6/bb_upper.log'"
+# a -B cell in one netlist only is emptied there with a warning
+{ cat "$W6/invchain_bb.spice"; printf '.subckt spare P\n.ends\n'; } > "$W6/invchain_spare.spice"
+check "ihp: -m -H -B warns about a cell of one netlist" 0 bash -c "'$SAK' -m -H -B sg13g2_inv_1,spare -s '$W6/invchain_spare.spice' -l '$D/invchain.gds' -c invchain -w '$W6/bb_spare' > '$W6/bb_spare.log' 2>&1 && grep -q 'spare> is no subcircuit of the layout netlist' '$W6/bb_spare.log'"
+# the copy of the netlist keeps a relative .include working, and a comment between a card and its continuation keeps the card whole
+mkdir -p "$W6/inc"
+cp "$D/$CELL.spice" "$W6/inc/invlib.spice"
+{ printf '.include invlib.spice\n'; sed -n '/^\.subckt invchain /,/^\.ends/p' "$W6/invchain_bb.spice"; } > "$W6/inc/top.spice"
+check "ihp: -m -H -D keeps a relative .include"     0 "$SAK" -m -H -D dantenna -s "$W6/inc/top.spice" -l "$D/invchain.gds" -c invchain -w "$W6/inc_d"
+check "ihp: -D writes the .include path absolute"   0 grep -q -F ".include $W6/inc/invlib.spice" "$W6/inc_d/invchain.magic.lvs/invchain_netgen.spice"
+{ printf '.include %s\n' "$W6/inc/invlib.spice"; sed -n '/^\.subckt invchain /,/^\.ends/p' "$W6/invchain_bb.spice"; } > "$W6/inc/top_abs.spice"
+check "ihp: -m -H -D keeps an absolute .include"    0 "$SAK" -m -H -D dantenna -s "$W6/inc/top_abs.spice" -l "$D/invchain.gds" -c invchain -w "$W6/inc_abs"
+# -B does not edit an included file, so a black box defined there is emptied in the layout netlist only, with a warning, and fails as a stub
+check "ihp: -m -H -B on a cell of an included file warns and fails" 0 bash -c "'$SAK' -m -H -B sg13g2_inv_1 -s '$W6/inc/top.spice' -l '$D/invchain.gds' -c invchain -w '$W6/inc_b' > '$W6/inc_b.log' 2>&1; [ \$? -eq 1 ] && grep -q 'does not edit included files' '$W6/inc_b.log'"
+sed 's/^\(XN0 Y A VSS VSS\) \(sg13_lv_nmos.*\)$/\1\n* a comment\n+ \2/' "$D/$CELL.spice" > "$W6/inv_comment.spice"
+check "ihp: -m -D keeps a card with a comment in its continuation" 0 "$SAK" -m -D dantenna -s "$W6/inv_comment.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/comment_d"
+# Netgen does not join a continuation after a blank line or an indented comment, nor an indented "+", and the copy of -D reads them alike
+sed 's/^\(XN0 Y A VSS VSS\) \(sg13_lv_nmos.*\)$/\1\n\n+ \2/' "$D/$CELL.spice" > "$W6/inv_cont_blank.spice"
+sed 's/^\(XN0 Y A VSS VSS\) \(sg13_lv_nmos.*\)$/\1\n  * a note\n+ \2/' "$D/$CELL.spice" > "$W6/inv_cont_icomment.spice"
+sed 's/^\(XN0 Y A VSS VSS\) \(sg13_lv_nmos.*\)$/\1\n  + \2/' "$D/$CELL.spice" > "$W6/inv_cont_iplus.spice"
+for v in blank icomment iplus; do
+    check "ihp: -m fails a continuation after $v"       1 "$SAK" -m -s "$W6/inv_cont_$v.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/cont_$v"
+    check "ihp: -m -D fails it as well ($v)"            1 "$SAK" -m -D dantenna -s "$W6/inv_cont_$v.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/cont_${v}_d"
+done
+mutate bbw "$W6/invchain_bb.spice" "$W6/invchain_bb_w.spice" 's/^XN0 Y A VSS VSS sg13_lv_nmos w=740.00n/XN0 Y A VSS VSS sg13_lv_nmos w=1.48u/' && {
+    check "ihp: -m -H -B passes a wrong W inside the black box" 0 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_bb_w.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_w"
+    check "ihp: -m -H fails the same W without -B"  1 "$SAK" -m -H -s "$W6/invchain_bb_w.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_w_no"
+}
+mutate bbpins "$W6/invchain_bb.spice" "$W6/invchain_bb_pins.spice" 's/^Xi1 Y n1 /Xi1 n1 Y /' &&
+    check "ihp: -m -H -B fails swapped pins of a black box" 1 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_bb_pins.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_pins"
+# a black box is compared by its pin names, so a pin renamed in one netlist fails
+mutate bbren "$W6/invchain_bb.spice" "$W6/invchain_bb_ren.spice" 's/^\(\.subckt sg13g2_inv_1 .*\) A /\1 IN /' &&
+    check "ihp: -m -H -B fails a renamed pin of a black box" 1 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_bb_ren.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_ren"
+# -D: Magic writes w and l of a diode in the order of its orientation. In the antenna cell turned by 90 degrees it writes them for
+# dpantenna the other way round than the library netlist, and -D gives both netlists the longer side as w.
+mutate rename "$D/sg13g2_antennanp.spice" "$W6/antennanp_r90.spice" 's/^\.subckt sg13g2_antennanp /.subckt antennanp_r90 /' && {
+    check "ihp: -m turned antenna diodes fail without -D" 1 "$SAK" -m -s "$W6/antennanp_r90.spice" -l "$D/antennanp_r90.gds" -c antennanp_r90 -w "$W6/ant"
+    check "ihp: -m -D dantenna,dpantenna"           0 "$SAK" -m -D dantenna,dpantenna -s "$W6/antennanp_r90.spice" -l "$D/antennanp_r90.gds" -c antennanp_r90 -w "$W6/ant_d"
+    check "ihp: -m -D names the model it swaps"     1 "$SAK" -m -D dantenna -s "$W6/antennanp_r90.spice" -l "$D/antennanp_r90.gds" -c antennanp_r90 -w "$W6/ant_one"
+    check "ihp: -m -D on the cell as drawn"         0 "$SAK" -m -D dantenna,dpantenna -s "$D/sg13g2_antennanp.spice" -l "$D/sg13g2_antennanp.gds" -c sg13g2_antennanp -w "$W6/ant_c"
+    check "ihp: -m -D warns about a model of neither netlist" 0 bash -c "'$SAK' -m -D dantenna,dpantenna,nosuchdiode -s '$W6/antennanp_r90.spice' -l '$D/antennanp_r90.gds' -c antennanp_r90 -w '$W6/ant_x' > '$W6/ant_x.log' 2>&1 && grep -q 'no diode of the model <nosuchdiode>' '$W6/ant_x.log'"
+}
+# -D on D cards, the form of a CDL netlist, which Netgen matches with the X cards Magic writes
+mutate dcard "$W6/antennanp_r90.spice" "$W6/antennanp_r90_d.spice" 's/^XD\([01]\) /D\1 /' && {
+    check "ihp: -m turned diodes as D cards fail without -D" 1 "$SAK" -m -s "$W6/antennanp_r90_d.spice" -l "$D/antennanp_r90.gds" -c antennanp_r90 -w "$W6/antd"
+    check "ihp: -m -D on D cards"                   0 "$SAK" -m -D dantenna,dpantenna -s "$W6/antennanp_r90_d.spice" -l "$D/antennanp_r90.gds" -c antennanp_r90 -w "$W6/antd_d"
+}
+# -N: a setup file that deletes the W comparison of sg13_lv_nmos lets an NMOS of twice the W pass, so it comes after the PDK setup
+printf '%s\n' 'catch {property "-circuit1 sg13_lv_nmos" delete w}' 'catch {property "-circuit2 sg13_lv_nmos" delete w}' > "$W6/nmos_no_w.tcl"
+mutate nmosw "$D/$CELL.spice" "$W6/nmos_w.spice" 's/^XN0 Y A VSS VSS sg13_lv_nmos w=740.00n/XN0 Y A VSS VSS sg13_lv_nmos w=1.48u/' && {
+    check "ihp: -m NMOS of twice the W fails"       1 "$SAK" -m -s "$W6/nmos_w.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/nw"
+    check "ihp: -m -N without the W comparison"     0 "$SAK" -m -N "$W6/nmos_no_w.tcl" -s "$W6/nmos_w.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/nw_n"
+}
+# an error in the -N file, which Netgen only warns about in its log, fails the run
+printf '%s\n' 'error boom' > "$W6/broken.tcl"
+check "ihp: -m -N with an error in the file fails"  1 "$SAK" -m -N "$W6/broken.tcl" -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/nb"
+check "ihp: --json -m -N with an error gives findings with a note" 0 bash -c "PATH='$(dirname "$SAK")':\"\$PATH\" '$SAK' --json -m -N '$W6/broken.tcl' -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W6/nb_json' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"findings\" and any(\"-N file\" in n for n in o.get(\"notes\", []))))'"
 # guards of the new options, and -b dropping the engine of an option
 check "guard: -H without Magic"                     3 "$SAK" -k -H -s "$D/invchain.cdl" -l "$D/invchain.gds" -c invchain -w "$W6/g"
 check "guard: -J without KLayout"                   3 "$SAK" -m -J VSS,VSS2 -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
@@ -304,7 +383,22 @@ check "guard: -F name with a blank"                 3 "$SAK" -m -F "inv_psd, x" 
 check "guard: -F name with a backslash"             3 "$SAK" -m -F 'inv_psd\' -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
 check "guard: -F pattern matches the top cell"      3 "$SAK" -m -F "invchain*" -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
 check "guard: -F with a MAG layout"                 7 "$SAK" -m -F x -s "$D/$CELL.spice" -l "$D/$CELL.mag" -c "$CELL" -w "$W6/g"
+check "guard: -B without Magic"                     3 "$SAK" -k -B sg13g2_inv_1 -s "$D/invchain.cdl" -l "$D/invchain.gds" -c invchain -w "$W6/g"
+check "guard: -B with an empty name"                3 "$SAK" -m -B sg13g2_inv_1, -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
+check "guard: -D with a blank"                      3 "$SAK" -m -D "dantenna, dpantenna" -s "$D/invchain.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
+check "guard: -B with a Verilog netlist"            7 "$SAK" -m -B sg13g2_inv_1 -s "$D/invchain.v" -l "$D/invchain.gds" -c invchain -w "$W6/g"
+check "guard: -B cell in neither netlist"           3 "$SAK" -m -H -B no_such_cell -s "$W6/invchain_bb.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g_bb"
+check "guard: a repeated -B checks every name"      3 "$SAK" -m -H -B no_such_cell -B sg13g2_inv_1 -s "$W6/invchain_bb.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g_bb2"
+check "guard: -B without -H"                        3 "$SAK" -m -B sg13g2_inv_1 -s "$W6/invchain_bb.spice" -l "$D/invchain.gds" -c invchain -w "$W6/g"
+check "guard: -N file not found"                    0 bash -c "'$SAK' -m -N '$W6/missing.tcl' -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W6/g' > '$W6/n_missing.log' 2>&1; [ \$? -eq 2 ] && grep -q -- '-N file <.*missing.tcl> not found' '$W6/n_missing.log'"
+: > "$W6/brace{d}.tcl"
+check "guard: -N path with a brace"                 3 "$SAK" -m -N "$W6/brace{d}.tcl" -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/g"
+mkdir -p "$W6/dir{b}"
+: > "$W6/dir{b}/x.tcl"
+check "guard: -N in a directory with a brace"       3 bash -c "cd '$W6/dir{b}' && '$SAK' -m -N x.tcl -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W6/g'"
+check "guard: -N given twice"                       3 "$SAK" -m -N "$W6/nmos_no_w.tcl" -N "$W6/nmos_no_w.tcl" -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W6/g"
 check "ihp: -b CDL drops Magic and ignores -H"      0 bash -c "'$SAK' -b -H -s '$D/invchain.cdl' -l '$D/invchain.gds' -c invchain -w '$W6/b_h' > '$W6/b_h.log' 2>&1 && grep -q 'so they are ignored' '$W6/b_h.log'"
+check "ihp: -b CDL drops Magic and ignores -B, -D and -N" 0 bash -c "'$SAK' -b -B sg13g2_inv_1 -D dantenna -N '$W6/nmos_no_w.tcl' -s '$D/invchain.cdl' -l '$D/invchain.gds' -c invchain -w '$W6/b_bdn' > '$W6/b_bdn.log' 2>&1 && grep -q -- '-B, -D and -N apply to Magic+Netgen LVS, which does not run, so they are ignored' '$W6/b_bdn.log'"
 
 # verdict: a stand-in for netgen writes a given report, for results an inverter cannot provoke
 W7=$WORKDIR/ihp_verdict
@@ -327,6 +421,7 @@ verdict "match"                            0 $'Final result: Circuits match uniq
 verdict "match with port errors"           1 'Final result: Circuits match uniquely with port errors.'
 verdict "no match"                         1 'Final result: Netlists do not match.'
 verdict "failed pin matching"              1 'Final result: Top level cell failed pin matching.'
+verdict "subcell failed matching"          1 'Final result: Subcell(s) failed matching.'
 verdict "property errors in the top cell"  1 $'Final result: Circuits match uniquely.\nProperty errors were found.'
 verdict "property errors in a subcell"     1 $'Final result: Circuits match uniquely.\n.\n\nThe following cells had property errors:\n sg13_lv_nmos'
 verdict "report without a final result"    1 $'Subcircuit summary:\nNetlists match uniquely.'
@@ -445,6 +540,15 @@ replay "the whole report of the wrapper run"            0 "$REP"
 replay "a report cut off after the pair of the top cell"  1 "$W9/cut_after_top.lvsdb"
 replay "a report without the pair of the top cell"      1 "$W9/other_top.lvsdb"
 replay "a report cut off before the pair of the top cell" 1 "$W9/cut_before_top.lvsdb"
+# error entries before the first pair belong to no circuit and print on one line: a line break, a tab and a control byte as a blank, octal UTF-8 bytes decoded
+cat > "$W9/log_entry.txt" <<'EOF'
+ L(
+  M(E B('Circuits other and OTHER could not be compared because the following subcircuits failed to compare:\n  B: INV'))
+  M(E B('Net a\tb\001c \\x\303\244'))
+ )
+EOF
+awk -v f="$W9/log_entry.txt" '{ print } /^Z\(/ && !d { while ((getline l < f) > 0) print l; d = 1 }' "$REP" > "$W9/log_entry.lvsdb"
+check "verdict -W: entries before the first pair fail and print unescaped on one line" 0 bash -c "env PATH='$W9/bin':\"\$PATH\" KLAYOUT_REPORT='$W9/log_entry.lvsdb' '$SAK' -k -W -s '$W6/invchain_wrap.cdl' -l '$DIR/ihp-sg13g2/invchain_wrap.gds' -c invchain_wrap -w '$W9' > '$W9/log_entry.log' 2>&1; [ \$? -eq 1 ] && grep -q -F 'not matched: Circuits other and OTHER could not be compared because the following subcircuits failed to compare: B: INV' '$W9/log_entry.log' && grep -q -F 'not matched: Net a b c \x' '$W9/log_entry.log' && ! grep -q 303244 '$W9/log_entry.log'"
 
 # ============================================================================
 # sky130A

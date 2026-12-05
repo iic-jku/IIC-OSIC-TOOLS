@@ -21,7 +21,7 @@
   commit: 23c3867bb9c227ec395e2812b318379ffb9a0df9
 - name: door
   repo: https://github.com/IHP-GmbH/Door.git
-  commit: 571994ff1ad83c6a8da71e259596cd4335779881
+  commit: d2b0af077e0e1ca77191a5ef64367a747ff9bd98
 - name: gaw3-xschem
   repo: https://github.com/StefanSchippers/xschem-gaw.git
   commit: 731be0d9c99e33d66ab6ba074fcf598c940fa02d
@@ -30,7 +30,7 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: 4d5ca5c8a53b3528715f1c345cea9d2aa8fe80fa
+  commit: 0b6d0c90b76494b915fcd93d123aec5174094229
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
   commit: c21051d6e5a18b70d0ef7ce398758d7fbec5068e
@@ -42,7 +42,7 @@
   commit: 00da9c3e6ceff056248e3451dd6fd3210d6ceec9
 - name: ics55_openpdk
   repo: https://github.com/ckdur/icsprout55-openpdk.git
-  commit: 04ff90d14151dbf8ef13a99ca8892f2bca86b0db
+  commit: d0f9e151c52a7281b44f6afb6e9af837f5f13c8b
 - name: ics55_pdk
   repo: https://github.com/openecos-projects/icsprout55-pdk.git
   commit: daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e
@@ -58,7 +58,7 @@
   commit: v3.14.2
 - name: kepler-formal
   repo: https://github.com/keplertech/kepler-formal.git
-  commit: 3f1648b8981367ab5656c1d3a287421596e8c606
+  commit: 675ddd26c08374a4b3d0e689411dcc32732ecfcf
 - name: klayout
   repo: https://github.com/KLayout/klayout.git
   commit: v0.30.14-1
@@ -67,10 +67,10 @@
   commit: d77850f6fdeda0cc77ed643f7608c7a335813903
 - name: magic
   repo: https://github.com/rtimothyedwards/magic.git
-  commit: 8.3.709
+  commit: 8.3.710
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
-  commit: 1.5.334
+  commit: 1.5.335
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
   commit: 2b232794234460b7190afea2f6b5ccc167692471
@@ -92,13 +92,13 @@
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
 - name: openems
   repo: https://github.com/thliebig/openEMS-Project.git
-  commit: f1d021db79acbd644ebcc899247bec72d0f55f9d
+  commit: 13a54ec06eeb4d1e9fde15c253900ea591df006c
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 0871276170dbc87193d9e3f02e3a1cadc6c70f9e
+  commit: d7fe768b690db33318f16b39bffacec501ded624
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
-  commit: 03ced472cd6d56726e79c47b1a3f4c5e5be058d7
+  commit: 0a50d3f18e509052c9fc29a717d82c33e21db406
 - name: openroad-librelane
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
   commit: c4d317e4fa2398b9880920a1411c20258a2175a9
@@ -121,7 +121,7 @@
   commit: 2d12005ab9703ff60603d7ae91dca254939e671f
 - name: pyopus
   repo: https://codeberg.org/arpadbuermen/PyOPUS.git
-  commit: 3927d764224f09bc655549a2ffe523e31430fd88
+  commit: 94472f7e4073985f62bcdfae1b538d4a91f268d1
 - name: qflow
   repo: https://github.com/RTimothyEdwards/qflow.git
   commit: 52ecda1053bcbd2f6ec88b8379c8179e2a849f7a
@@ -157,10 +157,10 @@
   commit: 668b9a6a1b474f7b5181b5caed915e8d0a1505bd
 - name: spike
   repo: https://github.com/riscv-software-src/riscv-isa-sim.git
-  commit: 5d6a5a45bbd7f1065737ae48fda93f6a7dbf8381
+  commit: 1cdcda27ecbaa9722f3cce1ffeed192a7e1ca99a
 - name: surelog
   repo: https://github.com/chipsalliance/Surelog.git
-  commit: v1.93
+  commit: v1.94
 - name: surfer
   repo: https://gitlab.com/surfer-project/surfer.git
   commit: v0.7.0
