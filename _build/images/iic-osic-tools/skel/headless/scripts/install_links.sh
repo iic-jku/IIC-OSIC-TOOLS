@@ -28,9 +28,13 @@ done
 # Create symlink for Xyce (lowercase)
 ln -s "${TOOLS}"/bin/Xyce "${TOOLS}"/bin/xyce
 
-# Create symlink for GHDL and Slang Yosys plugins
+# Create symlink for GHDL, Slang and checkrtl Yosys plugins
 ln -s "${TOOLS}/ghdl-yosys-plugin/ghdl.so" "${TOOLS}/yosys/share/yosys/plugins/ghdl.so"
 ln -s "${TOOLS}/slang-yosys-plugin/slang.so" "${TOOLS}/yosys/share/yosys/plugins/slang.so"
+ln -s "${TOOLS}/checkrtl-yosys-plugin/checkrtl.so" "${TOOLS}/yosys/share/yosys/plugins/checkrtl.so"
+# checkrtl looks for its black-box models next to the loaded .so (here the
+# plugins directory of the link) and then in the share directory of yosys
+ln -s "${TOOLS}/checkrtl-yosys-plugin/checkrtl_models" "${TOOLS}/yosys/share/yosys/checkrtl_models"
 
 # Install wrapper for eqy so that its plugin lookup resolves correctly
 # eqy derives its plugin directory from the path it was called by (without

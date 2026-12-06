@@ -10,6 +10,9 @@
 - name: bender
   repo: https://github.com/pulp-platform/bender.git
   commit: e80020910fc91fd223dd64a240fd3bd5fb607b9d
+- name: checkrtl-yosys-plugin
+  repo: https://github.com/chipsalliance/uhdm2rtlil.git
+  commit: aa96586e8a85835e168483429a111b11f25a84d6
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
