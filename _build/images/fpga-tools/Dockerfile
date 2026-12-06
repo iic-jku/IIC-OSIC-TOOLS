@@ -11,8 +11,8 @@ ARG FPGA_NAME="fpga"
 ARG ICESTORM_REPO_URL="https://github.com/YosysHQ/icestorm.git"
 ARG ICESTORM_REPO_COMMIT="00da9c3e6ceff056248e3451dd6fd3210d6ceec9"
 ARG PRJTRELLIS_REPO_URL="https://github.com/YosysHQ/prjtrellis.git"
-ARG PRJTRELLIS_REPO_COMMIT="2d12005ab9703ff60603d7ae91dca254939e671f"
+ARG PRJTRELLIS_REPO_COMMIT="40ce64597a881040964a1f737af36f2dd351d4df"
 ARG NEXTPNR_REPO_URL="https://github.com/YosysHQ/nextpnr.git"
-ARG NEXTPNR_REPO_COMMIT="2b232794234460b7190afea2f6b5ccc167692471"
+ARG NEXTPNR_REPO_COMMIT="ff473630dce6f4bd4859f1bdff397eec428ab160"
 RUN --mount=type=bind,source=images/fpga-tools,target=/images/fpga-tools \
     bash /images/fpga-tools/scripts/install.sh

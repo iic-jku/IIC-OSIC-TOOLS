@@ -64,7 +64,7 @@ pip3 install $PIP_FLAGS \
 	edalize==0.6.8 \
 	fault-dft==0.9.4 \
 	fusesoc==2.4.7 \
-	gds2palace==0.13.1 \
+	gds2palace==0.13.2 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
@@ -76,7 +76,7 @@ pip3 install $PIP_FLAGS \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.0.dev8 \
-	najaeda==0.8.4 \
+	najaeda==0.8.5 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \
 	pyrtl==1.0.3 \
@@ -85,7 +85,7 @@ pip3 install $PIP_FLAGS \
 	qutip==5.3.1 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
-	setupEM==0.21.0 \
+	setupEM==0.21.1 \
 	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.1 \
 	snp2le==0.2.2 \
