@@ -54,6 +54,11 @@ pip3 install $PIP_FLAGS --ignore-installed \
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
+#
+# mpi4py is the MPI backend of PyOPUS (pyopus.parallel.mpi). images/pyopus
+# leaves it out of its prefix, because base-dev has python3-mpi4py as a
+# dependency of python3-vtk9, which base lacks. The wheel loads the image's
+# Open MPI.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -76,6 +81,7 @@ pip3 install $PIP_FLAGS \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.0.dev8 \
+	mpi4py==4.1.2 \
 	najaeda==0.8.5 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \

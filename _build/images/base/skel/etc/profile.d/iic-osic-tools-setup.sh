@@ -101,6 +101,16 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # when bumping librelane.
     export _LLN_OVERRIDE_OPENROAD="${_LLN_OVERRIDE_OPENROAD:-${TOOLS}/openroad-librelane/bin/openroad}"
 
+    # PyOPUS starts MPI jobs only from a directory below one listed here, and
+    # without it takes $HOME alone, which leaves out the designs folder.
+    export PARALLEL_MIRRORED_STORAGE="${PARALLEL_MIRRORED_STORAGE:-${DESIGNS:-/foss/designs}:$HOME:/tmp}"
+
+    # Open MPI refuses to start as root, the default user of start_shell.sh
+    if [ "$(id -u)" = 0 ]; then
+        export OMPI_ALLOW_RUN_AS_ROOT="${OMPI_ALLOW_RUN_AS_ROOT:-1}"
+        export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM="${OMPI_ALLOW_RUN_AS_ROOT_CONFIRM:-1}"
+    fi
+
     # Enable ngspice co-simulation with VHDL
     export CPATH="${TOOLS}/ghdl/include:${TOOLS}/ghdl/include/ghdl:${CPATH}"
     export LIBRARY_PATH="${TOOLS}/ghdl/lib:${LIBRARY_PATH}"
