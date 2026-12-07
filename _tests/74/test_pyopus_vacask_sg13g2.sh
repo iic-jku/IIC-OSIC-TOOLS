@@ -29,11 +29,6 @@ cd "$WORKDIR" || exit 1
 # shellcheck source=/dev/null
 source sak-pdk-script.sh ihp-sg13g2 > /dev/null
 
-# Every VACASK run would start one OpenBLAS thread per core (up to 64), which
-# took 25 times the CPU time of one thread on a 72-core host
-# (https://codeberg.org/arpadbuermen/PyOPUS/issues/15)
-export OPENBLAS_NUM_THREADS=1
-
 # The demo's .vacaskrc.toml points VACASK at the PDK's VACASK models
 cp "$DEMO"/definitions.py "$DEMO"/miller.inc "$DEMO"/topdc.inc "$DEMO"/toprr.inc "$DEMO"/.vacaskrc.toml . || ERROR=1
 

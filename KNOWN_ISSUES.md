@@ -180,7 +180,6 @@ pip3 install --user --break-system-packages pyvista pyvistaqt
 
 ### PyOPUS Runs Over MPI
 
-- Every `vacask` run starts one OpenBLAS thread per CPU core (up to 64). With many MPI ranks this overloads the host: the `ihp-sg13g2` Miller OTA demo with `mpirun -n 32` drove a 72-core host to load 834. Set `export OPENBLAS_NUM_THREADS=1` before `mpirun`, which kept the same run at load 32 until it finished in 309 s. See <https://codeberg.org/arpadbuermen/PyOPUS/issues/15>.
 - PyOPUS copies everything in the folder a run starts from to each worker. Start it from a folder of its own: started in `/tmp` itself, the copy stops on Open MPI's files there and the run hangs. Copy a demo with `cp -r` to keep its hidden `.vacaskrc.toml`.
 - In a shell opened with `docker exec`, a user ID without a passwd entry cannot import `pyopus.parallel` (`KeyError: 'getpwuid(): uid not found'`). Run PyOPUS in a shell of the start scripts, or through the container's entrypoint (`docker run ... -s <command>`). See <https://codeberg.org/arpadbuermen/PyOPUS/issues/15>.
 
