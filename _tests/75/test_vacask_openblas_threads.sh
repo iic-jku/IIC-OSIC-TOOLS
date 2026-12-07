@@ -23,8 +23,8 @@ WORKDIR=${RUNS_DIR}/${RAND}/75
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-# OMP_NUM_THREADS and GOTO_NUM_THREADS limit OpenBLAS too
-unset OPENBLAS_NUM_THREADS GOTO_NUM_THREADS OMP_NUM_THREADS
+# all of these change the thread count of OpenBLAS or of nproc
+unset OPENBLAS_NUM_THREADS OPENBLAS_DEFAULT_NUM_THREADS GOTO_NUM_THREADS \n    OMP_NUM_THREADS OMP_THREAD_LIMIT
 
 cat > rc.sim <<'EOF'
 RC transient long enough to sample its threads
@@ -107,6 +107,13 @@ check "caller's value" "$(( NPROC < 2 ? 1 : 2 ))" 2 OPENBLAS_NUM_THREADS=2
 # -b raises the count, -b 0 leaves it to OpenBLAS (one per CPU, up to 64)
 check "-b 2" 2 1 -- -b 2
 check "-b 0" "$(( NPROC < 64 ? NPROC : 64 ))" unset -- -b 0
+check "--blas-ncpu 0" "$(( NPROC < 64 ? NPROC : 64 ))" unset -- --blas-ncpu 0
+
+# the wrapper also runs without $TOOLS
+if ! env -i "$(command -v vacask)" -h > /dev/null 2>&1; then
+    echo "[ERROR] vacask does not start with an empty environment (env -i)."
+    ERROR=1
+fi
 
 if [ $ERROR -eq 1 ]; then
     echo "[ERROR] Test <VACASK OpenBLAS threads> FAILED."
