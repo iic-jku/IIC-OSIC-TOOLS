@@ -32,7 +32,7 @@ For source, information see: https://github.com/iic-jku/iic-osic-tools
 # shellcheck disable=SC1091
 source "$STARTUPDIR/scripts/generate_container_user.sh"
 # shellcheck disable=SC1091
-source "$HOME/.bashrc"
+source /etc/profile.d/iic-osic-tools-setup.sh
 
 # if the first parameter is `skip`:
 if [[ $1 == "-s" || $1 == "--skip" ]]; then

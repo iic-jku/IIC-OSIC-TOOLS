@@ -97,13 +97,16 @@ exec -a "$0" "${TOOLS}/surfer/bin/surfer" "$@"' > "${TOOLS}"/bin/surfer
 chmod +x "${TOOLS}"/bin/surfer
 
 # Install wrappers for the tools living in Python venvs (skipped by the symlink
-# loop above). The container exports a global PYTHONPATH seeded with the system
-# interpreter's sys.path, and PYTHONPATH always precedes a venv's own
-# site-packages -- so venv-pinned dependencies are shadowed by the system ones.
-# CharLib requires the PySpice fork (git+https://github.com/infinitymdm/PySpice)
-# which provides top-level PySpice.Circuit/.Simulator/.Unit; without unsetting
-# PYTHONPATH it imports the system PySpice 1.5 instead and every run dies with
-# "AttributeError: module 'PySpice' has no attribute 'Circuit'".
+# loop above). The tool module paths are registered by a .pth file in the
+# system interpreter (see install_python_paths.sh), and a
+# --system-site-packages venv appends them after its own site-packages, so
+# venv-pinned dependencies normally win. A caller-supplied PYTHONPATH is the
+# exception: it precedes the venv, so with the system PySpice 1.5 on it,
+# CharLib imports that instead of its pinned PySpice fork
+# (git+https://github.com/infinitymdm/PySpice, which provides top-level
+# PySpice.Circuit/.Simulator/.Unit) and every run dies with "AttributeError:
+# module 'PySpice' has no attribute 'Circuit'". The wrapper unsets PYTHONPATH
+# for the venv interpreter.
 for venvbin in charlib cir2py; do
     rm -f "${TOOLS}/bin/${venvbin}"
     # shellcheck disable=SC2016

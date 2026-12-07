@@ -1,0 +1,5 @@
+[Default Applications]
+WebBrowser=debian-sensible-browser
+MailReader=thunderbird
+TerminalEmulator=xfce4-terminal
+FileManager=thunar

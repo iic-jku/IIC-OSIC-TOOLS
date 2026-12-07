@@ -721,8 +721,9 @@ if [ "$RUN_MAGIC" -eq 1 ] && [ "$VERILOG_MODE" -eq 0 ]; then
 		echo "[INFO] Extracting SPICE netlist from schematic <$CELL_SCH>..."
 		RESDIR_TCL=$(printf '%s' "$RESDIR" | sed 's/[][\\$"]/\\&/g')
 		XSCHEMTCL="set spiceprefix 1; set lvs_netlist 0; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_magic.spice; xschem netlist"
+		# the system xschemrc loads the PDK, so an empty explicit rc keeps project/user startup files from affecting the LVS netlist
 		xschem -s -r -x -q \
-			--rcfile "$PDK_ROOT/$PDK/libs.tech/xschem/xschemrc" \
+			--rcfile /dev/null \
 			--command "$XSCHEMTCL" \
 			"$CELL_SCH" \
 			> /dev/null 2> /dev/null
@@ -764,7 +765,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		RESDIR_TCL=$(printf '%s' "$RESDIR" | sed 's/[][\\$"]/\\&/g')
 		XSCHEMTCL_KLAYOUT="set spiceprefix 1; set lvs_netlist 1; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_klayout.cdl; xschem netlist"
 		xschem -s -r -x -q \
-			--rcfile "$PDK_ROOT/$PDK/libs.tech/xschem/xschemrc" \
+			--rcfile /dev/null \
 			--command "$XSCHEMTCL_KLAYOUT" \
 			"$CELL_SCH" \
 			> /dev/null 2> /dev/null

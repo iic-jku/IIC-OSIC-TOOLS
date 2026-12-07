@@ -35,9 +35,10 @@ ln -s "$TOOLS/$PYOPUS_NAME/local/bin" "$TOOLS/$PYOPUS_NAME/bin"
 # PyOPUS ports itself to PySide6 since 92a5ab0 and pulls in the full PySide6
 # (Addons, WebEngine, Pdf). The image already ships PySide6 through
 # install_eda.sh, trimmed to PySide6-Essentials, which covers the QtCore,
-# QtGui and QtWidgets that PyOPUS imports. Drop the duplicate from the prefix,
-# which PYTHONPATH would put ahead of the image's copy, together with its
-# pyside6-* entry points, which install_links.sh would link into $TOOLS/bin.
+# QtGui and QtWidgets that PyOPUS imports. Drop the duplicate from the
+# prefix, which the system .pth would register behind the image's copy, and
+# its pyside6-* entry points, which install_links.sh would link into
+# $TOOLS/bin.
 PYOPUS_SITE=$(find "$TOOLS/$PYOPUS_NAME" -type d -name dist-packages | head -1)
 [ -n "$PYOPUS_SITE" ] || { echo "[ERROR] PyOPUS dist-packages not found"; exit 1; }
 echo "[INFO] Removing the PySide6 copy pulled in by PyOPUS"

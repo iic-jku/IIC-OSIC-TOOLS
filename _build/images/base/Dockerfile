@@ -40,9 +40,6 @@ ENV HOME=/headless \
 # OpenMPI >= 5 the knob is called OMPI_MCA_btl_sm_single_copy_mechanism.
 ENV OMPI_MCA_btl_vader_single_copy_mechanism=none
 
-# Copy base skeleton into image
-COPY images/base/skel /
-
 RUN --mount=type=bind,source=images/base,target=/images/base \
     bash /images/base/scripts/00_base_install.sh && \
     bash /images/base/scripts/01_base_setup.sh && \
@@ -57,15 +54,24 @@ RUN --mount=type=bind,source=images/base,target=/images/base \
     bash /images/base/scripts/72_install_adms.sh && \
     bash /images/base/scripts/80_install_apps.sh && \
     bash /images/base/scripts/99_base_finalize.sh && \
-    rm -rf *.usr-is-merged && \
-    chmod -R 755 /dockerstartup && \
+    rm -rf *.usr-is-merged
+
+# Copy base skeleton into image. This MUST stay after the install RUN above: dpkg owns
+# several of these system paths (xfconf channel files, helpers.rc, the xiccd autostart
+# entry), so an earlier COPY would be overwritten with packaged defaults.
+COPY images/base/skel /
+
+RUN chmod -R 755 /dockerstartup && \
     chmod 644 /etc/profile.d/iic*.sh && \
     chmod -R 777 /headless && \
-    find /headless -type f -not -name "*.sh" -exec chmod 666 {} \;
+    find /headless -type f -not -name "*.sh" -exec chmod 666 {} \; && \
+    # Normalize build-context modes on the system paths the skel now ships: COPY carries the build host's umask, so a 027 umask would leave them unreadable for non-root users.
+    chmod -R a+rX /etc/xdg /usr/share/iic-osic-tools && \
+    chmod 644 /etc/pip.conf
 
 # Rebrand the noVNC web assets. This MUST stay after the RUN above: 80_install_apps.sh wipes
 # and repopulates /usr/share/novnc from the upstream release, and would overwrite anything
-# placed there by the `COPY images/base/skel /` near the top of this file.
+# placed there by the `COPY images/base/skel /` earlier in this file.
 # index.html is the redirect page written by 80_install_apps.sh; it declares no icons at all,
 # so the root URL falls back to /favicon.ico (it also carries its own branded <title>, and so
 # is not part of the title substitution below). vnc.html, which it redirects to, declares a

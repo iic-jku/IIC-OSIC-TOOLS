@@ -28,7 +28,8 @@ mkdir -p "${TOOLS}/${XEZIM_NAME}/bin" "${TOOLS}/${XEZIM_NAME}/share/cocotb"
 cp target/release/xezim "${TOOLS}/${XEZIM_NAME}/bin"
 # DPI and VPI headers and the UVM DPI driver (uvm_dpi_xezim.cc)
 cp -r include "${TOOLS}/${XEZIM_NAME}/include"
-# cocotb runner backend, put on PYTHONPATH by iic-osic-tools-setup.sh
+# cocotb runner backend, registered in the system Python via a .pth file
+# (skel/headless/scripts/install_python_paths.sh of the final image)
 cp contrib/cocotb/xezim_runner.py "${TOOLS}/${XEZIM_NAME}/share/cocotb"
 
 echo "${XEZIM_NAME} ${XEZIM_REPO_COMMIT}" > "${TOOLS}/${XEZIM_NAME}/SOURCES"
