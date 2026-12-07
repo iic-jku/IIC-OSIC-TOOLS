@@ -31,6 +31,7 @@ source sak-pdk-script.sh ihp-sg13g2 > /dev/null
 
 # Every VACASK run would start one OpenBLAS thread per core (up to 64), which
 # took 25 times the CPU time of one thread on a 72-core host
+# (https://codeberg.org/arpadbuermen/PyOPUS/issues/15)
 export OPENBLAS_NUM_THREADS=1
 
 # The demo's .vacaskrc.toml points VACASK at the PDK's VACASK models
@@ -117,6 +118,7 @@ if __name__ == "__main__":
     except BaseException:
         # The MPI workers keep waiting for jobs after an exception here, and
         # the job would hang, so end every rank
+        # (https://codeberg.org/arpadbuermen/PyOPUS/issues/15)
         traceback.print_exc()
         sys.stdout.flush()
         from mpi4py import MPI as mpi
