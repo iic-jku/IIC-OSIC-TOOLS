@@ -4,9 +4,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test that vacask runs with one OpenBLAS thread unless the caller sets
-# OPENBLAS_NUM_THREADS. Without the wrapper of install_links.sh, the image's
-# pthread OpenBLAS keeps one thread per core (up to 64) for the whole run. The
-# thread count is sampled from /proc while a transient runs.
+# OPENBLAS_NUM_THREADS or -b. Without the wrapper of install_links.sh, the
+# image's pthread OpenBLAS keeps one thread per logical CPU (up to 64) for the
+# whole run. The thread count is sampled from /proc while a transient runs.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -45,10 +45,16 @@ control
 endc
 EOF
 
-# Run vacask with the environment given as arguments, print the largest thread
-# count, the number of samples and the OPENBLAS_NUM_THREADS the process saw
+# probe [VAR=value ...] [-- vacask options]: run vacask, print the largest
+# thread count, the number of samples and the OPENBLAS_NUM_THREADS it saw
 probe() {
-    env "$@" vacask --no-output -qp rc.sim > vacask.log 2>&1 &
+    local envs=()
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do
+        envs+=("$1")
+        shift
+    done
+    [ "${1:-}" = -- ] && shift
+    env "${envs[@]}" vacask "$@" --no-output -qp rc.sim > vacask.log 2>&1 &
     local pid=$! max=0 seen=0 blas="" n st key val
     while [ -r "/proc/$pid/status" ]; do
         # skip the samples taken while the wrapper script still runs
@@ -79,7 +85,7 @@ probe() {
     echo "$max $seen ${blas:-unset}"
 }
 
-# check <label> <expected threads> <expected OPENBLAS_NUM_THREADS> <env...>
+# check <label> <expected threads> <expected OPENBLAS_NUM_THREADS> [probe args]
 check() {
     local label=$1 want_n=$2 want_blas=$3 max seen blas
     shift 3
@@ -94,9 +100,13 @@ check() {
     fi
 }
 
+NPROC=$(nproc)
 check "default" 1 1
 # a value set by the caller is kept, OpenBLAS caps it at the CPU count
-check "caller's value" "$(( $(nproc) < 2 ? 1 : 2 ))" 2 OPENBLAS_NUM_THREADS=2
+check "caller's value" "$(( NPROC < 2 ? 1 : 2 ))" 2 OPENBLAS_NUM_THREADS=2
+# -b raises the count, -b 0 leaves it to OpenBLAS (one per CPU, up to 64)
+check "-b 2" 2 1 -- -b 2
+check "-b 0" "$(( NPROC < 64 ? NPROC : 64 ))" unset -- -b 0
 
 if [ $ERROR -eq 1 ]; then
     echo "[ERROR] Test <VACASK OpenBLAS threads> FAILED."

@@ -28,9 +28,9 @@ WORKDIR=${RUNS_DIR}/${RAND}/37
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-# the binary itself, $TOOLS/bin/vacask is a wrapper script
-VACASK=$TOOLS/vacask/bin/vacask
-MODDIR=$(dirname "$VACASK")/../lib/vacask/mod
+# run by its path below, $TOOLS/bin/vacask is a wrapper script
+VACASK=$(command -v vacask)
+MODDIR=$TOOLS/vacask/lib/vacask/mod
 
 # 1. vacask compiles a .va file when $TOOLS/bin is not on PATH.
 cat > compile.sim << 'EOF'
