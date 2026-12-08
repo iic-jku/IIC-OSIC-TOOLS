@@ -75,18 +75,21 @@ EXPECTED = {
     "ihp-sg13g2": {
         # 34 until the PDK bump of 2026-08 added cmomi, moscap_n and moscap_p,
         # 37 until cap_cmomf, the metal fringe MoM capacitor, landed on
-        # 2026-08-11, 38 until chipText (upstream d8261b7f, 2026-09-07).
-        # SG13_dev registers 38, SG13_native_pcell_lib adds Via.
-        "count": 39,
+        # 2026-08-11, 38 until chipText (upstream d8261b7f, 2026-09-07), 39
+        # until lvsres (IHP-Open-PDK#1121 through iic-jku/IHP-Open-PDK#81,
+        # 2026-12-06).
+        # SG13_dev registers 39, SG13_native_pcell_lib adds Via.
+        "count": 40,
         "known_bad": {},
     },
     "ihp-sg13cmos5l": {
         # 24 until the PDK gained cap_cmomf and guard_ring on 2026-08-11,
         # 26 until chipText (upstream d8261b7f, 2026-09-07, which added the
         # PCell to both IHP PDKs at once), 27 until moscap_n and moscap_p
-        # (upstream IHP-Open-PDK#1272, merged 2026-11-06).
-        # SG13_dev registers 28, SG13_native_pcell_lib adds Via.
-        "count": 29,
+        # (upstream IHP-Open-PDK#1272, merged 2026-11-06), 29 until lvsres
+        # (iic-jku/IHP-Open-PDK#81, 2026-12-06).
+        # SG13_dev registers 29, SG13_native_pcell_lib adds Via.
+        "count": 30,
         "known_bad": {},
     },
 }
