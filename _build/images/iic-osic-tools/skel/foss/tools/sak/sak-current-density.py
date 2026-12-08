@@ -185,6 +185,12 @@ except ImportError as _exc:
     sak_json.fail(TOOL, f"missing Python module: {_exc}", "--json" in sys.argv[1:])
 
 TILE_UM = 20.0  # the report keeps the worst section per conductor, direction and tile of this size
+SOLVE_DIGITS = 9  # decimals kept of a ratio or drop (mV): the solve leaves noise of about 1e-15 that differs by CPU
+
+
+def solved_ratio(current_ma: float, limit_ma: float) -> float:
+    """current / limit, rounded so that equal sections tie and a ratio at a threshold gets one verdict everywhere."""
+    return round(current_ma / limit_ma, SOLVE_DIGITS)
 
 
 class BudgetError(Exception):
@@ -641,7 +647,7 @@ def rate_pins(ext, case, rated: list) -> None:
         half = ext.to_dbu(0.5)
         x, y = pin["point"]
         row = {"element": "pin", "layer": f"{pin['cell']}/{pin['pin']}", "width_um": None, "cuts": None,
-               "current_ma": ma, "limit_ma": pin["limit_ma"], "ratio": ma / pin["limit_ma"],
+               "current_ma": ma, "limit_ma": pin["limit_ma"], "ratio": solved_ratio(ma, pin["limit_ma"]),
                "box": pya.Box(x - half, y - half, x + half, y + half)}
         case.rows.append(row)
         pin["case"], pin["row"] = case, row
@@ -1471,7 +1477,7 @@ class Mesh:
 
         for inj, idx in groups:
             if len(idx):
-                mv = float(np.abs(volt[alias[idx]]).max()) * 1e3
+                mv = round(float(np.abs(volt[alias[idx]]).max()) * 1e3, SOLVE_DIGITS)
                 case.ir_mv[inj.what] = max(case.ir_mv.get(inj.what, 0.0), mv)
                 # keyed by instance, so that its loads on a supply and a ground net meet in an ir_drop limit
                 key = ("inst", inj.inst) if inj.inst is not None else ("load", case.net.index, inj.what)
@@ -1521,7 +1527,8 @@ class Mesh:
         for span in spans:
             hit = None if span is None else \
                 (px >= span.left) & (px <= span.right) & (py >= span.bottom) & (py <= span.top)
-            found.append(float(np.abs(volt[hit]).max()) * 1e3 if hit is not None and hit.any() else None)
+            found.append(round(float(np.abs(volt[hit]).max()) * 1e3, SOLVE_DIGITS) if hit is not None and hit.any()
+                         else None)
         return found
 
     @staticmethod
@@ -1548,7 +1555,7 @@ class Mesh:
         width = width_dbu * self.ext.dbu / (math.sqrt(2.0) if slanted else 1.0)
         limit = float(wire_limit(self.ext.conductors[ci]["limit"], width))
         return {"element": "wire", "layer": self.ext.conductors[ci]["name"], "width_um": width, "cuts": None,
-                "current_ma": current, "limit_ma": limit, "ratio": current / limit, "box": box}
+                "current_ma": current, "limit_ma": limit, "ratio": solved_ratio(current, limit), "box": box}
 
     def _h_sections(self, current, hs, hcol, hlen, unions) -> list:
         """Sections on the vertical pixel lines: links joined by the cut line passing from slice to slice."""
@@ -1642,7 +1649,7 @@ class Mesh:
             rows.append({"element": "cut", "layer": spec["name"], "width_um": None,
                          "cuts": sum(ext.cut_neq[c] for c in members),
                          "current_ma": per_cut[worst], "limit_ma": spec["imax"],
-                         "ratio": per_cut[worst] / spec["imax"], "box": box})
+                         "ratio": solved_ratio(per_cut[worst], spec["imax"]), "box": box})
         return rows
 
 
