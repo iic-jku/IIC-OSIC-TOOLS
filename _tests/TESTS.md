@@ -118,3 +118,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 73       | Yosys `checkrtl` plugin: loads by name, lists its black-box models from the yosys share directory, reports an undriven signal (also as JSON) and none in a clean design |
 | 74       | PyOPUS with VACASK and ihp-sg13g2: the Miller OTA demo in two corners on MPI workers (`mpi4py`), with `$DESIGNS` and the run dir in `PARALLEL_MIRRORED_STORAGE` |
 | 75       | `vacask` runs a transient with one OpenBLAS thread by default, with the caller's `OPENBLAS_NUM_THREADS` when set, two with `-b 2`, and the count of OpenBLAS itself with `-b 0` and `--blas-ncpu 0`, counted from `/proc` during the run, and it starts with an empty environment |
+| 76       | EZ130 8T standard cells in `ihp-sg13g2` and `ihp-sg13cmos5l`: views present and links intact, each PDK with only the technology LEF of its own metal stack, OpenROAD reads technology LEF, cell LEF and Liberty |

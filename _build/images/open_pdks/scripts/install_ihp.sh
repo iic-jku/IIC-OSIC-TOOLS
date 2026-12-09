@@ -244,8 +244,9 @@ find . -name "*.mdm" -print0 | xargs -0 rm -rf
 # Remove measurement folder to save space
 rm -rf "$PDK_ROOT/$PDK/libs.doc/meas"
 
-# Add ETH Zurich's EZ130 8T standard-cell library as libs.ref/ez130_8t. This
-# runs before the Liberty compression below, which then covers it as well.
+# Add ETH Zurich's EZ130 8T standard-cell library as libs.ref/ez130_8t, in
+# SG13CMOS5L as links into SG13G2 plus its own technology LEF. This runs before
+# the Liberty compression below, which then covers it as well.
 bash "$PDK_SCRIPT_DIR/install_ez130.sh"
 
 # LibreLane PAD_LIBS covers the 1.2 V core corners only, add the 1.5 V ones the
