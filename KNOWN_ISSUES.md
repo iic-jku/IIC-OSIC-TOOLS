@@ -83,10 +83,6 @@ Since image `2026.07` Surfer is started through a wrapper that forces the EGL re
 
 Note that in X11 mode Surfer is software-rendered inside the container and every frame is pushed uncompressed over the X connection, so the VNC mode feels snappier when working with Surfer. If Surfer still crashes on your platform, please file a bug report.
 
-### VACASK Called by Its Full Path
-
-`vacask` in `$TOOLS/bin` limits OpenBLAS to one thread, as VACASK's default `-b 1` intends. A call of `$TOOLS/vacask/bin/vacask` itself, as from PyOPUS with `VACASKHOME` set, skips that wrapper and starts one OpenBLAS thread per logical CPU (up to 64) in every run, which overloads a host running simulations in parallel. Set `export OPENBLAS_NUM_THREADS=1` for such calls, or leave `VACASKHOME` unset.
-
 ### Illegal Instruction (SIGILL) on Apple Silicon
 
 On Apple Silicon the Linux VM that backs the container engine advertises the CPU

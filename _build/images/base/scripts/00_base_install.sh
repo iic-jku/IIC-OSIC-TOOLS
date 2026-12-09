@@ -154,6 +154,7 @@ apt-get -y install \
 	libnss-wrapper \
 	libomp5-18 \
 	libopenblas0 \
+	libopenblas0-openmp \
 	libopenblas0-pthread \
 	libopenmpi-dev \
 	libopenmpi3 \
