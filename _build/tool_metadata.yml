@@ -173,6 +173,9 @@
 - name: svck
   repo: https://github.com/AsFigo/svck.git
   commit: 997b49c20705ca3d99e8c0ebe57d6a7840513bb4
+- name: tr1um_pdk
+  repo: https://github.com/OpenSUSI/TR-1um.git
+  commit: 8b6256e69ba39d26ac042ab1aa810c9955b7ce84
 - name: uv
   repo: https://github.com/astral-sh/uv.git
   commit: 0.13.13

@@ -213,6 +213,18 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
+| OpenSUSI `TR-1um` (Tokai Rika 1 um CMOS) |
+|---|
+
+```bash
+export PDK=TR-1um
+export PDKPATH=$PDK_ROOT/$PDK
+export STD_CELL_LIBRARY=tr1um_os_sc_11t
+export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
+```
+
+[TR-1um](https://github.com/OpenSUSI/TR-1um) is the NDA-free 1 um 5 V CMOS PDK of Tokai Rika, published by OpenSUSI under Apache-2.0. `$PDK_ROOT/TR-1um` holds the xschem symbols (MOSFETs, resistors, capacitor, diodes, ESD and pad frame, `xschemrc` with DRC checks of the device sizes), the ngspice models (BSIM3, `.include $PDK_ROOT/TR-1um/libs.tech/spice/models/ip62_models`), the KLayout technology `TR-1um` with PCells, cell libraries and DRC and LVS decks for the drawing layers (`libs.tech/klayout/tech/drc/run.drc`, `libs.tech/klayout/tech/lvs/run.lvs`), and the 11-track standard cells `tr1um_os_sc_11t` (GDS, LEF, Liberty, Verilog, SPICE, xschem). There is no Magic technology and no LibreLane configuration. The original Tokai Rika kit `openIP62` and the documentation stay in the upstream repository.
+
 Probably the best way to switch between PDKs is to use the command `sak-pdk`. When called without arguments a list of installed PDKs is shown. To e.g. switch to IHP enter
 
 ```bash
@@ -262,6 +274,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [icestorm](https://github.com/YosysHQ/icestorm) bitstream tools for Lattice iCE40 FPGAs, providing `icepack` and `iceprog`
 - [ihp-sg13g2](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm SiGe:C BiCMOS PDK (partial PDK, not fully supported yet; `xschem` and `ngspice` simulation works incl. PSP MOSFET model)
 - [ihp-sg13cmos5l](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm CMOS PDK (M1-M4-TM1 metal stack), shipped in the same repository as `ihp-sg13g2`
+- [TR-1um](https://github.com/OpenSUSI/TR-1um) OpenSUSI NDA-free 1 um CMOS PDK of Tokai Rika with xschem, ngspice and KLayout support and the standard cells `tr1um_os_sc_11t`
 - [ics55](https://github.com/openecos-projects/icsprout55-pdk) ICsprout 55 nm open PDK (55LLULP 1P6M, v2 with 9-track cells and 2.5 V IO), digital-only, with the KLayout DRC of [icsprout55-openpdk](https://github.com/ckdur/icsprout55-openpdk) and a LibreLane configuration
 - [irsim](https://github.com/rtimothyedwards/irsim) switch-level digital simulator
 - [iverilog](https://github.com/steveicarus/iverilog) Verilog simulator

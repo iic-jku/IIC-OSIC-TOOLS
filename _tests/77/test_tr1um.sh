@@ -1,0 +1,86 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Test the TR-1um PDK: sak-pdk, an xschem inverter of the PDK symbols simulated
+# with ngspice, and KLayout DRC and LVS of standard cells.
+
+if [ -z "${RAND}" ]; then
+    RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
+fi
+
+# test output is kept out of the bind-mounted source tree (see run_integration_tests.sh)
+RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
+
+ERROR=0
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKDIR=${RUNS_DIR}/${RAND}/77
+DEBUG=${DEBUG:-0}
+
+mkdir -p "$WORKDIR"
+
+fail() {
+    echo "[ERROR] $1"
+    ERROR=1
+}
+
+# shellcheck source=/dev/null
+source sak-pdk-script.sh TR-1um > /dev/null
+[ "$PDK" = "TR-1um" ] || fail "sak-pdk did not select TR-1um."
+[ "$STD_CELL_LIBRARY" = "tr1um_os_sc_11t" ] || fail "STD_CELL_LIBRARY is '$STD_CELL_LIBRARY'."
+
+# xschem netlist of the inverter testbench with the PDK xschemrc, then ngspice
+cp "$DIR/inv_tb.sch" "$WORKDIR/"
+cd "$WORKDIR" || exit 1
+xschem --rcfile "$PDKPATH/libs.tech/xschem/xschemrc" -q -x -n -s -o "$WORKDIR" -N inv_tb.spice inv_tb.sch > xschem.log 2>&1
+if [ ! -s inv_tb.spice ]; then
+    fail "xschem did not write the netlist."
+else
+    ngspice -b inv_tb.spice > ngspice.log 2>&1 || fail "ngspice failed."
+    # Output high at input 0 V, low at input 5 V
+    if ! awk '/^RESULT/ { ok = ($2 > 4.9 && $3 < 0.1) } END { exit !ok }' ngspice.log; then
+        fail "Inverter DC levels wrong: $(grep '^RESULT' ngspice.log)"
+    fi
+fi
+
+# KLayout does not set its exit code on a deck error, so the reports are checked.
+LIB="$PDKPATH/libs.ref/tr1um_os_sc_11t"
+for cell in INV_X1 NAND2 DFFRB; do
+    top="tr1um_os_sc_11t__$cell"
+    klayout -b -zz -r "$PDKPATH/libs.tech/klayout/tech/drc/run.drc" \
+        -rd input="$LIB/gds/tr1um_os_sc_11t.gds" -rd top_cell="$top" \
+        -rd report="$WORKDIR/drc_$cell.lyrdb" > "drc_$cell.log" 2>&1
+    if [ ! -f "drc_$cell.lyrdb" ]; then
+        fail "DRC of $cell wrote no report."
+    elif grep -q "<item>" "drc_$cell.lyrdb"; then
+        fail "DRC of $cell found violations."
+    fi
+    klayout -b -zz -r "$PDKPATH/libs.tech/klayout/tech/lvs/run.lvs" \
+        -rd input="$LIB/gds/tr1um_os_sc_11t.gds" -rd top_cell="$top" \
+        -rd circuit="$LIB/simulation/$top.spice" -rd extracted="$WORKDIR/$cell.extracted" \
+        -rd report="$WORKDIR/lvs_$cell.lvsdb" > "lvs_$cell.log" 2>&1
+    grep -q "Congratulations! Netlists match" "lvs_$cell.log" || fail "LVS of $cell does not match."
+done
+
+# Negative check: NAND2 against its netlist with the width of one NMOS doubled
+# must fail
+sed '0,/NMOS w=3.4u/s//NMOS w=6.8u/' "$LIB/simulation/tr1um_os_sc_11t__NAND2.spice" > nand2_wrong.spice
+grep -q "NMOS w=6.8u" nand2_wrong.spice || fail "Could not write the wrong NAND2 netlist."
+klayout -b -zz -r "$PDKPATH/libs.tech/klayout/tech/lvs/run.lvs" \
+    -rd input="$LIB/gds/tr1um_os_sc_11t.gds" -rd top_cell=tr1um_os_sc_11t__NAND2 \
+    -rd circuit="$WORKDIR/nand2_wrong.spice" -rd extracted="$WORKDIR/neg.extracted" \
+    -rd report="$WORKDIR/lvs_neg.lvsdb" > lvs_neg.log 2>&1
+grep -q "Netlists don't match" lvs_neg.log || fail "LVS of NAND2 against a wrong netlist did not fail."
+
+if [ "$DEBUG" = "1" ]; then
+    tail -n 20 "$WORKDIR"/*.log
+fi
+
+if [ $ERROR -eq 1 ]; then
+    echo "[ERROR] Test <TR-1um PDK> FAILED."
+    exit 1
+else
+    echo "[INFO] Test <TR-1um PDK> passed."
+    exit 0
+fi

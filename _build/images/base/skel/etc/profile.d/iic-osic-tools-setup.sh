@@ -135,6 +135,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
             gf180mcuC|gf180mcuD)  STD_CELL_LIBRARY="gf180mcu_fd_sc_mcu7t5v0" ;;
             ics55)                STD_CELL_LIBRARY="ICsprout55_SC9T_BASIC_SVT" ;;
             asap7)                STD_CELL_LIBRARY="asap7sc7p5t" ;;
+            TR-1um)               STD_CELL_LIBRARY="tr1um_os_sc_11t" ;;
             *)
                 [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && \
                     echo "[WARN] No standard cell library known for PDK '$PDK', leaving STD_CELL_LIBRARY unset."
@@ -149,6 +150,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
         # digital-only PDK without SPICE models
         ics55) unset SPICE_USERINIT_DIR ;;
+        # no ngspice init file, the models are in libs.tech/spice/models
+        TR-1um) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning
