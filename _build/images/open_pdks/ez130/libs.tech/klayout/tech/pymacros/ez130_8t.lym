@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Harald Pretl and Simon Dorrer
+Johannes Kepler University, Department for Integrated Circuits
+SPDX-License-Identifier: Apache-2.0
+-->
+<klayout-macro>
+ <description>Register ez130_8t as a KLayout cell library</description>
+ <version/>
+ <category>pymacros</category>
+ <prolog/>
+ <epilog/>
+ <doc/>
+ <autorun>true</autorun>
+ <autorun-early>false</autorun-early>
+ <priority>0</priority>
+ <shortcut/>
+ <show-in-menu>false</show-in-menu>
+ <group-name/>
+ <menu-path/>
+ <interpreter>python</interpreter>
+ <dsl-interpreter-name/>
+ <text># Register ETH Zurich's EZ130 8T standard cells as a KLayout cell library, so
+# that they appear in the Instance dialog under the library name "ez130_8t",
+# next to the PDK's own standard cells. install_ez130.sh puts this macro into
+# both IHP PDKs, the GDS is found relative to it.
+
+import os
+import pya
+
+LIB_NAME = "ez130_8t"
+
+_gds = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..",
+    "libs.ref", LIB_NAME, "gds", LIB_NAME + ".gds"))
+if not os.path.isfile(_gds):
+    print("ez130_8t.lym: library GDS not found at %s" % _gds)
+else:
+    _lib = pya.Library()
+    _lib.description = ("ETH Zurich EZ130 8T standard cells, "
+                        "3.36 um / 8-track rows")
+    _lib.layout().read(_gds)
+    _lib.register(LIB_NAME)
+    print("registered KLayout library '%s' (%d cells) from %s" %
+          (LIB_NAME, _lib.layout().cells(), _gds))
+</text>
+</klayout-macro>

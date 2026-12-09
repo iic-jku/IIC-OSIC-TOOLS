@@ -165,6 +165,7 @@ Use it together with its own technology LEF `lef/ez130_sg13g2_tech.lef`, not the
 stock `sg13g2_tech.lef`, as the routing pitches differ. There is no LibreLane
 configuration for it yet, so `STD_CELL_LIBRARY=ez130_8t` does not work in LibreLane.
 `ihp-sg13cmos5l` has the same library in `$PDK_ROOT/ihp-sg13cmos5l/libs.ref/ez130_8t` (links into `ihp-sg13g2`), with the technology LEF `lef/ez130_sg13cmos5l_tech.lef` for its M1-M4-TM1 metal stack.
+In both PDKs, KLayout lists the cells in the Instance dialog as the library `ez130_8t`.
 
 | IHP Microelectronics `ihp-sg13cmos5l` |
 |---|
