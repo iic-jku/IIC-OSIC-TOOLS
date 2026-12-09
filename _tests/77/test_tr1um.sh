@@ -104,6 +104,30 @@ sak-drc.sh -k --json "$CELL" > drc.json 2> drc.log
 [ "$(json_get drc.json "d['reports'][0]['engine']")" = "klayout" ] || fail "sak-drc.sh did not run KLayout DRC."
 [ "$(json_get drc.json "d['status']")" = "clean" ] || fail "sak-drc.sh does not report NAND2 as clean."
 sak-lvs.sh -k --json "$CELL" > lvs.json 2> lvs.log
+# Negative DRC: NAND2 with an M1 strip of 1.0 um width next to it (M1.W1 asks
+# for 1.8 um) must report M1.W1, directly and through sak-drc.sh
+mkdir -p bad
+python3 - "$CELL.gds" "bad/$CELL.gds" <<'PY'
+import sys
+import klayout.db as db
+layout = db.Layout()
+layout.read(sys.argv[1])
+top = layout.top_cell()
+m1 = layout.layer(13, 0)
+x0 = top.bbox().right + 10000
+top.shapes(m1).insert(db.Box(x0, 0, x0 + 1000, 10000))
+layout.write(sys.argv[2])
+PY
+klayout -b -zz -r "$PDKPATH/libs.tech/klayout/tech/drc/run.drc" \
+    -rd input="$WORKDIR/sak/bad/$CELL.gds" -rd top_cell="$CELL" \
+    -rd report="$WORKDIR/sak/bad/direct.lyrdb" > bad/direct.log 2>&1
+grep -q "M1.W1" bad/direct.lyrdb 2> /dev/null && grep -q "<item>" bad/direct.lyrdb || \
+    fail "DRC does not report M1.W1 for the narrow M1 strip."
+cp "$CELL.cdl" "bad/$CELL.cdl"
+(cd bad && sak-drc.sh -k --json "$CELL" > drc.json 2> drc.log)
+[ "$(json_get bad/drc.json "d['status']")" = "findings" ] || fail "sak-drc.sh reports no findings for the narrow M1 strip."
+json_get bad/drc.json "' '.join(r['rule'] for rep in d['reports'] for r in rep['rules'])" | grep -q "M1.W1" || \
+    fail "sak-drc.sh does not report M1.W1 for the narrow M1 strip."
 [ "$(json_get lvs.json "d['match']")" = "True" ] || fail "sak-lvs.sh does not match NAND2 to its netlist."
 mkdir -p wrong
 cp ../nand2_wrong.spice "wrong/$CELL.cdl"
