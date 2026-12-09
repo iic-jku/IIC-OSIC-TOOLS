@@ -28,7 +28,6 @@ WORKDIR=${RUNS_DIR}/${RAND}/37
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-# run by its path below, $TOOLS/bin/vacask is a wrapper script
 VACASK=$(command -v vacask)
 MODDIR=$TOOLS/vacask/lib/vacask/mod
 

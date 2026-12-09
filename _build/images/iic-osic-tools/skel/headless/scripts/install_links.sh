@@ -96,28 +96,6 @@ esac
 exec -a "$0" "${TOOLS}/surfer/bin/surfer" "$@"' > "${TOOLS}"/bin/surfer
 chmod +x "${TOOLS}"/bin/surfer
 
-# Install wrapper for VACASK: the image's pthread OpenBLAS starts one thread per
-# logical CPU (up to 64) when it loads, before VACASK applies its default -b 1,
-# which overloads a host running simulations in parallel. A caller's value wins.
-# Drop it, with test 75, once VACASK is built against the OpenMP OpenBLAS its
-# CMakeLists.txt asks for.
-rm -f "${TOOLS}"/bin/vacask
-sed "s|@VACASK@|${TOOLS}/vacask/bin/vacask|" > "${TOOLS}"/bin/vacask <<'EOF'
-#!/bin/bash
-blas=""
-prev=""
-for arg in "$@"; do
-    case "$prev" in -b|--blas-ncpu) blas=$arg ;; esac
-    prev=$arg
-done
-# -b <=0 leaves the thread count to OpenBLAS
-if ! [ "$blas" -le 0 ] 2>/dev/null; then
-    export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
-fi
-exec "@VACASK@" "$@"
-EOF
-chmod +x "${TOOLS}"/bin/vacask
-
 # Install wrappers for the tools living in Python venvs (skipped by the symlink
 # loop above). The container exports a global PYTHONPATH seeded with the system
 # interpreter's sys.path, and PYTHONPATH always precedes a venv's own
