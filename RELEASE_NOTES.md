@@ -24,6 +24,8 @@ This document summarizes the most important changes of the individual releases o
 * [Build] new regression test 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers)
 * [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel (`OPENBLAS_NUM_THREADS` no longer applies to it, `OMP_NUM_THREADS=1` keeps it at one thread)
 * [Build] new regression test 75 (OpenBLAS threads of `vacask`)
+* [Adding] the EZ130 8T standard-cell library to `ihp-sg13cmos5l` as `libs.ref/ez130_8t`, with the technology LEF `ez130_sg13cmos5l_tech.lef` for its metal stack (`ihp-sg13g2` keeps only `ez130_sg13g2_tech.lef`)
+* [Build] new regression test 76 (EZ130 8T views and technology LEF in both IHP PDKs, read by OpenROAD)
 
 ## 2026.11
 
