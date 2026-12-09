@@ -5,11 +5,14 @@
 
 set -e
 
+# Shared with the base image, bind-mounted by base-dev/Dockerfile
+source /images/base/scripts/apt_retry.sh
+
 # Setup Sources and Bootstrap APT
 
 echo "[INFO] Updating, upgrading and installing packages with APT"
-apt-get -y update
-apt-get -y upgrade
+apt_retry apt-get -y update
+apt_retry apt-get -y upgrade
 # The build-only compiler toolchains live here, not in the runtime base
 # image: clang/LLVM (openvaf links LLVM statically, ghdl configures with
 # llvm-config), gnat (ghdl is written in Ada) and gfortran (Xyce/Trilinos).
@@ -26,7 +29,7 @@ apt-get -y upgrade
 # build: on aarch64 its Qt (qt-bazel) links against the system xcb/xkbcommon
 # libraries (-lxcb-cursor, ...) instead of interface stubs, so the unversioned
 # .so files must exist.
-apt-get -y install \
+apt_retry apt-get -y install \
 	autotools-dev \
 	clang-18 \
 	clang-tools-18 \

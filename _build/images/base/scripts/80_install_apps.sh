@@ -4,6 +4,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 set -e
+
+source "$(dirname "$0")/apt_retry.sh"
+
 set -u
 
 UBUNTU_CODENAME=$(awk -F= '/^VERSION_CODENAME/{print $2}' /etc/os-release | sed 's/"//g')
@@ -38,8 +41,8 @@ wget -qO- "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x2EE0EA64E40A8
 install -D -o root -g root -m 644 /tmp/scalasbt-release.gpg /etc/apt/trusted.gpg.d/scalasbt-release.gpg
 rm -f /tmp/scalasbt-release.gpg
 
-apt-get update
-apt-get install -y \
+apt_retry apt-get update
+apt_retry apt-get install -y \
 	dbus-x11 \
 	firefox \
 	gedit \
