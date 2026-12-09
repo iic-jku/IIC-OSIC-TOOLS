@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test the TR-1um PDK: sak-pdk, an xschem inverter of the PDK symbols simulated
-# with ngspice, and KLayout DRC and LVS of standard cells.
+# with ngspice, KLayout DRC and LVS of standard cells, directly and through
+# sak-drc.sh and sak-lvs.sh.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -72,6 +73,43 @@ klayout -b -zz -r "$PDKPATH/libs.tech/klayout/tech/lvs/run.lvs" \
     -rd circuit="$WORKDIR/nand2_wrong.spice" -rd extracted="$WORKDIR/neg.extracted" \
     -rd report="$WORKDIR/lvs_neg.lvsdb" > lvs_neg.log 2>&1
 grep -q "Netlists don't match" lvs_neg.log || fail "LVS of NAND2 against a wrong netlist did not fail."
+
+# SAK: sak-drc.sh and sak-lvs.sh refuse Magic (TR-1um has no Magic technology)
+# and run the KLayout decks with -k, on NAND2 as its own GDS and netlist.
+json_get() {
+    python3 -c "import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$1" "$2" 2> /dev/null
+}
+mkdir -p sak && cd sak || exit 1
+CELL=tr1um_os_sc_11t__NAND2
+python3 - "$LIB/gds/tr1um_os_sc_11t.gds" "$CELL" <<'PY'
+import sys
+import klayout.db as db
+layout = db.Layout()
+layout.read(sys.argv[1])
+cell = layout.cell(sys.argv[2])
+keep = {cell.cell_index()} | set(cell.called_cells())
+for index in [c.cell_index() for c in layout.each_cell()]:
+    if index not in keep:
+        layout.delete_cell(index)
+layout.write(sys.argv[2] + ".gds")
+PY
+cp "$LIB/simulation/$CELL.spice" "$CELL.cdl"
+sak-drc.sh "$CELL" > drc_magic.log 2>&1
+RC=$?
+[ "$RC" -eq 6 ] || fail "sak-drc.sh with Magic exited with $RC instead of 6."
+sak-lvs.sh "$CELL" > lvs_magic.log 2>&1
+RC=$?
+[ "$RC" -eq 6 ] || fail "sak-lvs.sh with Magic exited with $RC instead of 6."
+sak-drc.sh -k --json "$CELL" > drc.json 2> drc.log
+[ "$(json_get drc.json "d['reports'][0]['engine']")" = "klayout" ] || fail "sak-drc.sh did not run KLayout DRC."
+[ "$(json_get drc.json "d['status']")" = "clean" ] || fail "sak-drc.sh does not report NAND2 as clean."
+sak-lvs.sh -k --json "$CELL" > lvs.json 2> lvs.log
+[ "$(json_get lvs.json "d['match']")" = "True" ] || fail "sak-lvs.sh does not match NAND2 to its netlist."
+mkdir -p wrong
+cp ../nand2_wrong.spice "wrong/$CELL.cdl"
+sak-lvs.sh -k --json -w "$WORKDIR/sak/wrong" -s "wrong/$CELL.cdl" -l "$CELL.gds" -c "$CELL" > wrong/lvs.json 2> wrong/lvs.log
+[ "$(json_get wrong/lvs.json "d['match']")" = "False" ] || fail "sak-lvs.sh matches NAND2 against a wrong netlist."
+cd "$WORKDIR" || exit 1
 
 if [ "$DEBUG" = "1" ]; then
     tail -n 20 "$WORKDIR"/*.log
