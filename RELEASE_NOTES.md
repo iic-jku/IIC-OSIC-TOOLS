@@ -22,7 +22,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
 * [Build] new regression test 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers)
-* [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel
+* [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel (`OPENBLAS_NUM_THREADS` no longer applies to it, `OMP_NUM_THREADS=1` keeps it at one thread)
 * [Build] new regression test 75 (OpenBLAS threads of `vacask`)
 
 ## 2026.11

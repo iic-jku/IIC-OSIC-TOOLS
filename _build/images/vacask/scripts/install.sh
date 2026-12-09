@@ -80,10 +80,10 @@ for attempt in $(seq 1 "${CLONE_ATTEMPTS}"); do
 done
 cd "${VACASK_NAME}" || exit 1
 
-# VACASK expects the OpenMP build of OpenBLAS (see its CMakeLists.txt). The
-# system default is the pthreads build, which starts one thread per logical CPU
-# (up to 64) when it loads, before vacask applies its -b 1. The RUNPATH loads
-# the OpenMP build (libopenblas0-openmp in base) for vacask alone.
+# VACASK's README asks for the OpenMP build of OpenBLAS. The system default is
+# the pthreads build, which starts one thread per logical CPU (up to 64) when it
+# loads, before vacask applies its -b 1. The RUNPATH loads the OpenMP build
+# (libopenblas0-openmp in base) for vacask alone.
 OPENBLAS_OPENMP_DIR="/usr/lib/$(gcc -print-multiarch)/openblas-openmp"
 
 mkdir -p build && cd build

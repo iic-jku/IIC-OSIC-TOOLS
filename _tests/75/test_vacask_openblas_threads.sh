@@ -27,7 +27,7 @@ cd "$WORKDIR" || exit 1
 
 # all of these change the thread count of OpenBLAS or of OpenMP
 unset OPENBLAS_NUM_THREADS OPENBLAS_DEFAULT_NUM_THREADS GOTO_NUM_THREADS \
-    OMP_NUM_THREADS OMP_THREAD_LIMIT
+    OMP_NUM_THREADS OMP_THREAD_LIMIT OMP_DYNAMIC
 
 cat > rc.sim <<'EOF'
 RC transient long enough to sample its threads
@@ -48,34 +48,16 @@ control
 endc
 EOF
 
-# from test_hb5.sim of VACASK, its harmonic balance makes parallel BLAS calls
-cat > hb.sim <<'EOF'
-Germanium diode AM demodulator, incommensurate frequencies
-
-ground 0
-
-load "diode.osdi"
-load "resistor.osdi"
-load "capacitor.osdi"
-
-model vsource vsource
-model d310 diode(
-    is=2.5u n=1.437 rs=0.07 m=0.314 vj=1.65
-    cjo=14pF ibv=5u bv=20 tt=130n eg=0.67 xti=3
-)
-model resistor resistor
-model capacitor capacitor
-
-v1 (1 0) vsource type="am" sinedc=0.0 ampl=0.8 freq=50k modfreq=1.01k modindex=0.5
-d1 (1 2) d310
-c1 (2 0) capacitor c=1n
-r1 (2 0) resistor r=200k
-
-control
-  options hb_itl=100 hb_skipinitial=1
-  analysis hb1 hb freq=[1.01k, 50k] truncate="box" nharm=[3, 12]
-endc
-EOF
+# The AM demodulator of VACASK's test_hb5.sim, whose harmonic balance makes
+# parallel BLAS calls, with only its HB analysis in the control block
+HB5=$TOOLS/vacask/share/doc/vacask/test/test_hb5.sim
+if [ -r "$HB5" ]; then
+    { sed '/^control/,$d' "$HB5"; echo control
+      grep -E '^ *(options hb_|analysis hb1 hb )' "$HB5"; echo endc; } > hb.sim
+else
+    echo "[ERROR] $HB5 is missing."
+    ERROR=1
+fi
 
 # probe <netlist> <command ...>: run a vacask command on the netlist, print the
 # largest thread count, the number of samples and the OpenBLAS library mapped
@@ -130,7 +112,7 @@ check "transient" 1 rc.sim vacask
 check "transient by the binary's path" 1 rc.sim "$BIN"
 check "transient with an empty environment" 1 rc.sim env -i "$BIN"
 check "harmonic balance" 1 hb.sim vacask
-# OpenBLAS caps -b at the CPU count
+# on one CPU, OpenBLAS stays single-threaded whatever -b says
 check "harmonic balance with -b 2" "$(( $(nproc) < 2 ? 1 : 2 ))" hb.sim vacask -b 2
 
 if [ $ERROR -eq 1 ]; then
