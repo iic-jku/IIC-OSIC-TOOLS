@@ -119,3 +119,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 74       | PyOPUS with VACASK and ihp-sg13g2: the Miller OTA demo in two corners on MPI workers (`mpi4py`), with `$DESIGNS` and the run dir in `PARALLEL_MIRRORED_STORAGE` |
 | 75       | `vacask` loads the OpenMP build of OpenBLAS and runs a transient with one thread, called from `PATH`, by its own path and with an empty environment, and a harmonic balance with one thread by default and two with `-b 2`, counted from `/proc` during the run |
 | 76       | EZ130 8T standard cells in `ihp-sg13g2` and `ihp-sg13cmos5l`: views present and links intact, each PDK with only the technology LEF of its own metal stack, OpenROAD reads technology LEF, cell LEF and Liberty |
+| 78       | KLayout initial technology of all PDKs: a new layout in the GUI gets the technology of the active PDK |
