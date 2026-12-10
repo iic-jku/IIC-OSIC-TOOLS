@@ -79,7 +79,7 @@ pip3 install $PIP_FLAGS \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
 	kpex==0.15.0 \
-	kpex-plugin-elmer==0.3.0 \
+	kpex-plugin-elmer==0.3.1 \
 	kpex-plugin-gmsh==0.3.1 \
 	kpex-plugin-kqcircuits==0.4.0 \
 	kpex-plugin-palace==0.4.1 \
