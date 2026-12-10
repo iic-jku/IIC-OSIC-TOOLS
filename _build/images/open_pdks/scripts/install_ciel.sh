@@ -41,7 +41,7 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
     echo "source $SCRIPT_DIR/iic-magic-bindkeys" 	>> "$PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc"
 
 	# The KLayout tech file shipped by open_pdks still carries the generic tech
-	# name "sky130" (still needed with open_pdks 1689ac3f). The edit is idempotent,
+	# name "sky130" (still needed with open_pdks 18519922). The edit is idempotent,
 	# the guard only exists so we notice when it becomes unnecessary.
 	SKY130A_LYT="$PDK_ROOT/sky130A/libs.tech/klayout/tech/sky130A.lyt"
 	if grep -q '>sky130<' "$SKY130A_LYT"; then
