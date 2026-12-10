@@ -14,6 +14,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `sak-lvs.sh -H` compares a chip hierarchically with Magic+Netgen, `-F <cells>` reads cells flat that take an implant from outside
 * [Update] `sak-lvs.sh -B <cells>`, `-D <models>` and `-N <file>` give Magic+Netgen black boxes compared by their pins, diodes with the longer side as `w` in both netlists, and extra Netgen setup lines. A cell empty in one netlist only, which Netgen compares by its pins, fails the run
 * [Update] `sak-lvs.sh -J <nets>` and `-W` accept the port mismatches of joined nets and of a fill wrapper without labels in the KLayout verdict
+* [Update] `sak-drc.sh -f` can be repeated, and `-p` adds the flatglob patterns of the PDK's `libs.tech/magic/read_*_gds.tcl` lists (the IHP IO cells and SRAM), leaving out one that matches the top cell
 * [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
