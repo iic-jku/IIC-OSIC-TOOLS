@@ -29,6 +29,8 @@ This document summarizes the most important changes of the individual releases o
 * [Build] new regression test 75 (OpenBLAS threads of `vacask`)
 * [Adding] the EZ130 8T standard-cell library to `ihp-sg13cmos5l` as `libs.ref/ez130_8t`, with the technology LEF `ez130_sg13cmos5l_tech.lef` for its metal stack (`ihp-sg13g2` keeps only `ez130_sg13g2_tech.lef`)
 * [Build] new regression test 76 (EZ130 8T views and technology LEF in both IHP PDKs, read by OpenROAD)
+* [Adding] KLayout lists the EZ130 8T cells (`ez130_8t`), the IO cells (`sg13g2_io`, `sg13cmos5l_io`) and the SRAM macros (`sg13g2_sram`, `sg13cmos5l_sram`) of both IHP PDKs as cell libraries in the Instance dialog
+* [Build] regression test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
 
 ## 2026.11
 

@@ -80,7 +80,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 35       | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) PEX bench (Magic, kpex 2.5D) with all PDKs  |
 | 36       | VACASK model conversion of both IHP PDKs (corner sections and xschem symbol load, MOSCAP/MoM/svaricap/Schottky against ngspice) |
 | 37       | VACASK `absdelay` (OSDI 0.5 compiler and shipped models, compiler found without `$TOOLS/bin` on `PATH`, ideal line delay)       |
-| 38       | KLayout standard-cell libraries of both IHP PDKs (LV and HV cells registered for the Instance dialog)                           |
+| 38       | KLayout cell libraries of both IHP PDKs (standard cells, IO cells, SRAM and EZ130 8T registered for the Instance dialog)        |
 | 39       | PyOPUS with ngspice (performance evaluator, cost report, threaded PySide6 plotter, GUI import)                                  |
 | 40       | ngspice mixed-signal co-simulation (`d_cosim` counter with Icarus Verilog through `ivlng` and Verilator through `vlnggen`)      |
 | 41       | Verilator FST tracing (`--binary --trace-fst` model build, run and dump read-back with `fst2vcd`)                               |

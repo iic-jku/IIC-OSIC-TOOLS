@@ -11,6 +11,9 @@
 # the Dockerfile), so a re-published or renamed file fails the build instead
 # of silently changing the image. Landing page: https://iip.ethz.ch/ez-library/
 #
+# Both PDKs also get the autorun macro ez130_8t.lym (from ../ez130), which
+# registers the cells as a KLayout library for the Instance dialog.
+#
 # EZ130_MIRROR_URL is tried only when the download from EZ130_URL fails, because
 # the ETH server is a single host and a nightly failed on its outage (issue 420).
 # A checksum mismatch does not switch to the mirror, it fails the build.
@@ -34,9 +37,15 @@ EZ130_SHA256="${EZ130_SHA256:-4c072bae2089f13d258f7c8a9b2bdb4e74002791cc30be89f6
 TARGET_DIR="$PDK_ROOT/$PDK/libs.ref/$LIB_NAME"
 CMOS5L_DIR="$PDK_ROOT/$PDK_CMOS5L/libs.ref/$LIB_NAME"
 CMOS5L_TECH_LEF="ez130_sg13cmos5l_tech.lef"
+KLAYOUT_MACRO="$(cd "$(dirname "$0")/.." && pwd)/ez130/libs.tech/klayout/tech/pymacros/$LIB_NAME.lym"
+PYMACROS_DIR="libs.tech/klayout/tech/pymacros"
 
 if [ ! -d "$PDK_ROOT/$PDK/libs.ref" ]; then
 	echo "[ERROR] $PDK_ROOT/$PDK/libs.ref not found, install the IHP PDK first."
+	exit 1
+fi
+if [ ! -f "$KLAYOUT_MACRO" ]; then
+	echo "[ERROR] $KLAYOUT_MACRO not found."
 	exit 1
 fi
 
@@ -76,6 +85,7 @@ cp -r "${SRC_DIRS[0]%/}" "$TARGET_DIR"
 # the library unreadable for the container user and undeletable for later
 # cleanup steps.
 chmod -R u+w,a+rX "$TARGET_DIR"
+install -D -m 644 "$KLAYOUT_MACRO" "$PDK_ROOT/$PDK/$PYMACROS_DIR/$LIB_NAME.lym"
 
 echo "[INFO] EZ130 8T library installed to $TARGET_DIR"
 
@@ -123,5 +133,6 @@ if [ -n "$BROKEN" ]; then
 	echo "$BROKEN"
 	exit 1
 fi
+install -D -m 644 "$KLAYOUT_MACRO" "$PDK_ROOT/$PDK_CMOS5L/$PYMACROS_DIR/$LIB_NAME.lym"
 
 echo "[INFO] EZ130 8T library linked into $CMOS5L_DIR"
