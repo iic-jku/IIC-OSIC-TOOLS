@@ -1,0 +1,17 @@
+diff --git a/rule_decks/general_connections.lvs b/rule_decks/general_connections.lvs
+index f02417b..41e2508 100644
+--- a/rule_decks/general_connections.lvs
++++ b/rule_decks/general_connections.lvs
+@@ -81,6 +81,12 @@ else
+   logger.error("Unknown metal stack #{METAL_LEVEL}")
+   raise
+ end
++
++# This basically repeats the connections
++# for the last metal layer, but is required
++# for devices that rely on "top_metal", for
++# the connections. e.g. the top-metal resistor.
++connect(topmin1_metal, top_via_n_cap)
+ connect(top_via_n_cap, top_metal_con)
+ connect(top_metal_con, top_metal_label)
+ 
