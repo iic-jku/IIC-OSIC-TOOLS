@@ -47,7 +47,7 @@ if make regression >> "$LOG" 2>&1; then
     exit 0
 else
     # Name the failing cells here: the log file is gone once a CI runner ends.
-    grep '^\[REGRESSION\] SUMMARY: UNEXPECTED' "$LOG" || tail -n 5 "$LOG"
+    grep -E '^\[REGRESSION\] SUMMARY: (UNEXPECTED|FAILED)' "$LOG" || tail -n 5 "$LOG"
     echo "[ERROR] Test <open-pdks regression tests with ihp-sg13cmos5l> FAILED! Check the log file $LOG for details."
     exit 1
 fi

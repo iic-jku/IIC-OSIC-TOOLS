@@ -231,6 +231,16 @@ if [ -d "$PDK_ROOT/gf180mcuD" ]; then
 		git apply /images/open_pdks/patches/gf180mcu-efuse.patch
 	)
 
+	# Connect Metal4 to the Via4 under the top metal in the KLayout LVS deck. Without it a top-metal
+	# resistor (tm11k) whose net reaches Metal4 only through Via4 ends on a split net, and LVS of an
+	# inductor such as gf180_ind_mres fails (_tests/47).
+	# Backport of fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv#63 (commit 3bc745f, fixes
+	# issue #61). Drop this once the open_pdks pin ships a gf180mcu_fd_pv with that commit.
+	(
+		cd "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/lvs" || exit 1
+		git apply /images/open_pdks/patches/gf180mcu-lvs-via4.patch
+	)
+
     # Give universal write access to the macro directory, necessary for saving options
     # and creating the run directory.
     chmod -R 777 "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/macros"
