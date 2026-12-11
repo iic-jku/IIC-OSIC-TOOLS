@@ -58,6 +58,11 @@ pip3 install $PIP_FLAGS --ignore-installed \
 # buffer while it blackboxes the cell models (70 kB for ics55, test 59). Lift
 # the hold with a release that fixes librelane/librelane#1097.
 
+# version-hold: pyopus
+# The demos and docs below come from the doc-demo tarball of the installed
+# version, and fides.fe.uni-lj.si/pyopus/download/ has none for 0.17.1 yet
+# (404 on 2026-12-11, #532). Lift the hold once that folder is published.
+
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
