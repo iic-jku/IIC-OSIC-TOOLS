@@ -145,8 +145,8 @@ if [ $# -eq 0 ]; then
 	echo "          precheck: core FEOL and BEOL rules only"
 	echo "          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna"
 	echo "          regular: all checks"
-	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs IHP's precheck suite"
-	echo "          (density rules included) or core on gf180mcu, which has no precheck suite"
+	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite"
+	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
 	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
 	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
@@ -441,7 +441,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 	esac
 fi
 
-# gdscheck DRC (-g) carries its own built-in rule decks (gf180mcuD/ihp-sg13g2/ihp-sg13cmos5l in the image) and needs a GDS layout. -g runs gdscheck alone, so every unmet case errors out.
+# gdscheck DRC (-g) carries its own built-in rule decks (sky130A/gf180mcuD/ihp-sg13g2/ihp-sg13cmos5l/asap7 in the image) and needs a GDS layout. -g runs gdscheck alone, so every unmet case errors out.
 # ----------------------------------------------------------------------------------------------
 
 if [ "$RUN_GDSCHECK" -eq 1 ]; then
@@ -956,7 +956,7 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	echo "[INFO] Launching gdscheck DRC..."
 
 	# map the DRC level onto the gdscheck suites unless -s selected one or -D selected decks
-	# precheck: IHP's published open-source precheck subset, which includes the density/fill rules unlike the KLayout precheck level
+	# precheck: the PDK's precheck suite. IHP's is the published open-source subset and includes the density/fill rules unlike the KLayout precheck level, sky130A's matches that level
 	# macro: core suite, all geometric rules minus density/fill and antenna
 	# regular: main suite, every per-layer deck including density and antenna
 	if [ -z "$GDSCHECK_SUITE" ] && [ -z "$GDSCHECK_DECKS" ]; then
