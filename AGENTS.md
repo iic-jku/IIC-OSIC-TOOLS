@@ -20,7 +20,7 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `_build/docker-bake.hcl`: all bake targets and groups (`all`, `tools`, `images`, `base`, `base-dev`, one target per tool, `image-full`).
 - `_build/images/base/`: runtime base image. `_build/images/base-dev/`: build dependencies, parent of most tool images.
 - `_build/images/<tool>/`: `Dockerfile` plus `scripts/install.sh`, installs into `$TOOLS/<tool>` (`/foss/tools/<tool>`). The bake target is named after the directory, except `fpga-tools`, whose target is `fpga`.
-- `_build/images/open_pdks/`: PDK installation (sky130A and gf180mcuD through ciel, both IHP PDKs from git) and the install-time PDK fixups in `scripts/` and `patches/`.
+- `_build/images/open_pdks/`: PDK installation (sky130A and gf180mcuD through ciel, both IHP PDKs, ics55, TR-1um and asap7 from git) and the install-time PDK fixups in `scripts/` and `patches/`.
 - `_build/images/iic-osic-tools/`: the final image. Its `Dockerfile` copies `$TOOLS/<tool>` out of every tool image, and `skel/` is copied to `/` (SAK scripts in `skel/foss/tools/sak/`, pip, cargo and gem installs in `skel/headless/scripts/install_eda.sh`).
 - `_build/tool_metadata.yml`: repo URL and pinned commit or tag per tool, shipped in the image as `/tool_metadata.yml`.
 - `_build/tools/`: version helper scripts (see Version bumps). `_build/devcontainer/`: devcontainer image.

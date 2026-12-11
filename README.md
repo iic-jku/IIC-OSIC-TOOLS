@@ -12,6 +12,8 @@
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 24.04 LTS (since release `2025.01`). This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
+The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive 7 nm FinFET PDK `asap7` comes on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
+
 ## Table of Contents
 
 - [IIC-OSIC-TOOLS](#iic-osic-tools)
@@ -119,7 +121,7 @@ This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X
 
 ## 2. Installed PDKs
 
-As of the `2022.12` tag, the following open-source process-development kits (PDKs) are pre-installed, and the table shows how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
+The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
 
 | SkyWater Technologies `sky130A` |
 |---|
