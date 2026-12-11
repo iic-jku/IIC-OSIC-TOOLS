@@ -259,14 +259,15 @@ check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w
 
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
 # code 3 of a run that left rules unchecked for lack of memory, gdscheck 0.1,
-# which exits 0 even on violations, and the thread count it is given
+# which exits 0 even on violations, a PDK it has no rules for (it has them for
+# every PDK of this test), and the thread count it is given
 STUB=$WORKDIR/gdscheck_stub
 mkdir -p "$STUB"
 cat > "$STUB/gdscheck" << 'EOF'
 #!/bin/sh
 case "$1" in
     --version) echo "gdscheck ${STUB_VERSION:-0.2.0}" ;;
-    list-suites) echo "core  - stub" ;;
+    list-suites) [ -n "$STUB_NO_SUITES" ] || echo "core  - stub" ;;
     run)
         [ -n "$STUB_ARGS" ] && echo "$*" > "$STUB_ARGS"
         while [ $# -gt 0 ]; do
@@ -279,6 +280,7 @@ EOF
 chmod +x "$STUB/gdscheck"
 check "guard: gdscheck run incomplete"     7 env PATH="$STUB:$PATH" STUB_RC=3 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
 check "guard: gdscheck 0.1 rejected"       4 env PATH="$STUB:$PATH" STUB_VERSION=0.1.2 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
+check "guard: gdscheck lacks the PDK"      6 env PATH="$STUB:$PATH" STUB_NO_SUITES=1 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
 check "ihp: -g -j 3 run"                   0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_j3" "$SAK" -g -j 3 -w "$W/stub" "$D/$CELL.gds"
 check "ihp: -j 3 gives gdscheck 3 threads" 0 grep -q -w -e "--threads 3" "$W/stub/args_j3"
 check "ihp: -g run without -j"             0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_default" "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
@@ -353,6 +355,8 @@ check "gf180: no COMP, regular has DCF.1a"  0 bash -c "grep -Eq \"<category>'?DC
 # note: Magic DRC flags the missing-tap rules (nwell.4, LU.2, LU.3) on a
 # standard cell in isolation (taps sit in separate tap cells), so -m is
 # expected DIRTY. The KLayout decks are clean on this cell.
+# gdscheck reports the same three rules in its core and main suites (-g macro
+# and regular), its precheck suite is clean.
 # note: Magic DRC on a .mag layout is also covered by test 02.
 # ============================================================================
 
@@ -379,7 +383,10 @@ check "sky130: -b combines the verdicts"   1 "$SAK" -b -w "$W" "$D/$CELL.gds"
 check "sky130: -k -l regular -j 1"         0 "$SAK" -k -l regular -j 1 -w "$W/reg1" "$D/$CELL.gds"
 # the pin check exits non-zero when it finds something, that is a finding (exit 1), not a failed run (exit 7)
 check "sky130: -k reports a pin finding"   1 "$SAK" -k -w "$W/pin" "$D/sky130_pin_without_drawing.gds"
-check "sky130: -g not supported"           6 "$SAK" -g -w "$W" "$D/$CELL.gds"
+check "sky130: -g reports tap errors"      1 "$SAK" -g -w "$W" "$D/$CELL.gds"
+check "sky130: -g -l precheck"             0 "$SAK" -g -l precheck -w "$W" "$D/$CELL.gds"
+check "sky130: precheck runs its suite"    0 bash -c "grep -q '^Suite: precheck' '$W/$CELL.gdscheck.drc/$CELL.drc.log'"
+check "sky130: -g -l regular"              1 "$SAK" -g -l regular -w "$W" "$D/$CELL.gds"
 # sky130A has no read_*_gds.tcl lists: -p warns and Magic reads the layout as it is
 check "sky130: -p without PDK lists"       1 bash -c "'$SAK' -m -p -w '$W/p' '$D/$CELL.gds' > '$W/p.out' 2>&1"
 check "sky130: -p warns about no lists"    0 grep -q 'has no flatglob lists' "$W/p.out"

@@ -2,14 +2,14 @@
 
 `test_sak_drc.sh` runs `sak-drc.sh` through its full input matrix:
 
-- Magic (`-m`), KLayout (`-k`) and gdscheck (`-g`) DRC on a standard cell inverter in all supported PDKs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l, gdscheck without sky130A)
+- Magic (`-m`), KLayout (`-k`) and gdscheck (`-g`) DRC on a standard cell inverter in all supported PDKs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l)
 - input variants: `.gds`/`.mag`/`.klay.gds` layouts, gzipped layouts, positional auto-derive (resolved against the current dir), multi-level `-w` work dirs, `-c` clean, `-f` flatglob on subcells (ignored for a `.mag` layout, repeated for more patterns), `-p` flatglob with the PDK's `read_*_gds.tcl` lists (a pattern of them that matches the top cell is left out, sky130A has none), `-d` debug
 - engine selection: `-b`, last-flag-wins, `-b` fallback to Magic for a `.mag` layout
 - gdscheck suites: the `-l` mapping (including `precheck` running `core` on gf180mcuD, which has no precheck suite), `-s` overrides, `-D` rule decks instead of a suite, and a violation the PDK waives, which must not fail the run
 - all three `-l` DRC levels (`precheck`/`macro`/`regular`) incl. asserting which per-level reports are (not) produced
 - the KLayout process limit `-j`: `-j 1` runs the four ihp `regular` parts one after another and each part writes its own report, `-j 8` splits the ihp rule deck into one process per rule table, and the gf180mcuD and sky130A verdicts stay the same under `-j 1`. For gdscheck, `-j` sets the thread count, without `-j` it gets one thread per CPU.
 - a layout with known errors that Magic (also with `-f` on its subcell), KLayout and gdscheck must fail, so a check that silently does not run is caught. The `-f` runs also check that Magic flattened the subcell, that a `[...]` set in the pattern reaches Magic as a glob, and that an escaped `*` stays literal. A repeated `-f` must apply each pattern, whichever comes first, and the IO pad `IOPadVss` of both IHP PDKs, cut from the PDK's IO GDS at run time, must fail Magic DRC read hierarchically and pass with `-p`.
-- guard checks: every invalid combination (unknown layout format, unknown DRC level, gdscheck suite or deck, `-s` together with `-D`, invalid `-j` value, `.mag` for KLayout or gdscheck, GDS top cell name mismatch, an `-f` pattern that matches the top cell (also of a gzipped GDS, also as the first or second of two `-f`), holds a negated set `[!...]` or is `none`, which Magic reads as clearing the patterns before it, missing files, unset PDK variables, unsupported PDK, missing tools, gdscheck 0.1, an incomplete gdscheck run) must exit with its documented error code. The last two use a stand-in `gdscheck` script, since a real run on a small cell cannot provoke them.
+- guard checks: every invalid combination (unknown layout format, unknown DRC level, gdscheck suite or deck, `-s` together with `-D`, invalid `-j` value, `.mag` for KLayout or gdscheck, GDS top cell name mismatch, an `-f` pattern that matches the top cell (also of a gzipped GDS, also as the first or second of two `-f`), holds a negated set `[!...]` or is `none`, which Magic reads as clearing the patterns before it, missing files, unset PDK variables, unsupported PDK, missing tools, gdscheck 0.1, an incomplete gdscheck run, a PDK gdscheck has no rules for) must exit with its documented error code. The last three use a stand-in `gdscheck` script, since a real run on a small cell cannot provoke them and gdscheck has rules for every PDK of this test.
 
 Set `SAK_DRC=<path>` to test a not-yet-installed version of the script.
 
@@ -38,7 +38,7 @@ More cells are not inverters but generated with KLayout:
 - **ihp-sg13g2 / ihp-sg13cmos5l `IOPadVss` `-m` without `-p`**: Magic reports false "can't abut" and "can't overlap" errors in the IO pad read hierarchically, which the PDK's `read_io_gds.tcl` clears with `-p`
 Some runs are pinned to exit 1 on purpose. A standard cell in isolation violates rules that are only satisfied at row or chip level, and these cases prove that the violation detection and reporting work:
 
-- **sky130A `-m`**: magic flags the missing-tap rules (`nwell.4`, `LU.2`, `LU.3`) because taps sit in separate tap cells
+- **sky130A `-m`, `-g` (`core` and `main` suites)**: magic and gdscheck flag the missing-tap rules (`nwell.4`, `LU.2`, `LU.3`) because taps sit in separate tap cells. gdscheck's `precheck` suite (FEOL and BEOL, as the KLayout `precheck` level) leaves them out
 - **gf180mcuD `-k` (all levels)**: the isolated 5V cell violates the dualgate rules `DF.13_MV`/`DF.14_MV`, which are satisfied only by row composition
 - **gf180mcuD `-g` (`core` and `main` suites, `-D comp`)**: the same dualgate rules as for KLayout
 - **gf180mcuD `no_comp` `-k -l regular`**: the chip-level density and dummy COMP rules fail on a block without COMP, while `precheck` and `macro` skip them and are clean
