@@ -48,8 +48,8 @@ apt_retry apt-get -y install openjdk-17-jdk
 # OpenROAD links its own Qt6 statically, but loads the X11/xcb/xkbcommon,
 # dbus and fontconfig libraries listed below from the system at runtime. The Python side is consolidated on PySide6
 # (installed by install_eda.sh, required by chipify/snp2le/gds2palace/setupEM),
-# so python3-pyqt5 and python3-pyqt6 are NOT installed here -- see base-dev for
-# the build-time PyQt5. That makes libqt6{xml,printsupport,uitools,openglwidgets}
+# so python3-pyqt5 and python3-pyqt6 are NOT installed here.
+# That makes libqt6{xml,printsupport,uitools,openglwidgets}
 # explicit below: they are linked by klayout/qucs-s/kactus2, but dpkg cannot see
 # binaries under ${TOOLS}, so without a direct request they would only have been
 # present as python3-pyqt6 dependencies.

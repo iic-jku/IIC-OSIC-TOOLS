@@ -18,7 +18,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `sak-lvs.sh -J <nets>` and `-W` accept the port mismatches of joined nets and of a fill wrapper without labels in the KLayout verdict
 * [Update] `sak-drc.sh -f` can be repeated, and `-p` adds the flatglob patterns of the PDK's `libs.tech/magic/read_*_gds.tcl` lists (the IHP IO cells and SRAM), leaving out one that matches the top cell
 * [Update] `gdscheck` `v0.2.3`, which adds experimental `sky130A` support (`sak-drc.sh -g`)
-* [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`
+* [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`, now installed from PyPI
 * [Update] `sky130A` and `gf180mcuD` from `open_pdks` `18519922`: in `gf180mcuD`, xschem's ERC no longer reports nets driven by IO cells as undriven, the KLayout LVS connects Metal4 to the Via4 under the top metal, Magic DRC adds the deep N-well spacing and metal slot rules, and `gf180mcu_ocd_io` gains four analog pad cells
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway

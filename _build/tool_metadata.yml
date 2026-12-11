@@ -122,9 +122,6 @@
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 2b85dc46e8a2fee99b267fca49b2b617f1e6df5f
-- name: pyopus
-  repo: https://codeberg.org/arpadbuermen/PyOPUS.git
-  commit: c4cf948752b77c8f8f2c85277d4ee9ce966b241c
 - name: qflow
   repo: https://github.com/RTimothyEdwards/qflow.git
   commit: 52ecda1053bcbd2f6ec88b8379c8179e2a849f7a
