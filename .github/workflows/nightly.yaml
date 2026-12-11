@@ -328,7 +328,9 @@ jobs:
                 echo
                 echo "\`$(basename "$log")\`:"
                 echo '```'
-                grep '\[ERROR\]' "$log" | tail -n 10 || tail -n 10 "$log"
+                # every line but [INFO]: the [ERROR] line and what a test prints before it,
+                # e.g. the [REGRESSION] SUMMARY line of tests 26, 31, 47 and 48
+                grep -v '^\[INFO\]' "$log" | tail -n 15 || tail -n 10 "$log"
                 echo '```'
               done
               cp -r "$run/logs" "$run/joblog.tsv" "$out/" 2>/dev/null || true
