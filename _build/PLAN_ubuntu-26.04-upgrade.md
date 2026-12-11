@@ -268,7 +268,7 @@ per-target failures cheap and attributable; the cost is that the `tools-level-1.
 
 ```bash
 export IMAGE=iic-osic-tools-resolute PLATFORMS=linux/amd64 DEPS_FROM_TARGETS=0
-for t in openroad openroad-librelane klayout xyce palace openems slang pyopus; do
+for t in openroad openroad-librelane klayout xyce palace openems slang; do
   ./build-target.sh "$t" 2>&1 | tee /tmp/build-$t.log || echo "FAILED: $t" >> /tmp/failures
 done
 ```
@@ -277,8 +277,7 @@ Why these: `openroad-librelane` combines CMake 4 + Boost 1.90 + SWIG 4.4 + Tcl +
 `openroad` (Bazel) links the system xcb libraries on arm64; `klayout` builds Python C-API bindings against 3.14 via `qmake6`; `xyce` is autotools
 + gfortran/Trilinos + OpenMPI 5; `palace` is a CMake superbuild (MFEM/PETSc/SLEPc), the most
 likely `cmake_minimum_required(VERSION <3.5)` casualty; `openems` is CMake + Cython + VTK 9.5 +
-Qt5; `slang`/`vacask` make the Boost decision concrete; `pyopus` is a Python sdist with C
-extensions that hard-fails if `dist-packages` is not found (`pyopus/scripts/install.sh:37`).
+Qt5; `slang`/`vacask` make the Boost decision concrete.
 
 **D1–D4 — the rest, level by level.** bake fails fast, so loop rather than building the whole
 group:
@@ -307,7 +306,7 @@ DOCKER_TAGS=resolute-test PLATFORMS=linux/amd64 ./build-images.sh
    prefer patching the upstream source; fall back to `CFLAGS=-std=gnu17` or
    `CC=gcc-14 CXX=g++-14` **for that tool only** (gcc-13/14 are still in the archive). A global
    pin would silently keep the image on a compiler that will disappear.
-3. **Python 3.14 C-API** in `klayout`, `ngspyce`, `spicebind`, `pyopus`, `openems` → needs an
+3. **Python 3.14 C-API** in `klayout`, `ngspyce`, `spicebind`, `openems` → needs an
    upstream version bump in `_build/tool_metadata.yml`; surface these rather than patching.
 4. **Rust tools** (`openvaf`, `surfer`, `veryl`, `uv`, `svck`, `pulp-tools`) are near-zero risk;
    the only exposure is resolute's `rustup` package and `openvaf`'s static LLVM 18 link, which
@@ -316,7 +315,7 @@ DOCKER_TAGS=resolute-test PLATFORMS=linux/amd64 ./build-images.sh
 **arm64 only after amd64 is fully green.** Then `unset PLATFORMS` (back to the
 `linux/amd64,linux/arm64` default) and rerun D0 → D4 → `build-images.sh`. Expect arm64-only
 failures in exactly the two places Phase 0.2 already surfaced: PyPI sdists with no aarch64
-wheel, and `pyopus` (which needs `python3-pyqt5` on aarch64 per `base-dev/scripts/install.sh:19-22`).
+wheel, and `pyopus` (built from its sdist on aarch64 in `install_eda.sh`).
 Budget one full cold build per arch — a single-arch cache does not help the other.
 
 ---

@@ -20,11 +20,6 @@ apt_retry apt-get -y upgrade
 # (libllvm18, libgnat-13). gfortran reaches base as well, as a dependency of
 # libopenmpi-dev (see base/scripts/00_base_install.sh).
 #
-# python3-pyqt5 is build-only as well: the PyOPUS sdist does not build on
-# aarch64 without it, but the installed sources are ported to PySide6 right
-# after (see images/pyopus/scripts/install.sh), so the runtime image needs no
-# PyQt at all.
-#
 # The libxcb-*-dev and libxkbcommon-x11-dev packages are for OpenROAD's Bazel
 # build: on aarch64 its Qt (qt-bazel) links against the system xcb/xkbcommon
 # libraries (-lxcb-cursor, ...) instead of interface stubs, so the unversioned
@@ -136,7 +131,6 @@ apt_retry apt-get -y install \
 	llvm-18-dev \
 	llvm-18-tools \
 	python3-dev \
-	python3-pyqt5 \
 	qt5-qmake \
 	qtbase5-dev \
 	qtbase5-dev-tools \

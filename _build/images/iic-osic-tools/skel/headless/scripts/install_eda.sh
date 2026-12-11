@@ -29,7 +29,9 @@ export PIP_NO_CACHE_DIR=1
 
 echo "[INFO] Install EDA packages via APT"
 apt-get update
+# gfortran builds PyOPUS on arm64 (no PyPI wheel).
 apt-get install -y \
+	gfortran \
 	gnuplot \
 	gnuplot-x11 \
 	libqhull-dev \
@@ -60,10 +62,7 @@ pip3 install $PIP_FLAGS --ignore-installed \
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
 #
-# mpi4py is the MPI backend of PyOPUS (pyopus.parallel.mpi). images/pyopus
-# leaves it out of its prefix, because base-dev has python3-mpi4py as a
-# dependency of python3-vtk9, which base lacks. The wheel loads the image's
-# Open MPI.
+# pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -86,10 +85,10 @@ pip3 install $PIP_FLAGS \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.0.dev8 \
-	mpi4py==4.1.2 \
 	najaeda==0.8.5 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \
+	pyopus==0.17 \
 	pyrtl==1.0.3 \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
@@ -103,6 +102,22 @@ pip3 install $PIP_FLAGS \
 	spicelib==1.6.4 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
+
+# The PyOPUS wheel holds neither the demos nor the HTML docs. Upstream publishes
+# both as a tarball per release.
+echo "[INFO] Installing PyOPUS demos and documentation"
+PYOPUS_VER=$(pip3 show pyopus | awk '/^Version:/{print $2}')
+[ -n "$PYOPUS_VER" ] || { echo "[ERROR] pyopus not installed"; exit 1; }
+PYOPUS_TMP=$(mktemp -d)
+wget --no-verbose --tries=5 -O "$PYOPUS_TMP/doc-demo.tar.gz" \
+	"https://fides.fe.uni-lj.si/pyopus/download/${PYOPUS_VER}/pyopus-${PYOPUS_VER}-doc-demo.tar.gz"
+tar xzf "$PYOPUS_TMP/doc-demo.tar.gz" -C "$PYOPUS_TMP" --strip-components=1 \
+	--no-same-owner --exclude=__pycache__
+mkdir -p "${TOOLS}/pyopus"
+mv "$PYOPUS_TMP/demo" "${TOOLS}/pyopus/demo"
+mv "$PYOPUS_TMP/docsrc/_build/html" "${TOOLS}/pyopus/doc"
+chmod -R u=rwX,go=rX "${TOOLS}/pyopus"
+rm -rf "$PYOPUS_TMP"
 
 # The source checkout includes simulation and mask scripts omitted from the PyPI wheel.
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
@@ -137,7 +152,7 @@ echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 
-# The five packages pulling in PySide6 (chipify, prep-ic, snp2le, gds2palace, setupEM)
+# The six packages pulling in PySide6 (chipify, prep-ic, pyopus, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
 # PySide6-Essentials. The rest is not imported by anything in the image, so
 # remove it: PySide6-Addons (Qt3D/Quick3D/Multimedia/Charts, ...) and, split off

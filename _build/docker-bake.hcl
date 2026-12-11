@@ -490,20 +490,6 @@ target "pulp-tools" {
   cache-to   = cache_to("pulp-tools")
 }
 
-target "pyopus" {
-  inherits   = ["base-tool"]
-  dockerfile = "images/pyopus/Dockerfile"
-  tags       = [img("tool-pyopus-latest")]
-  contexts = {
-    "ctx-base-dev"  = basedep("base-dev")
-  }
-  args = {
-    BASE_IMAGE_BUILD = "ctx-base-dev"
-  }
-  cache-from = tool_cache_from("pyopus")
-  cache-to   = cache_to("pyopus")
-}
-
 target "qflow" {
   inherits   = ["base-tool"]
   dockerfile = "images/qflow/Dockerfile"
@@ -954,7 +940,6 @@ target "image-full" {
     "ctx-padring"              = tooldep("padring")
     "ctx-palace"               = tooldep("palace")
     "ctx-pulp-tools"           = tooldep("pulp-tools")
-    "ctx-pyopus"               = tooldep("pyopus")
     "ctx-qflow"                = tooldep("qflow")
     "ctx-qucs-s"               = tooldep("qucs-s")
     "ctx-rftoolkit"            = tooldep("rftoolkit")
@@ -1010,7 +995,6 @@ target "image-full" {
     TOOL_IMAGE_PADRING             = "ctx-padring"
     TOOL_IMAGE_PALACE              = "ctx-palace"
     TOOL_IMAGE_PULP_TOOLS          = "ctx-pulp-tools"
-    TOOL_IMAGE_PYOPUS              = "ctx-pyopus"
     TOOL_IMAGE_QFLOW               = "ctx-qflow"
     TOOL_IMAGE_QUCS_S              = "ctx-qucs-s"
     TOOL_IMAGE_RFTOOLKIT           = "ctx-rftoolkit"
@@ -1083,7 +1067,6 @@ group "tools" {
     "padring",
     "palace",
     "pulp-tools",
-    "pyopus",
     "qflow",
     "qucs-s",
     "rftoolkit",
@@ -1140,7 +1123,6 @@ group "tools-level-1" {
     "padring",
     "palace",
     "pulp-tools",
-    "pyopus",
     "qflow",
     "qucs-s",
     "rftoolkit",
