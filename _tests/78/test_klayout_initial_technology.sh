@@ -35,7 +35,7 @@ DISPLAY=":$(head -1 "$WORKDIR/display")"
 export DISPLAY
 
 # PDK and the technology its new layouts must get.
-for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l:sg13cmos5l asap7:asap7 ics55:ics55; do
+for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l:sg13cmos5l asap7:asap7 ics55:ics55 TR-1um:TR-1um; do
     pdk=${entry%%:*}
     want=${entry#*:}
     # A copy of the image's klayoutrc, so the run does not rewrite the user's,

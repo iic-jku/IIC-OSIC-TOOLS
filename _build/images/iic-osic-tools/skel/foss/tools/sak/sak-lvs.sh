@@ -148,7 +148,7 @@ if [ $# -eq 0 ]; then
 	echo "       .mag.gz|.gds|.gds.gz|.klay.gds). When no <cellname> is specified use -s,"
 	echo "       -l, and -c to point to the corresponding files and name the topcell."
 	echo
-	echo "       -m Run Magic+Netgen LVS (default, not for ics55 and asap7, which have no Magic technology)"
+	echo "       -m Run Magic+Netgen LVS (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
 	echo "       -k Run KLayout LVS"
 	echo "       -b Run Magic+Netgen and KLayout LVS"
 	echo "       -H Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell."
@@ -404,6 +404,8 @@ elif echo "$PDK" | grep -q -i "^ics55"; then
 	[ $DEBUG -eq 1 ] && echo "[INFO] ics55 PDK selected."
 elif echo "$PDK" | grep -q -i "asap7"; then
 	[ $DEBUG -eq 1 ] && echo "[INFO] asap7 PDK selected."
+elif echo "$PDK" | grep -q -i "^TR-1um"; then
+	[ $DEBUG -eq 1 ] && echo "[INFO] TR-1um PDK selected."
 else
 	echo "[ERROR] The PDK $PDK is not yet supported!"
 	exit $ERR_PDK_NOT_SUPPORTED
@@ -512,10 +514,10 @@ if [ "$VERILOG_MODE" -eq 0 ] && [ "$SPICE_MODE" -eq 0 ]; then
 	fi
 fi
 
-# ics55 and asap7 have no Magic technology or Netgen setup, so Magic+Netgen LVS is dropped when KLayout LVS also runs and is an error otherwise.
+# ics55, asap7 and TR-1um have no Magic technology or Netgen setup, so Magic+Netgen LVS is dropped when KLayout LVS also runs and is an error otherwise.
 # ----------------------------------------------------------------------------------------------
 
-if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7"; then
+if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7|^TR-1um"; then
 	if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		echo "[WARNING] Magic+Netgen LVS is not available for $PDK, running KLayout LVS only."
 		RUN_MAGIC=0
@@ -525,10 +527,10 @@ if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7"; then
 	fi
 fi
 
-# KLayout LVS is implemented for sky130/gf180mcu/ihp-sg13g2/ihp-sg13cmos5l/ics55/asap7 and needs a GDS layout and a schematic/CDL netlist (no Verilog). In each unmet case skip KLayout: warn and continue if Magic+Netgen also runs, otherwise error out.
+# KLayout LVS is implemented for sky130/gf180mcu/ihp-sg13g2/ihp-sg13cmos5l/ics55/asap7/TR-1um and needs a GDS layout and a schematic/CDL netlist (no Verilog). In each unmet case skip KLayout: warn and continue if Magic+Netgen also runs, otherwise error out.
 # ----------------------------------------------------------------------------------------------
 
-if [ "$RUN_KLAYOUT" -eq 1 ] && ! echo "$PDK" | grep -q -i -E "sky130|gf180mcu|ihp-sg13g2|ihp-sg13cmos5l|^ics55|asap7"; then
+if [ "$RUN_KLAYOUT" -eq 1 ] && ! echo "$PDK" | grep -q -i -E "sky130|gf180mcu|ihp-sg13g2|ihp-sg13cmos5l|^ics55|asap7|^TR-1um"; then
 	if [ "$RUN_MAGIC" -eq 1 ]; then
 		echo "[WARNING] KLayout LVS for $PDK not yet supported, running Magic+Netgen LVS only."
 		RUN_KLAYOUT=0
@@ -1224,7 +1226,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 	echo "[INFO] Run KLayout LVS..."
 	rm -rf "$KLAYOUT_RUNDIR"
 	mkdir -p "$KLAYOUT_RUNDIR"
-	# sky130, gf180mcu, ics55 and asap7 run their LVS deck directly. The IHP PDKs use their run_lvs.py wrapper under klayout/tech/lvs.
+	# sky130, gf180mcu, ics55, asap7 and TR-1um run their LVS deck directly. The IHP PDKs use their run_lvs.py wrapper under klayout/tech/lvs.
 	if echo "$PDK" | grep -q -i "sky130"; then
 		# The sky130 run_lvs.py wrapper is not used because it resolves its deck as $PDK_ROOT/$PDK/sky130.lvs, which does not exist in this installation.
 		# convert_subckts and scale: xschem writes sky130 devices as subcircuit calls with W and L in micrometers, without both switches no device matches.
@@ -1302,6 +1304,17 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 			-rd schematic="$NETLIST_KLAYOUT" \
 			-rd report="$KLAYOUT_RUNDIR/$FBASENAME.lvsdb" \
 			-rd target_netlist="$KLAYOUT_RUNDIR/${FBASENAME}_extracted.cir" \
+			-rd run_mode=deep \
+			> "$KLAYOUT_LOG" 2>&1
+	elif echo "$PDK" | grep -q -i "^TR-1um"; then
+		# the OpenSUSI deck names the netlist "circuit" and the extracted netlist "extracted". Without them it
+		# reads simulation/<cell>.spice and writes <cell>.extracted relative to the working directory.
+		klayout -b -r "$PDKPATH/libs.tech/klayout/tech/lvs/run.lvs" \
+			-rd input="$CELL_LAY" \
+			-rd top_cell="$TOPCELL" \
+			-rd circuit="$NETLIST_KLAYOUT" \
+			-rd report="$KLAYOUT_RUNDIR/$FBASENAME.lvsdb" \
+			-rd extracted="$KLAYOUT_RUNDIR/${FBASENAME}_extracted.cir" \
 			-rd run_mode=deep \
 			> "$KLAYOUT_LOG" 2>&1
 	fi
