@@ -41,7 +41,7 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
     echo "source $SCRIPT_DIR/iic-magic-bindkeys" 	>> "$PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc"
 
 	# The KLayout tech file shipped by open_pdks still carries the generic tech
-	# name "sky130" (still needed with open_pdks 1689ac3f). The edit is idempotent,
+	# name "sky130" (still needed with open_pdks 18519922). The edit is idempotent,
 	# the guard only exists so we notice when it becomes unnecessary.
 	SKY130A_LYT="$PDK_ROOT/sky130A/libs.tech/klayout/tech/sky130A.lyt"
 	if grep -q '>sky130<' "$SKY130A_LYT"; then
@@ -229,16 +229,6 @@ if [ -d "$PDK_ROOT/gf180mcuD" ]; then
 	(
 		cd "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/pymacros" || exit 1
 		git apply /images/open_pdks/patches/gf180mcu-efuse.patch
-	)
-
-	# Connect Metal4 to the Via4 under the top metal in the KLayout LVS deck. Without it a top-metal
-	# resistor (tm11k) whose net reaches Metal4 only through Via4 ends on a split net, and LVS of an
-	# inductor such as gf180_ind_mres fails (_tests/47).
-	# Backport of fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv#63 (commit 3bc745f, fixes
-	# issue #61). Drop this once the open_pdks pin ships a gf180mcu_fd_pv with that commit.
-	(
-		cd "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/lvs" || exit 1
-		git apply /images/open_pdks/patches/gf180mcu-lvs-via4.patch
 	)
 
     # Give universal write access to the macro directory, necessary for saving options
