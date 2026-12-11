@@ -269,7 +269,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [kepler-formal](https://github.com/keplertech/kepler-formal) logic equivalence checking (LEC) tool for `openroad`
 - [klayout](https://github.com/KLayout/klayout) layout viewer and editor for GDS and OASIS, with packages: [klive](https://github.com/KLayout/klive), [xsection](https://github.com/KLayout/xsection), [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) to set up `palace` and `openems` EM simulations from a layout, and [klayout-productivity-suite](https://github.com/iic-jku/klayout-productivity-suite) with various iic-jku KLayout plugins
 - [KPEX](https://iic-jku.github.io/kpex-website/) parasitic resistance and capacitance extraction, with `gmsh`, `elmer` and `palace` exporter plugins
-- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) development scaffold for a KQCircuits exporter, without export support yet
+- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
 - [KQCircuits](https://github.com/iqm-finland/KQCircuits) standalone quantum-circuit layout generation and simulation input export, including simulation and mask examples
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
@@ -330,7 +330,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
 - RF toolkit with [FastHenry2](https://github.com/ediloren/FastHenry2), [FasterCap](https://github.com/iic-jku/FasterCap), [openEMS](https://github.com/thliebig/openEMS), and [scikit-rf](https://github.com/scikit-rf/scikit-rf).
 
-The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter plugin remains a development scaffold. Installing the KQCircuits toolkit does not implement that exporter. The Elmer solver executables are not installed.
+The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter writes simulation scripts, GDS geometry and excitation maps for the bundled KQCircuits toolkit. The Elmer solver executables are not installed.
 
 `kpex calibrate` prepares, solves and collects calibration cases. New solves require FasterCap `6.4.0` or newer, while saved `6.3.0` reports can still be collected.
 
