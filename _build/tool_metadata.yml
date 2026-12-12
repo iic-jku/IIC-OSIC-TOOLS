@@ -12,7 +12,7 @@
   commit: e80020910fc91fd223dd64a240fd3bd5fb607b9d
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
-  commit: c32e784194f586ff2b4c0cc123e7c008ac9abad0
+  commit: 3936a09963dc73b0eeb46cbc6371777e170b0b5d
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
@@ -42,7 +42,7 @@
   commit: e40ba7937336824f12f7db870ea36f6f090dd90d
 - name: icestorm
   repo: https://github.com/YosysHQ/icestorm.git
-  commit: 00da9c3e6ceff056248e3451dd6fd3210d6ceec9
+  commit: 0aaef0e64f93bf75dde30946e2cf13fe5f73449b
 - name: ics55_openpdk
   repo: https://github.com/ckdur/icsprout55-openpdk.git
   commit: 360ce8444ad5b3a0e669a062b44455bcd7b103e3
@@ -55,7 +55,7 @@
   commit: 037a1b97086ef8425bdd9379e38f6aada4f327e7
 - name: iverilog
   repo: https://github.com/steveicarus/iverilog.git
-  commit: a784aa385a81769103f02e204ad3083f004b9483
+  commit: 9532982b6042484ba3a18ed8096bcd8a52772efa
 - name: kactus2
   repo: https://github.com/kactus2/kactus2dev.git
   commit: v3.14.2
@@ -76,7 +76,7 @@
   commit: 1.5.336
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: edee2e7cddfc8aec1dd8ac28424c3b86d59adf09
+  commit: 37888f6a2172f62e36697a886263e3ec82ff42e3
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -98,7 +98,7 @@
   commit: 6290cef69450b7624499362012de4c22c0ebb471
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 8b6347ca073c580ae82aa373bfcfc85f376d8ead
+  commit: 835bdd903bb241e5979482113a837c05202ffe11
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
   commit: 122fe36e0a435d654791eea9ac736360b24ab3b3
@@ -118,7 +118,7 @@
   commit: 17fba2638142baa4dc6e2a0b18cb1cd542017e16
 - name: palace
   repo: https://github.com/awslabs/palace.git
-  commit: b94f2bb33ae0862da93521cdc5684d4b2bd19a5d
+  commit: d868e6b34d57e0b06d184323a30023a57d820e88
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 2b85dc46e8a2fee99b267fca49b2b617f1e6df5f
@@ -178,7 +178,7 @@
   commit: 0.13.14
 - name: vacask
   repo: https://codeberg.org/arpadbuermen/VACASK.git
-  commit: f738407b18108b2a07ceb89f2a7160e3871384ff
+  commit: 74d7d6d5e84f72a6c015b22c1af47412996a6c5b
 - name: verilator
   repo: https://github.com/verilator/verilator.git
   commit: v5.054
@@ -193,7 +193,7 @@
   commit: 0.11.7
 - name: xschem
   repo: https://github.com/StefanSchippers/xschem.git
-  commit: d319e03f1ad56d98e1d4d61c42a822f25c6224be
+  commit: 6742dd75cc3058c0e22d4c861f24b4e5d1f4a1cf
 - name: xyce
   repo: https://github.com/Xyce/Xyce.git
   commit: Release-7.10.0
