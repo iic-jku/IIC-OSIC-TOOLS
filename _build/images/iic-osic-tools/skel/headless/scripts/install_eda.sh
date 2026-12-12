@@ -78,7 +78,7 @@ pip3 install $PIP_FLAGS \
 	edalize==0.6.8 \
 	fault-dft==0.9.4 \
 	fusesoc==2.4.7 \
-	gds2palace==0.14.0 \
+	gds2palace==0.15.0 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
@@ -100,7 +100,7 @@ pip3 install $PIP_FLAGS \
 	qutip==5.3.1 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
-	setupEM==0.23.0 \
+	setupEM==0.24.0 \
 	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.1 \
 	snp2le==0.2.2 \

@@ -29,7 +29,7 @@ RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
 ARG ICS55_PDK_REPO_URL="https://github.com/openecos-projects/icsprout55-pdk.git"
 ARG ICS55_PDK_REPO_COMMIT="daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e"
 ARG ICS55_OPENPDK_REPO_URL="https://github.com/ckdur/icsprout55-openpdk.git"
-ARG ICS55_OPENPDK_REPO_COMMIT="360ce8444ad5b3a0e669a062b44455bcd7b103e3"
+ARG ICS55_OPENPDK_REPO_COMMIT="d8581c2ee916be131ab5535126c98002a7fe877b"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_ics55.sh
 ARG TR1UM_PDK_REPO_URL="https://github.com/OpenSUSI/TR-1um.git"
@@ -47,7 +47,7 @@ ARG ASAP7_PDK_R1P7_REPO_COMMIT="58d72c9d291e186a77468586ab0c43d8a21eda6a"
 ARG ASAP7SC7P5T_28_REPO_URL="https://github.com/The-OpenROAD-Project/asap7sc7p5t_28.git"
 ARG ASAP7SC7P5T_28_REPO_COMMIT="97f13d43256d3c43e76688d90e6d4f708669351c"
 ARG OPENROAD_FLOW_SCRIPTS_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git"
-ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="122fe36e0a435d654791eea9ac736360b24ab3b3"
+ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="26f18dd9805d73d3cf9a69052d34e8f5e834a467"
 ARG ASAP7_FOR_KLAYOUT_REPO_URL="https://github.com/laurentc2/ASAP7_for_KLayout.git"
 ARG ASAP7_FOR_KLAYOUT_REPO_COMMIT="ef77f080381cab3993428492a3dcb41044c3f518"
 ARG CMC_JL_REPO_URL="https://github.com/CedarEDA/CMC.jl.git"
