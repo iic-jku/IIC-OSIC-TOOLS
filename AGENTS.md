@@ -9,6 +9,11 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `_tests/TESTS.md`: test list, container engine choice, where test output goes, scheduling.
 - `.agents/skills/prepare-image-release/SKILL.md` (linked as `.claude/skills` for Claude Code): the monthly release procedure (release notes, known issues, removable workarounds). It is a plain Markdown procedure, follow it step by step whatever tool you use.
 - `.agents/skills/fix-nightly-failure/SKILL.md`: handling a failed nightly run, from the `nightly-failure` issue through the fix, the PR and its merge to closing the issue.
+- `.agents/skills/handle-user-issue/SKILL.md`: a GitHub issue opened by a user, from reproduction in the user's image to the reply and closing.
+- `.agents/skills/run-regression-tests/SKILL.md`: running and debugging the regression tests on an image tag, both architectures, and the test repos they clone.
+- `.agents/skills/report-upstream-bug/SKILL.md`: reporting a bug to an upstream tool or PDK and the local workaround until the fix is pinned.
+- `.agents/skills/remove-upstream-workaround/SKILL.md`: removing one workaround once its upstream fix is in the pinned revision.
+- `.agents/skills/add-pdk/SKILL.md`: the files, tests and docs a new PDK or companion library touches.
 - `README.md`: user documentation. Section 3 is the public tool list.
 
 ## What the repo builds
