@@ -9,6 +9,8 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] the PDK `TR-1um`, the NDA-free [1 um CMOS PDK](https://github.com/OpenSUSI/TR-1um) of Tokai Rika published by OpenSUSI: xschem symbols, ngspice models, KLayout technology with PCells, DRC and LVS, and the standard cells `tr1um_os_sc_11t` (select with `sak-pdk TR-1um`, KLayout DRC and LVS with `sak-drc.sh -k` and `sak-lvs.sh -k`)
 * [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current and the IR drop of each pad, holds the rated pins of the IO cells against their ratings and the static IR drop at each load against the budget's limit, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
+* [Adding] the EZ130 8T standard-cell library to `ihp-sg13cmos5l` as `libs.ref/ez130_8t`, with the technology LEF `ez130_sg13cmos5l_tech.lef` for its metal stack (`ihp-sg13g2` keeps only `ez130_sg13g2_tech.lef`)
+* [Adding] KLayout lists the EZ130 8T cells (`ez130_8t`), the IO cells (`sg13g2_io`, `sg13cmos5l_io`) and the SRAM macros (`sg13g2_sram`, `sg13cmos5l_sram`) of both IHP PDKs as cell libraries in the Instance dialog
 * [Update] `kpex` `0.15.0` (was `klayout-pex` `0.11.1`), with DSPF export and network reduction, schematic back-annotation, pluggable calibration solvers and corrected resistance extraction through ring-shaped and diagonal vias
 * [Update] `kpex-plugin-palace` `0.4.1` with calibration support and `kpex-plugin-gmsh` `0.3.1` with corrected conformal dielectric geometry
 * [Update] `kpex-plugin-kqcircuits` `0.4.0` exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
@@ -20,21 +22,19 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `gdscheck` `v0.2.3`, which adds experimental `sky130A` support (`sak-drc.sh -g`)
 * [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`, now installed from PyPI
 * [Update] `sky130A` and `gf180mcuD` from `open_pdks` `18519922`: in `gf180mcuD`, xschem's ERC no longer reports nets driven by IO cells as undriven, the KLayout LVS connects Metal4 to the Via4 under the top metal, Magic DRC adds the deep N-well spacing and metal slot rules, and `gf180mcu_ocd_io` gains four analog pad cells
+* [Update] `ihp-sg13g2` and `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: an `lvsres` PCell and xschem symbol in `ihp-sg13cmos5l`, 3-terminal MOS symbols in xschem, Magic `read_io_gds.tcl` for the IO cells, and KLayout LVS fixes for Schottky diodes inside a sealring, isolbox diodes and NPN transistors
+* [Update] various tool and Python package version bumps
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
+* [Changing] `ics55` uses the KLayout DRC deck of `icsprout55-openpdk`, translated from the complete vendor Calibre deck, with an antenna deck (the community deck was removed from GitHub), so DRC results can differ
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
 * [Fix] KLayout opens and creates layouts in the technology of the active PDK, so its PCell libraries appear in the Instance dialog (every PDK but `ihp-sg13g2` got `sg13g2`)
-* [Build] new regression test 78 (technology of a new KLayout layout in every PDK)
+* [Fix] ASAP7 FinFETs in ngspice and VACASK use BSIM-CMG 107, the version their model cards are written for, where Idsat read up to 8 % and Ioff up to 45 % low
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
-* [Build] new regression test 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers)
 * [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel (`OPENBLAS_NUM_THREADS` no longer applies to it, `OMP_NUM_THREADS=1` keeps it at one thread)
-* [Build] new regression test 75 (OpenBLAS threads of `vacask`)
-* [Adding] the EZ130 8T standard-cell library to `ihp-sg13cmos5l` as `libs.ref/ez130_8t`, with the technology LEF `ez130_sg13cmos5l_tech.lef` for its metal stack (`ihp-sg13g2` keeps only `ez130_sg13g2_tech.lef`)
-* [Build] new regression test 76 (EZ130 8T views and technology LEF in both IHP PDKs, read by OpenROAD)
-* [Adding] KLayout lists the EZ130 8T cells (`ez130_8t`), the IO cells (`sg13g2_io`, `sg13cmos5l_io`) and the SRAM macros (`sg13g2_sram`, `sg13cmos5l_sram`) of both IHP PDKs as cell libraries in the Instance dialog
-* [Build] regression test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
+* [Build] new regression tests 68 (`xezim`), 69 and 70 (`sak-open.py`), 71 (`sak-via-redundancy.py`), 72 (`sak-current-density.py`), 73 (`checkrtl`), 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers), 75 (OpenBLAS threads of `vacask`), 76 (EZ130 8T in both IHP PDKs, read by OpenROAD), 77 (TR-1um) and 78 (technology of a new KLayout layout in every PDK), and test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
 
 ## 2026.11
 
