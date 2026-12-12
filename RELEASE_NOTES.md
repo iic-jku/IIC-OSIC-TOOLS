@@ -22,14 +22,23 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `gdscheck` `v0.2.3`, which adds experimental `sky130A` support (`sak-drc.sh -g`)
 * [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`, now installed from PyPI
 * [Update] `sky130A` and `gf180mcuD` from `open_pdks` `18519922`: in `gf180mcuD`, xschem's ERC no longer reports nets driven by IO cells as undriven, the KLayout LVS connects Metal4 to the Via4 under the top metal, Magic DRC adds the deep N-well spacing and metal slot rules, and `gf180mcu_ocd_io` gains four analog pad cells
-* [Update] `ihp-sg13g2` and `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: an `lvsres` PCell and xschem symbol in `ihp-sg13cmos5l`, 3-terminal MOS symbols in xschem, Magic `read_io_gds.tcl` for the IO cells, and KLayout LVS fixes for Schottky diodes inside a sealring, isolbox diodes and NPN transistors
+* [Update] `ihp-sg13g2` and `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: an `lvsres` PCell and xschem symbol in both PDKs, 3-terminal MOS symbols in xschem, Magic `read_io_gds.tcl` for the IO cells, and KLayout LVS fixes for Schottky diodes inside a sealring, isolbox diodes and NPN transistors
 * [Update] various tool and Python package version bumps
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
 * [Changing] `ics55` uses the KLayout DRC deck of `icsprout55-openpdk`, translated from the complete vendor Calibre deck, with an antenna deck (the community deck was removed from GitHub), so DRC results can differ
+* [Changing] KLayout DRC of both IHP PDKs looks for the antenna protection diode per metal layer and flags filler inside drawn shapes (`AFil.c1`, `GFil.d`, `MFil.c`, `TM1Fil.c`, `TM2Fil.c`), so a layout that passed can now report antenna and filler errors
+* [Changing] Magic extracts the `ihp-sg13g2` Schottky diode `schottky_nbl1` per unit cell, where the drawn outline gave each diode 10.6 times its junction area, so every post-layout netlist with one changes
+* [Changing] KLayout LVS of both IHP PDKs compares `w` and `l` of the metal resistors (`lvsres`, `res_metal1` to `res_topmetal2`) and merges them in parallel only, so each one in the layout needs its own in the schematic
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
 * [Fix] KLayout opens and creates layouts in the technology of the active PDK, so its PCell libraries appear in the Instance dialog (every PDK but `ihp-sg13g2` got `sg13g2`)
+* [Fix] Magic DRC of `ihp-sg13g2` no longer checks `MIM.i`, which the layout rules dropped in Rev. 0.2
+* [Fix] Magic `generate_fill.py` of both IHP PDKs runs with a `.magicrc` present, and in `ihp-sg13g2` keeps fill inside the seal ring and off poly resistor bodies
+* [Fix] Magic+Netgen LVS no longer reports a property error on every correct device for the Monte Carlo switch `mm_ok` in `ihp-sg13cmos5l` and for `wfeed` of `cap_rfcmim` in `ihp-sg13g2`
+* [Fix] KLayout `run_drc.py --mp` of both IHP PDKs fails when a rule table crashed, where it reported the remaining tables as a pass
+* [Fix] the `ihp-sg13cmos5l` IO cell `LevelDown` uses the CMOS5L `SecondaryProtection` with its `plus` and `minus` pins, as the CDL does
+* [Fix] xschem of `ihp-sg13cmos5l` lists `libs.tech/xschem` once and finds the IO cell views and the PDK modules, as `ihp-sg13g2` does
 * [Fix] ASAP7 FinFETs in ngspice and VACASK use BSIM-CMG 107, the version their model cards are written for, where Idsat read up to 8 % and Ioff up to 45 % low
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
