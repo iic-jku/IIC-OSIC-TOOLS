@@ -25,6 +25,8 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
 * [Fix] KLayout opens and creates layouts in the technology of the active PDK, so its PCell libraries appear in the Instance dialog (every PDK but `ihp-sg13g2` got `sg13g2`)
+* [Fix] `sky130A_mr.drc`, the KLayout DRC of `sky130A`, checks `nwell.6` against flat nwell holes, where it reported the excluded IO cell `sky130_fd_io__gpiov2_amux` on some chip builds and not on others (fossi-foundation/mpw_precheck#4)
+* [Build] new regression test 79 (`nwell.6` repair of `sky130A_mr.drc` in `sky130A`)
 * [Build] new regression test 78 (technology of a new KLayout layout in every PDK)
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
