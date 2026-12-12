@@ -34,7 +34,8 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
 * [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel (`OPENBLAS_NUM_THREADS` no longer applies to it, `OMP_NUM_THREADS=1` keeps it at one thread)
-* [Build] new regression tests 68 (`xezim`), 69 and 70 (`sak-open.py`), 71 (`sak-via-redundancy.py`), 72 (`sak-current-density.py`), 73 (`checkrtl`), 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers), 75 (OpenBLAS threads of `vacask`), 76 (EZ130 8T in both IHP PDKs, read by OpenROAD), 77 (TR-1um) and 78 (technology of a new KLayout layout in every PDK), and test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
+* [Fix] `sky130A_mr.drc`, the KLayout DRC of `sky130A`, checks `nwell.6` against flat nwell holes, where it reported the excluded IO cell `sky130_fd_io__gpiov2_amux` on some chip builds and not on others (fossi-foundation/mpw_precheck#4)
+* [Build] new regression tests 68 (`xezim`), 69 and 70 (`sak-open.py`), 71 (`sak-via-redundancy.py`), 72 (`sak-current-density.py`), 73 (`checkrtl`), 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers), 75 (OpenBLAS threads of `vacask`), 76 (EZ130 8T in both IHP PDKs, read by OpenROAD), 77 (TR-1um), 78 (technology of a new KLayout layout in every PDK) and 79 (`nwell.6` repair of `sky130A_mr.drc`), and test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
 
 ## 2026.11
 
