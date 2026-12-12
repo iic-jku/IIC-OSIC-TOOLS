@@ -104,7 +104,8 @@ For each, the pinned revision decides:
 
 Evidence = the upstream file **at that revision**
 (`gh api repos/O/R/contents/PATH?ref=SHA -q .content | base64 -d`) or
-`gh api repos/O/R/compare/FIX...PIN` showing the fix is an ancestor.
+`gh api repos/O/R/compare/FIX...PIN -q .status` showing the fix is an ancestor.
+The status is `ahead` or `identical` when the pin contains the fix, `behind` or `diverged` when it does not.
 Verdicts: REMOVABLE, REMOVABLE AFTER BUMP, STILL NEEDED, UNCLEAR.
 
 Split the inventory across parallel read-only subagents where the agent has them (one each for PDK fixups in `open_pdks`, tool builds in the other `_build/images/<tool>/`, and runtime and packages: `install_eda.sh` with its patches and version holds, `install_links.sh` wrappers, `base`), otherwise work through the three groups in that order. Each brief states how its pins work (the table above, plus: VACASK converter fixups patch the converter at `VACASK_REPO_COMMIT`), what counts as evidence, the four verdicts, that a skip-on-no-match fixup proves nothing, and that network retry loops get one line and no verdict. Ask for a table with the guarding regression test of every REMOVABLE item. Leave out the ASAP7 passives and models: they are local additions, not workarounds.

@@ -7,7 +7,8 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `.github/copilot-instructions.md`: architecture overview, PDK switching with `sak-pdk`, start-script variables, the environment inside the container.
 - `_build/README.md`: builder setup, bake variables, build cache, entrypoint flags of the container.
 - `_tests/TESTS.md`: test list, container engine choice, where test output goes, scheduling.
-- `.claude/skills/prepare-image-release/SKILL.md`: the monthly release procedure (release notes, known issues, removable workarounds). It is a plain Markdown procedure, follow it step by step whatever tool you use.
+- `.agents/skills/prepare-image-release/SKILL.md` (linked as `.claude/skills` for Claude Code): the monthly release procedure (release notes, known issues, removable workarounds). It is a plain Markdown procedure, follow it step by step whatever tool you use.
+- `.agents/skills/fix-nightly-failure/SKILL.md`: handling a failed nightly run, from the `nightly-failure` issue through the fix, the PR and its merge to closing the issue.
 - `README.md`: user documentation. Section 3 is the public tool list.
 
 ## What the repo builds
