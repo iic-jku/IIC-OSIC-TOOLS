@@ -4,7 +4,7 @@
 
 ### Using the X11-mode on Linux with Docker Desktop
 
-Due to the quite different way of how Docker Desktop works to the classical Docker CE, `socat` is required to forward the X11 sockets to the container.
+Docker Desktop passes no sockets into the container. On a Wayland desktop (Xwayland), `start_x.sh` therefore needs `socat` to forward the X11 socket to the container. On a plain X11 desktop it is not needed.
 To install `socat`, here are the commands for popular distributions:
 
 - Ubuntu/Debian (deb-based): `sudo apt-get -y install socat`
@@ -181,7 +181,7 @@ pip3 install --user --break-system-packages pyvista pyvistaqt
 ### PyOPUS Runs Over MPI
 
 - PyOPUS copies everything in the folder a run starts from to each worker. Start it from a folder of its own: started in `/tmp` itself, the copy stops on Open MPI's files there and the run hangs. Copy a demo with `cp -r` to keep its hidden `.vacaskrc.toml`.
-- In a shell opened with `docker exec`, a user ID without a passwd entry cannot import `pyopus.parallel` (`KeyError: 'getpwuid(): uid not found'`). Run PyOPUS in a shell of the start scripts, or through the container's entrypoint (`docker run ... -s <command>`). See <https://codeberg.org/arpadbuermen/PyOPUS/issues/15>.
+- In a shell opened with `docker exec`, a user ID without a passwd entry cannot import `pyopus.parallel` (`KeyError: 'getpwuid(): uid not found'`). Run PyOPUS in a shell of the start scripts, or through the container's entrypoint (`docker run ... -s <command>`). See <https://codeberg.org/arpadbuermen/PyOPUS/issues/15>. This is fixed upstream after PyOPUS `0.17`, which the image ships, and arrives with the next PyPI release the image takes in.
 
 ## Build
 
