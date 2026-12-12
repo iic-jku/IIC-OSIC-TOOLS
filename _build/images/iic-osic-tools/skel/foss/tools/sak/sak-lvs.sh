@@ -1050,6 +1050,7 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 	NETGEN_SETUP="$PDK_ROOT/$PDK/libs.tech/netgen/${PDK}_setup.tcl"
 	# IHP: the xschem symbols write the Monte Carlo switch mm_ok=1 into the SPICE netlist, and the PDK netgen setup compares it as a device property.
 	# It does not describe the layout, so netgen gets a setup that sources the PDK setup and then deletes mm_ok from every cell.
+	# Workaround until the PDK setup deletes mm_ok for every device whose symbol writes it. IHP-Open-PDK#1327 (sg13g2: poly resistors, MOS, HBTs, MIM), #1412 (sg13cmos5l: poly resistors, MOS) and #1241 (sg13cmos5l: MoM caps) do that. No PR covers the sg13g2 MoM caps, sg13_moscap_* and the npn13G2*_5t HBTs.
 	# -N: the extra setup file comes last, so that it can change what the PDK setup set.
 	_ihp=0
 	echo "$PDK" | grep -q -i "^ihp-sg13" && _ihp=1
