@@ -9,6 +9,8 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] the PDK `TR-1um`, the NDA-free [1 um CMOS PDK](https://github.com/OpenSUSI/TR-1um) of Tokai Rika published by OpenSUSI: xschem symbols, ngspice models, KLayout technology with PCells, DRC and LVS, and the standard cells `tr1um_os_sc_11t` (select with `sak-pdk TR-1um`, KLayout DRC and LVS with `sak-drc.sh -k` and `sak-lvs.sh -k`)
 * [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current and the IR drop of each pad, holds the rated pins of the IO cells against their ratings and the static IR drop at each load against the budget's limit, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
+* [Adding] the metal resistor `lvsres` to `ihp-sg13g2` and `ihp-sg13cmos5l` (KLayout PCell, xschem symbol, KLayout LVS), which splits a net such as a coil into parts LVS can tell apart
+* [Adding] 3-terminal xschem MOS symbols `sg13_*mos3` to both IHP PDKs, which take the bulk net from the `body` attribute
 * [Update] `kpex` `0.15.0` (was `klayout-pex` `0.11.1`), with DSPF export and network reduction, schematic back-annotation, pluggable calibration solvers and corrected resistance extraction through ring-shaped and diagonal vias
 * [Update] `kpex-plugin-palace` `0.4.1` with calibration support and `kpex-plugin-gmsh` `0.3.1` with corrected conformal dielectric geometry
 * [Update] `kpex-plugin-kqcircuits` `0.4.0` exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
@@ -22,9 +24,21 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `sky130A` and `gf180mcuD` from `open_pdks` `18519922`: in `gf180mcuD`, xschem's ERC no longer reports nets driven by IO cells as undriven, the KLayout LVS connects Metal4 to the Via4 under the top metal, Magic DRC adds the deep N-well spacing and metal slot rules, and `gf180mcu_ocd_io` gains four analog pad cells
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
+* [Changing] KLayout DRC of both IHP PDKs looks for the antenna protection diode per metal layer and flags filler inside drawn shapes (`AFil.c1`, `GFil.d`, `MFil.c`, `TM1Fil.c`, `TM2Fil.c`), so a layout that passed can now report antenna and filler errors
+* [Changing] Magic extracts the `ihp-sg13g2` Schottky diode `schottky_nbl1` per unit cell, where the drawn outline gave each diode 10.6 times its junction area, so every post-layout netlist with one changes
+* [Changing] KLayout LVS of `ihp-sg13g2`: `schottky_nbl1` takes its substrate from its own ring and `isolbox` its `Bn` terminal from its own footprint, so a sealed chip with a Schottky diode no longer extracts as one net and a subcell with an `isolbox` gets a substrate pin
+* [Changing] KLayout LVS of both IHP PDKs compares `w` and `l` of the metal resistors (`lvsres`, `res_metal1` to `res_topmetal2`) and merges them in parallel only, so each one in the layout needs its own in the schematic
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
 * [Fix] KLayout opens and creates layouts in the technology of the active PDK, so its PCell libraries appear in the Instance dialog (every PDK but `ihp-sg13g2` got `sg13g2`)
+* [Fix] Magic DRC of `ihp-sg13g2` no longer checks `MIM.i`, which the layout rules dropped in Rev. 0.2
+* [Fix] Magic DRC of the IO cells of both IHP PDKs and the `ihp-sg13g2` SRAM macros reports no false "can't abut", "can't overlap", `Act.d` and `V1.c1` errors with the PDK's `read_io_gds.tcl` and `read_sram_gds.tcl` lists (`sak-drc.sh -p`)
+* [Fix] Magic `generate_fill.py` of both IHP PDKs runs with a `.magicrc` present, and in `ihp-sg13g2` keeps fill inside the seal ring and off poly resistor bodies
+* [Fix] Magic+Netgen LVS no longer reports a property error on every correct device for the Monte Carlo switch `mm_ok` in `ihp-sg13cmos5l` and for `wfeed` of `cap_rfcmim` in `ihp-sg13g2`
+* [Fix] KLayout LVS of `ihp-sg13g2` reads `we` and `le` of an NPN turned by 90 degrees right
+* [Fix] KLayout `run_drc.py --mp` of both IHP PDKs fails when a rule table crashed, where it reported the remaining tables as a pass
+* [Fix] the `ihp-sg13cmos5l` IO cell `LevelDown` uses the CMOS5L `SecondaryProtection` with its `plus` and `minus` pins, as the CDL does
+* [Fix] xschem of `ihp-sg13cmos5l` lists `libs.tech/xschem` once and finds the IO cell views and the PDK modules, as `ihp-sg13g2` does
 * [Build] new regression test 78 (technology of a new KLayout layout in every PDK)
 * [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
 * [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
