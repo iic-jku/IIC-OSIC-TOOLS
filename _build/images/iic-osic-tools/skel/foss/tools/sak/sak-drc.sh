@@ -1143,7 +1143,7 @@ $RESDIR/$CELL_NAME.klayout.drc.$_deck.xml"
 	fi
 elif [ "$RUN_KLAYOUT" -eq 1 ]; then
 	# gf180mcu/ihp/ics55/asap7/TR-1um write their .lyrdb report(s) into the run dir of each part (main, all, gf180, ics55, asap7 and tr1um use $KLAYOUT_RUNDIR, the other parts a subfolder of it). No report means the part failed (a DRC run with violations still writes one).
-	# run_drc.py exits 1 for violations and for a crash alike. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception" (run_drc.py then merges the remaining reports and reports success). A deck run directly with klayout -b ends its log with the KLayout exit status.
+	# run_drc.py exits 1 for violations and for a crash alike, so the log decides. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception". Without IHP-Open-PDK#1411 (fixes #1056) run_drc.py judges the remaining reports alone and passes if they are clean, with it run_drc.py exits 1 and leaves the partial reports unmerged. A deck run directly with klayout -b ends its log with the KLayout exit status.
 	for _part in $KLAYOUT_PARTS; do
 		case "$_part" in
 			main|all|gf180|ics55|asap7|tr1um)	_dir="$KLAYOUT_RUNDIR" ;;
