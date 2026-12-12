@@ -50,6 +50,19 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
 		echo "[INFO] sky130A.lyt needs no repair anymore, this patch can be dropped"
 	fi
 
+	# sky130A_mr.drc (from mpw_precheck): the deep-mode enclosing of nwell.6 between dnwell and the nwell holes
+	# of select()ed layout copies reports edges that do not exist on some layouts, such as an nwell.6 in the
+	# excluded IO cell sky130_fd_io__gpiov2_amux. Flat holes give the correct result, see _tests/79. Drop when
+	# open_pdks installs the deck of fossi-foundation/mpw_precheck#4.
+	SKY130A_MR_DRC="$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+	if grep -q "nwell_interact.holes.flatten" "$SKY130A_MR_DRC"; then
+		echo "[INFO] sky130A_mr.drc needs no nwell.6 repair anymore, this patch can be dropped"
+	elif grep -q "dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)" "$SKY130A_MR_DRC"; then
+		sed -i "s/dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)/dnwell.enclosing(nwell_interact.holes.flatten, 1.03, euclidian)/" "$SKY130A_MR_DRC"
+	else
+		echo "[WARNING] sky130A_mr.drc: the nwell.6 line to repair was not found, check _tests/79"
+	fi
+
 	# Patch the pcells for compatibility with gdsfactory >= 8.x / kfactory >= 1.x
 	# so they work with the current system gdsfactory (no dedicated venv needed).
 	if [ -d "$PDK_ROOT/sky130A/libs.tech/klayout/python/cells" ]; then
