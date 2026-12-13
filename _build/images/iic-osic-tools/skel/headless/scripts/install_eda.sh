@@ -29,7 +29,9 @@ export PIP_NO_CACHE_DIR=1
 
 echo "[INFO] Install EDA packages via APT"
 apt-get update
+# gfortran builds PyOPUS on arm64 (no PyPI wheel).
 apt-get install -y \
+	gfortran \
 	gnuplot \
 	gnuplot-x11 \
 	libqhull-dev \
@@ -51,9 +53,21 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
+# version-hold: librelane
+# librelane 3.1.0rc1 hangs Verilator.Lint when Yosys writes more than a pipe
+# buffer while it blackboxes the cell models (70 kB for ics55, test 59). Lift
+# the hold with a release that fixes librelane/librelane#1097.
+
+# version-hold: pyopus
+# The demos and docs below come from the doc-demo tarball of the installed
+# version, and fides.fe.uni-lj.si/pyopus/download/ has none for 0.17.1 yet
+# (404 on 2026-12-11, #532). Lift the hold once that folder is published.
+
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
+#
+# pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -63,34 +77,51 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	edalize==0.6.8 \
 	fusesoc==2.4.7 \
-	gds2palace==0.13.1 \
+	gds2palace==0.15.0 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
-	kpex==0.14.0 \
-	kpex-plugin-elmer==0.3.0 \
+	kpex==0.15.0 \
+	kpex-plugin-elmer==0.3.1 \
 	kpex-plugin-gmsh==0.3.1 \
-	kpex-plugin-kqcircuits==0.3.0 \
+	kpex-plugin-kqcircuits==0.4.0 \
 	kpex-plugin-palace==0.4.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.0.dev8 \
-	najaeda==0.8.4 \
+	najaeda==0.8.5 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \
+	pyopus==0.17 \
 	pyrtl==1.0.3 \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
 	qutip==5.3.1 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
-	setupEM==0.21.0 \
+	setupEM==0.24.0 \
 	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.1 \
 	snp2le==0.2.2 \
 	spicelib==1.6.4 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
+
+# The PyOPUS wheel holds neither the demos nor the HTML docs. Upstream publishes
+# both as a tarball per release.
+echo "[INFO] Installing PyOPUS demos and documentation"
+PYOPUS_VER=$(pip3 show pyopus | awk '/^Version:/{print $2}')
+[ -n "$PYOPUS_VER" ] || { echo "[ERROR] pyopus not installed"; exit 1; }
+PYOPUS_TMP=$(mktemp -d)
+wget --no-verbose --tries=5 -O "$PYOPUS_TMP/doc-demo.tar.gz" \
+	"https://fides.fe.uni-lj.si/pyopus/download/${PYOPUS_VER}/pyopus-${PYOPUS_VER}-doc-demo.tar.gz"
+tar xzf "$PYOPUS_TMP/doc-demo.tar.gz" -C "$PYOPUS_TMP" --strip-components=1 \
+	--no-same-owner --exclude=__pycache__
+mkdir -p "${TOOLS}/pyopus"
+mv "$PYOPUS_TMP/demo" "${TOOLS}/pyopus/demo"
+mv "$PYOPUS_TMP/docsrc/_build/html" "${TOOLS}/pyopus/doc"
+chmod -R u=rwX,go=rX "${TOOLS}/pyopus"
+rm -rf "$PYOPUS_TMP"
 
 # The source checkout includes simulation and mask scripts omitted from the PyPI wheel.
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
@@ -125,7 +156,7 @@ echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 
-# The five packages pulling in PySide6 (chipify, prep-ic, snp2le, gds2palace, setupEM)
+# The six packages pulling in PySide6 (chipify, prep-ic, pyopus, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
 # PySide6-Essentials. The rest is not imported by anything in the image, so
 # remove it: PySide6-Addons (Qt3D/Quick3D/Multimedia/Charts, ...) and, split off
@@ -189,7 +220,7 @@ rustup default stable
 # Pinned with the crate@version form rather than --version: cargo accepts that
 # flag only for a single crate, so a second one would break the invocation.
 cargo install \
-	gdscheck@0.2.2 \
+	gdscheck@0.2.3 \
 	gdsfill@0.1.12 \
 	--root "${TOOLS}"
 

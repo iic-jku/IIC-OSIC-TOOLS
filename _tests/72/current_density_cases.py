@@ -617,11 +617,12 @@ def run(args):
 
 
 def row_ma(body, at):
-    """The current of the report row at the point at, as the report prints it, None when the report lists none."""
+    """The current of the first report row whose point starts with at, as the report prints it, None for no row."""
     with open(body.get("report", os.devnull), encoding="utf-8") as fh:
         for ln in fh:
-            if ln.rstrip().endswith(f"| {at} |"):
-                return float(ln.split("|")[5])
+            cols = ln.split("|")
+            if len(cols) == 10 and cols[8].strip().startswith(at):
+                return float(cols[5])
     return None
 
 
@@ -838,15 +839,16 @@ def main():
                       "    loads:\n      - {cells: [two], pin: VDD, current_ma: 0.8, source: test}\n", 0, "pass")
     chk.expect([(net_of(body, n) or {}).get("net") for n in "ST"] == ["S", "T"],
                f"split_apart: nets {[n['net'] for n in body.get('nets', [])]}, want S and T apart")
-    # a cells load splits evenly over the two rails: 0.8 of the 1.6 mA cross the link
+    # a cells load splits evenly over the two rails: 0.8 of the 1.6 mA cross the link, at x 4.10 wherever the report
+    # places its equal sections
     body = check_case("split_cells", split_cells, "net_pins: [two]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
                       "      - {cells: [two], pin: VDD, current_ma: 1.6, source: test}\n", 1, "fail", "solve")
-    got = row_ma(body, "(4.10, 3.50)")
+    got = row_ma(body, "(4.10, ")
     chk.expect(got is not None and abs(got - 0.8) < 1e-3, f"split_cells: link {got} mA, want 0.8")
     # a pin shape on no net of the cell takes no share, so no current crosses the link to it
     body = check_case("split_loose", split_loose, "net_pins: [lp]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
                       "      - {cells: [lp], pin: VDD, current_ma: 1.6, source: test}\n", 1, "fail", "solve")
-    chk.expect(row_ma(body, "(4.10, 3.50)") is None, f"split_loose: link {row_ma(body, '(4.10, 3.50)')} mA, want none")
+    chk.expect(row_ma(body, "(4.10, ") is None, f"split_loose: link {row_ma(body, '(4.10, ')} mA, want none")
     # a cells load splits per instance first: one takes 0.45 of the 0.9 mA through its 0.2 um feed (0.6 mA)
     check_case("split_mixed", split_mixed, "net_pins: [two, one]\nnets:\n  S:\n    sources: [S]\n    loads:\n"
                "      - {cells: [two, one], pin: VDD, current_ma: 0.9, source: test}\n", 0, "pass", "solve", 0.75,
@@ -911,6 +913,21 @@ def main():
         text = fh.read()
     chk.expect(got == (1, 3) and "above the limit" in text and "unresolved" not in text,
                f"marker cap: {got}, want (1, 3) with the fail of B kept")
+    # currents that differ only by the rounding of the solve (1e-15, it differs between CPUs) give equal ratios: of two
+    # such sections the first in scan order is reported in either order, a section 1e-6 higher still wins, and a
+    # section at its limit is at ratio 1 and passes
+    mesh = types.SimpleNamespace(ext=types.SimpleNamespace(dbu=0.001, conductors=[{"name": "Metal2",
+                                                                                   "limit": {"ma_per_um": 3.0}}]))
+    for first, second, want in ((0.8 * (1 + 1e-15), 0.8, None), (0.8, 0.8 * (1 + 1e-6), 3250)):
+        rows = [mod.Mesh._section_row(mesh, 0, ma, 200, False, pya.Box(4000, y, 4200, y + 500)) | {"dir": 1}
+                for y, ma in ((0, first), (3000, second))]
+        for order in (rows, rows[::-1]):
+            got = [mod.Mesh._worst_per_tile(mesh, order)[0]["box"].center().y,
+                   mod.Mesh._span_worst(order, [pya.Box(0, 0, 10000, 10000)])[0]["box"].center().y]
+            exp = want if want is not None else order[0]["box"].center().y
+            chk.expect(got == [exp, exp], f"rounded ratio: tile and span pick y {got}, want {exp}")
+    at_limit = mod.Mesh._section_row(mesh, 0, 0.6 * (1 + 1e-15), 200, False, pya.Box(0, 0, 200, 500))["ratio"]
+    chk.expect(at_limit == 1.0, f"rounded ratio: {at_limit!r} at the limit, want 1.0")
     # IR drop limits. pa at the far end of both rails and pb near their feeds share 0.25 mA. Each 0.5 um pixel link
     # is one square of Metal1, so pa sits behind 4 links at 0.25 mA, 3 at 0.25 mA less pb's quarters, 69 at
     # 0.125 mA and 3 of its own: 0.135 x 10.375 = 1.4006 mV on each rail, 2.8013 mV in all, and pb 0.135 x 1.5625 =

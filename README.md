@@ -12,6 +12,8 @@
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 26.04 LTS. This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
+The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive 7 nm FinFET PDK `asap7` comes on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
+
 ## Table of Contents
 
 - [IIC-OSIC-TOOLS](#iic-osic-tools)
@@ -119,7 +121,7 @@ This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X
 
 ## 2. Installed PDKs
 
-As of the `2022.12` tag, the following open-source process-development kits (PDKs) are pre-installed, and the table shows how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
+The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
 
 | SkyWater Technologies `sky130A` |
 |---|
@@ -164,6 +166,8 @@ The image also ships ETH Zurich's [EZ130 8T](https://iip.ethz.ch/ez-library/ihp1
 Use it together with its own technology LEF `lef/ez130_sg13g2_tech.lef`, not the
 stock `sg13g2_tech.lef`, as the routing pitches differ. There is no LibreLane
 configuration for it yet, so `STD_CELL_LIBRARY=ez130_8t` does not work in LibreLane.
+`ihp-sg13cmos5l` has the same library in `$PDK_ROOT/ihp-sg13cmos5l/libs.ref/ez130_8t` (links into `ihp-sg13g2`), with the technology LEF `lef/ez130_sg13cmos5l_tech.lef` for its M1-M4-TM1 metal stack.
+In both PDKs, KLayout lists the cells in the Instance dialog as the library `ez130_8t`.
 
 | IHP Microelectronics `ihp-sg13cmos5l` |
 |---|
@@ -211,6 +215,18 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
+| OpenSUSI `TR-1um` (Tokai Rika 1 um CMOS) |
+|---|
+
+```bash
+export PDK=TR-1um
+export PDKPATH=$PDK_ROOT/$PDK
+export STD_CELL_LIBRARY=tr1um_os_sc_11t
+export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
+```
+
+[TR-1um](https://github.com/OpenSUSI/TR-1um) is the NDA-free 1 um 5 V CMOS PDK of Tokai Rika, published by OpenSUSI under Apache-2.0. `$PDK_ROOT/TR-1um` holds the xschem symbols (MOSFETs, resistors, capacitor, diodes, ESD and pad frame, `xschemrc` with DRC checks of the device sizes), the ngspice models (BSIM3, `.include $PDK_ROOT/TR-1um/libs.tech/spice/models/ip62_models`), the KLayout technology `TR-1um` with PCells, cell libraries and DRC and LVS decks for the drawing layers (`libs.tech/klayout/tech/drc/run.drc`, `libs.tech/klayout/tech/lvs/run.lvs`), and the 11-track standard cells `tr1um_os_sc_11t` (GDS, LEF, Liberty, Verilog, SPICE, xschem). `sak-drc.sh -k` and `sak-lvs.sh -k` run the KLayout decks. There is no Magic technology, so a Magic run is refused as for `ics55`, and there is no LibreLane configuration. The original Tokai Rika kit `openIP62` and the documentation stay in the upstream repository.
+
 Probably the best way to switch between PDKs is to use the command `sak-pdk`. When called without arguments a list of installed PDKs is shown. To e.g. switch to IHP enter
 
 ```bash
@@ -234,6 +250,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [asap7](https://github.com/The-OpenROAD-Project/asap7) ASU and Arm Research 7 nm FinFET predictive PDK (not manufacturable) with the 7.5-track standard cells `asap7sc7p5t`
 - [cace](https://github.com/efabless/cace) a Python-based circuit automatic characterization engine
 - [charlib](https://github.com/stineje/CharLib) a characterization library for standard cells
+- [checkrtl](https://github.com/chipsalliance/uhdm2rtlil/tree/main/src/plugins/checkrtl) `yosys` plugin for structural RTL checks (drivers, loops, latches, clock and reset domain crossings, DFT), run as `yosys -m checkrtl`
 - [chipify](https://github.com/santihofi/chipify) GUI and CLI wrapper for mismatch simulation, parameter sweeps, and yield analysis with `xschem` and `ngspice`
 - [ciel](https://github.com/fossi-foundation/ciel) version manager (and builder) for open-source PDKs
 - [cocotb](https://github.com/cocotb/cocotb) simulation library for writing VHDL and Verilog test benches in Python
@@ -246,7 +263,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [gaw3-xschem](https://github.com/StefanSchippers/xschem-gaw) waveform plot tool for `xschem`
 - [gds2palace](https://github.com/VolkerMuehlhaus/setupEM)/`setupEM` setup tools for `palace` EM simulation
 - [gds3d](https://github.com/trilomix/GDS3D) a 3D viewer for GDS files
-- [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (IHP `SG13G2` and `SG13CMOS5L`)
+- [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (`sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l` and `asap7`)
 - [gdsfactory](https://github.com/gdsfactory/gdsfactory) Python library for GDS generation
 - [gdsfill](https://github.com/aesc-silicon/gdsfill) Rust tool for inserting dummy metal fill into semiconductor layouts
 - [gdspy](https://github.com/heitzmann/gdspy) Python module for the creation and manipulation of GDS files
@@ -259,6 +276,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [icestorm](https://github.com/YosysHQ/icestorm) bitstream tools for Lattice iCE40 FPGAs, providing `icepack` and `iceprog`
 - [ihp-sg13g2](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm SiGe:C BiCMOS PDK (partial PDK, not fully supported yet; `xschem` and `ngspice` simulation works incl. PSP MOSFET model)
 - [ihp-sg13cmos5l](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm CMOS PDK (M1-M4-TM1 metal stack), shipped in the same repository as `ihp-sg13g2`
+- [TR-1um](https://github.com/OpenSUSI/TR-1um) OpenSUSI NDA-free 1 um CMOS PDK of Tokai Rika with xschem, ngspice and KLayout support and the standard cells `tr1um_os_sc_11t`
 - [ics55](https://github.com/openecos-projects/icsprout55-pdk) ICsprout 55 nm open PDK (55LLULP 1P6M, v2 with 9-track cells and 2.5 V IO), digital-only, with the KLayout DRC of [icsprout55-openpdk](https://github.com/ckdur/icsprout55-openpdk) and a LibreLane configuration
 - [irsim](https://github.com/rtimothyedwards/irsim) switch-level digital simulator
 - [iverilog](https://github.com/steveicarus/iverilog) Verilog simulator
@@ -266,7 +284,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [kepler-formal](https://github.com/keplertech/kepler-formal) logic equivalence checking (LEC) tool for `openroad`
 - [klayout](https://github.com/KLayout/klayout) layout viewer and editor for GDS and OASIS, with packages: [klive](https://github.com/KLayout/klive), [xsection](https://github.com/KLayout/xsection), [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) to set up `palace` and `openems` EM simulations from a layout, and [klayout-productivity-suite](https://github.com/iic-jku/klayout-productivity-suite) with various iic-jku KLayout plugins
 - [KPEX](https://iic-jku.github.io/kpex-website/) parasitic resistance and capacitance extraction, with `gmsh`, `elmer` and `palace` exporter plugins
-- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) development scaffold for a KQCircuits exporter, without export support yet
+- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
 - [KQCircuits](https://github.com/iqm-finland/KQCircuits) standalone quantum-circuit layout generation and simulation input export, including simulation and mask examples
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
@@ -327,7 +345,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
 - RF toolkit with [FastHenry2](https://github.com/ediloren/FastHenry2), [FasterCap](https://github.com/iic-jku/FasterCap), [openEMS](https://github.com/thliebig/openEMS), and [scikit-rf](https://github.com/scikit-rf/scikit-rf).
 
-The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter plugin remains a development scaffold. Installing the KQCircuits toolkit does not implement that exporter. The Elmer solver executables are not installed.
+The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter writes simulation scripts, GDS geometry and excitation maps for the bundled KQCircuits toolkit. The Elmer solver executables are not installed.
 
 `kpex calibrate` prepares, solves and collects calibration cases. New solves require FasterCap `6.4.0` or newer, while saved `6.3.0` reports can still be collected.
 

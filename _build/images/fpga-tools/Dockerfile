@@ -9,10 +9,10 @@ ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS fpga-tools
 ARG FPGA_NAME="fpga"
 ARG ICESTORM_REPO_URL="https://github.com/YosysHQ/icestorm.git"
-ARG ICESTORM_REPO_COMMIT="00da9c3e6ceff056248e3451dd6fd3210d6ceec9"
+ARG ICESTORM_REPO_COMMIT="0aaef0e64f93bf75dde30946e2cf13fe5f73449b"
 ARG PRJTRELLIS_REPO_URL="https://github.com/YosysHQ/prjtrellis.git"
-ARG PRJTRELLIS_REPO_COMMIT="2d12005ab9703ff60603d7ae91dca254939e671f"
+ARG PRJTRELLIS_REPO_COMMIT="2b85dc46e8a2fee99b267fca49b2b617f1e6df5f"
 ARG NEXTPNR_REPO_URL="https://github.com/YosysHQ/nextpnr.git"
-ARG NEXTPNR_REPO_COMMIT="2b232794234460b7190afea2f6b5ccc167692471"
+ARG NEXTPNR_REPO_COMMIT="37888f6a2172f62e36697a886263e3ec82ff42e3"
 RUN --mount=type=bind,source=images/fpga-tools,target=/images/fpga-tools \
     bash /images/fpga-tools/scripts/install.sh

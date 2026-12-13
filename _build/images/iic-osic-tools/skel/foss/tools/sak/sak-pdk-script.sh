@@ -60,6 +60,8 @@ else
 			gf180mcuD) export GF_PDK_OPTION="D" ;;
 			# digital-only PDK without SPICE models
 			ics55) unset SPICE_USERINIT_DIR ;;
+			# no ngspice init file, the models are in libs.tech/spice/models
+			TR-1um) unset SPICE_USERINIT_DIR ;;
 		esac
 	else
 		echo "[ERROR] PDK directory $PDK_ROOT/$1 not found!"
@@ -90,6 +92,9 @@ else
 				;;
 			asap7)
 				export STD_CELL_LIBRARY="asap7sc7p5t"
+				;;
+			TR-1um)
+				export STD_CELL_LIBRARY="tr1um_os_sc_11t"
 				;;
 			*)
 				echo "[ERROR] No valid standard cell library selected!"

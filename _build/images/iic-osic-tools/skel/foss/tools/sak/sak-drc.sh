@@ -18,7 +18,7 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>] [-w <workdir>] <cellname>
+# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
 #        -m  Run Magic DRC (default)
 #        -k  Run KLayout DRC
 #        -b  Run Magic and KLayout DRC
@@ -28,8 +28,12 @@
 #        -s  gdscheck suite, e.g. density or antenna (default: derived from -l)
 #        -D  gdscheck rule decks instead of a suite, comma-separated, e.g. activ,gatpoly
 #        -j  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck with <n> threads (default: one per CPU)
-#        -f  Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*').
+#        -f  Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns.
 #            A pattern that matches the top cell is refused: Magic would flatten it away and check an empty cell.
+#            So is <none>, which Magic reads as clearing the patterns before it.
+#        -p  Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl),
+#            e.g. the IO cells and the SRAM of the IHP PDKs. Any cell with a matching name is flattened, its errors
+#            are still reported in its parent. A listed pattern that matches the top cell is left out.
 #        -w  Use <workdir> to store result files (default: current dir)
 #        -d  Enable debug information
 #        --json  Print one JSON object with the result on stdout, all messages go to stderr (see sak-report.py)
@@ -130,9 +134,9 @@ if [ $# -eq 0 ]; then
 	echo
 	echo "DRC script for Magic, KLayout, and gdscheck (ICD@JKU)"
 	echo
-	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>] [-w <workdir>] <cellname>"
+	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
 	echo
-	echo "       -m Run Magic DRC (default, not for ics55 and asap7, which have no Magic technology)"
+	echo "       -m Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
 	echo "       -k Run KLayout DRC"
 	echo "       -b Run Magic and KLayout DRC"
 	echo "       -g Run gdscheck DRC"
@@ -141,8 +145,8 @@ if [ $# -eq 0 ]; then
 	echo "          precheck: core FEOL and BEOL rules only"
 	echo "          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna"
 	echo "          regular: all checks"
-	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs IHP's precheck suite"
-	echo "          (density rules included) or core on gf180mcu, which has no precheck suite"
+	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite"
+	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
 	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
 	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
@@ -151,8 +155,11 @@ if [ $# -eq 0 ]; then
 	echo "          values above 4 only pay off for large layouts (e.g. 8 to 16 for a chip on a server),"
 	echo "          every KLayout process needs about 0.5 GiB RAM plus the layout"
 	echo "          gdscheck runs as one process with <n> threads, without -j with one thread per CPU"
-	echo "       -f Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*')"
-	echo "          a pattern that matches the top cell is refused, Magic would check an empty cell"
+	echo "       -f Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns"
+	echo "          a pattern that matches the top cell is refused, Magic would check an empty cell, and so is <none>"
+	echo "       -p Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl)"
+	echo "          e.g. the IO cells and the SRAM of the IHP PDKs, any cell with a matching name is flattened (its errors"
+	echo "          are still reported in its parent), and a listed pattern that matches the top cell is left out"
 	echo "       -w Use <workdir> to store result files (default current dir)"
 	echo "       -d Enable debug information"
 	echo "       --json Print one JSON object with the result on stdout, all messages go to stderr"
@@ -170,6 +177,7 @@ RUN_KLAYOUT=0
 RUN_GDSCHECK=0
 RUN_CLEAN=0
 FLATGLOB=""
+PDK_FLATGLOB=0
 DRC_LEVEL="macro"
 GDSCHECK_SUITE=""
 GDSCHECK_DECKS=""
@@ -179,7 +187,7 @@ JOBS_SET=0
 # check flags
 # -----------
 
-while getopts "mkbgcl:s:D:j:f:w:d" flag; do
+while getopts "mkbgcl:s:D:j:f:pw:d" flag; do
 	case $flag in
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set."
@@ -228,7 +236,13 @@ while getopts "mkbgcl:s:D:j:f:w:d" flag; do
 			;;
 		f)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -f is set to <$OPTARG>."
-			FLATGLOB="$OPTARG"
+			# one pattern per line, a repeated -f adds one
+			FLATGLOB="${FLATGLOB:+$FLATGLOB
+}$OPTARG"
+			;;
+		p)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -p is set."
+			PDK_FLATGLOB=1
 			;;
 		w)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -w is set to <$OPTARG>."
@@ -307,6 +321,8 @@ elif echo "$PDK" | grep -q -i "^ics55"; then
 	[ $DEBUG -eq 1 ] && echo "[INFO] ics55 PDK selected."
 elif echo "$PDK" | grep -q -i "asap7"; then
 	[ $DEBUG -eq 1 ] && echo "[INFO] asap7 PDK selected."
+elif echo "$PDK" | grep -q -i "^TR-1um"; then
+	[ $DEBUG -eq 1 ] && echo "[INFO] TR-1um PDK selected."
 else
 	echo "[ERROR] The PDK $PDK is not yet supported!"
 	exit $ERR_PDK_NOT_SUPPORTED
@@ -386,10 +402,10 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	esac
 fi
 
-# ics55 and asap7 have no Magic technology, so Magic DRC is dropped when KLayout DRC also runs and is an error otherwise.
+# ics55, asap7 and TR-1um have no Magic technology, so Magic DRC is dropped when KLayout DRC also runs and is an error otherwise.
 # ----------------------------------------------------------------------------------------------
 
-if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7"; then
+if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7|^TR-1um"; then
 	if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		echo "[WARNING] Magic DRC is not available for $PDK, running KLayout DRC only."
 		RUN_MAGIC=0
@@ -399,10 +415,10 @@ if [ "$RUN_MAGIC" -eq 1 ] && echo "$PDK" | grep -q -i -E "^ics55|asap7"; then
 	fi
 fi
 
-# KLayout DRC is implemented for sky130/gf180mcu/ihp-sg13g2/ihp-sg13cmos5l/ics55/asap7 and needs a GDS layout. In each unmet case skip KLayout: warn and continue if Magic DRC also runs, otherwise error out.
+# KLayout DRC is implemented for sky130/gf180mcu/ihp-sg13g2/ihp-sg13cmos5l/ics55/asap7/TR-1um and needs a GDS layout. In each unmet case skip KLayout: warn and continue if Magic DRC also runs, otherwise error out.
 # ----------------------------------------------------------------------------------------------
 
-if [ "$RUN_KLAYOUT" -eq 1 ] && ! echo "$PDK" | grep -q -i -E "sky130|gf180mcu|ihp-sg13g2|ihp-sg13cmos5l|^ics55|asap7"; then
+if [ "$RUN_KLAYOUT" -eq 1 ] && ! echo "$PDK" | grep -q -i -E "sky130|gf180mcu|ihp-sg13g2|ihp-sg13cmos5l|^ics55|asap7|^TR-1um"; then
 	if [ "$RUN_MAGIC" -eq 1 ]; then
 		echo "[WARNING] KLayout DRC for $PDK not yet supported, running Magic DRC only."
 		RUN_KLAYOUT=0
@@ -425,7 +441,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 	esac
 fi
 
-# gdscheck DRC (-g) carries its own built-in rule decks (gf180mcuD/ihp-sg13g2/ihp-sg13cmos5l in the image) and needs a GDS layout. -g runs gdscheck alone, so every unmet case errors out.
+# gdscheck DRC (-g) carries its own built-in rule decks (sky130A/gf180mcuD/ihp-sg13g2/ihp-sg13cmos5l/asap7 in the image) and needs a GDS layout. -g runs gdscheck alone, so every unmet case errors out.
 # ----------------------------------------------------------------------------------------------
 
 if [ "$RUN_GDSCHECK" -eq 1 ]; then
@@ -478,20 +494,66 @@ esac
 
 # Magic's "gds flatglob" paints a matching cell only into the cells that instantiate it, so a pattern that matches the top cell leaves it empty and the DRC reads clean.
 # The shell matches like Magic, except for a negated set [!...], which Magic reads as a plain list of characters.
-if [ "$RUN_MAGIC" -eq 1 ] && [ -n "$FLATGLOB" ]; then
+# Patterns are split on newlines only and never expanded against file names.
+if [ "$RUN_MAGIC" -eq 1 ]; then
 	case "$CELL_LAY" in
 		*.gds|*.gds.gz)
-			case "$FLATGLOB" in
-				*\[!*)
-					echo "[ERROR] The -f pattern <$FLATGLOB> has a negated set [!...], which Magic reads as a plain list of characters!"
-					exit $ERR_NO_PARAM ;;
-			esac
-			# shellcheck disable=SC2254
-			case "$CELL_NAME" in
-				$FLATGLOB)
-					echo "[ERROR] The -f pattern <$FLATGLOB> matches the top cell <$CELL_NAME>: Magic would flatten it away and check an empty cell! Use a pattern that matches subcells only."
-					exit $ERR_NO_PARAM ;;
-			esac
+			_ifs=$IFS
+			IFS='
+'
+			set -f
+			for _pat in $FLATGLOB; do
+				case "$_pat" in
+					*\[!*)
+						echo "[ERROR] The -f pattern <$_pat> has a negated set [!...], which Magic reads as a plain list of characters!"
+						exit $ERR_NO_PARAM ;;
+					[Nn][Oo][Nn][Ee])
+						echo "[ERROR] The -f pattern <$_pat> would clear the patterns before it, Magic reads <none> as an empty list!"
+						exit $ERR_NO_PARAM ;;
+				esac
+				# shellcheck disable=SC2254
+				case "$CELL_NAME" in
+					$_pat)
+						echo "[ERROR] The -f pattern <$_pat> matches the top cell <$CELL_NAME>: Magic would flatten it away and check an empty cell! Use a pattern that matches subcells only."
+						exit $ERR_NO_PARAM ;;
+				esac
+			done
+			# -p adds the patterns of the PDK's lists (gds flatglob lines), and leaves out with a warning one that -f would refuse
+			if [ "$PDK_FLATGLOB" -eq 1 ]; then
+				_found=0
+				set +f
+				for _list in "$PDKPATH"/libs.tech/magic/read_*_gds.tcl; do
+					set -f
+					# a glob without a match stays as it is
+					[ -f "$_list" ] || continue
+					_found=1
+					_n=0
+					# a for loop, not a piped while, so that continue skips a pattern in this shell (IFS is a newline here)
+					# shellcheck disable=SC2013
+					for _pat in $(sed -n 's/^[[:space:]]*gds[[:space:]][[:space:]]*flatglob[[:space:]][[:space:]]*{\{0,1\}\([^[:space:]{};]*\).*/\1/p' "$_list"); do
+						_n=$((_n + 1))
+						case "$_pat" in
+							*\[!*|[Nn][Oo][Nn][Ee])
+								echo "[WARNING] The pattern <$_pat> of $(basename "$_list") is left out, -f would refuse it."
+								continue ;;
+						esac
+						# shellcheck disable=SC2254
+						case "$CELL_NAME" in
+							$_pat)
+								echo "[WARNING] The pattern <$_pat> of $(basename "$_list") matches the top cell <$CELL_NAME> and is left out, Magic would check an empty cell."
+								continue ;;
+						esac
+						[ $DEBUG -eq 1 ] && echo "[INFO] -p adds the pattern <$_pat> of $(basename "$_list")."
+						FLATGLOB="${FLATGLOB:+$FLATGLOB
+}$_pat"
+					done
+					[ "$_n" -eq 0 ] && echo "[WARNING] $(basename "$_list") holds no gds flatglob line that -p can read."
+				done
+				set -f
+				[ "$_found" -eq 0 ] && echo "[WARNING] The PDK $PDK has no flatglob lists (libs.tech/magic/read_*_gds.tcl), -p flattens nothing."
+			fi
+			set +f
+			IFS=$_ifs
 			;;
 	esac
 fi
@@ -499,7 +561,7 @@ fi
 # run dir holding the Magic DRC report, log, and generated extract script. It is wiped at the start of each Magic run.
 MAGIC_RUNDIR="$RESDIR/${CELL_NAME}.magic.drc"
 EXT_SCRIPT="$MAGIC_RUNDIR/drc_$CELL_NAME.tcl"
-# run dir holding the gf180mcu/ihp/ics55/asap7 KLayout DRC report(s) (.lyrdb) and log, sky130 writes its reports directly into $RESDIR
+# run dir holding the gf180mcu/ihp/ics55/asap7/TR-1um KLayout DRC report(s) (.lyrdb) and log, sky130 writes its reports directly into $RESDIR
 KLAYOUT_RUNDIR="$RESDIR/${CELL_NAME}.klayout.drc"
 # run dir holding the gdscheck DRC report (.lyrdb) and log
 GDSCHECK_RUNDIR="$RESDIR/${CELL_NAME}.gdscheck.drc"
@@ -568,8 +630,8 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 			[ $DEBUG -eq 1 ] && echo "[INFO] Magic runs DRC on the .gds file."
 			{
 				echo "crashbackups stop"
-				# braces keep Tcl from substituting [...] and \ in the pattern, printf keeps dash's echo from rewriting \
-				[ -n "$FLATGLOB" ] && printf 'gds flatglob {%s}\n' "$FLATGLOB"
+				# one line per pattern, braces keep Tcl from substituting [...] and \ in it, printf keeps dash's echo from rewriting \
+				[ -n "$FLATGLOB" ] && printf '%s\n' "$FLATGLOB" | while IFS= read -r _pat; do [ -n "$_pat" ] && printf 'gds flatglob {%s}\n' "$_pat"; done
 				echo "gds read $CELL_LAY"
 				# Magic loads the cell named $CELL_NAME. If the GDS has no such top cell it would silently load an empty cell and report a clean DRC. So check for it first and, if missing, write the found top cells to a marker and quit.
 				echo "if {[lsearch [cellname list topcells] {${CELL_NAME}}] < 0} {"
@@ -868,6 +930,21 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 				> "$KLAYOUT_RUNDIR/$CELL_NAME.drc.log" 2>&1
 			echo "[INFO] KLayout exit status: $?" >> "$KLAYOUT_RUNDIR/$CELL_NAME.drc.log"
 		} &
+	elif echo "$PDK" | grep -q -i "^TR-1um"; then
+		# TR-1um runs the drawing-layer deck of OpenSUSI. It has no rule groups, so every DRC level runs all rules.
+		rm -rf "$KLAYOUT_RUNDIR"
+		mkdir -p "$KLAYOUT_RUNDIR"
+		KLAYOUT_PARTS="tr1um"
+		# a single process. The log ends with the KLayout exit status.
+		{
+			klayout -b \
+				-rd input="$CELL_LAY" \
+				-rd top_cell="$CELL_NAME" \
+				-rd report="$KLAYOUT_RUNDIR/$CELL_NAME.lyrdb" \
+				-r "$PDKPATH/libs.tech/klayout/tech/drc/run.drc" \
+				> "$KLAYOUT_RUNDIR/$CELL_NAME.drc.log" 2>&1
+			echo "[INFO] KLayout exit status: $?" >> "$KLAYOUT_RUNDIR/$CELL_NAME.drc.log"
+		} &
 	fi
 fi
 
@@ -879,7 +956,7 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	echo "[INFO] Launching gdscheck DRC..."
 
 	# map the DRC level onto the gdscheck suites unless -s selected one or -D selected decks
-	# precheck: IHP's published open-source precheck subset, which includes the density/fill rules unlike the KLayout precheck level
+	# precheck: the PDK's precheck suite. IHP's is the published open-source subset and includes the density/fill rules unlike the KLayout precheck level, sky130A's matches that level
 	# macro: core suite, all geometric rules minus density/fill and antenna
 	# regular: main suite, every per-layer deck including density and antenna
 	if [ -z "$GDSCHECK_SUITE" ] && [ -z "$GDSCHECK_DECKS" ]; then
@@ -1065,11 +1142,11 @@ $RESDIR/$CELL_NAME.klayout.drc.$_deck.xml"
 		fi
 	fi
 elif [ "$RUN_KLAYOUT" -eq 1 ]; then
-	# gf180mcu/ihp/ics55/asap7 write their .lyrdb report(s) into the run dir of each part (main, all, gf180, ics55 and asap7 use $KLAYOUT_RUNDIR, the other parts a subfolder of it). No report means the part failed (a DRC run with violations still writes one).
-	# run_drc.py exits 1 for violations and for a crash alike. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception" (run_drc.py then merges the remaining reports and reports success). A deck run directly with klayout -b ends its log with the KLayout exit status.
+	# gf180mcu/ihp/ics55/asap7/TR-1um write their .lyrdb report(s) into the run dir of each part (main, all, gf180, ics55, asap7 and tr1um use $KLAYOUT_RUNDIR, the other parts a subfolder of it). No report means the part failed (a DRC run with violations still writes one).
+	# run_drc.py exits 1 for violations and for a crash alike, so the log decides. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception". Without IHP-Open-PDK#1411 (fixes #1056) run_drc.py judges the remaining reports alone and passes if they are clean, with it run_drc.py exits 1 and leaves the partial reports unmerged. A deck run directly with klayout -b ends its log with the KLayout exit status.
 	for _part in $KLAYOUT_PARTS; do
 		case "$_part" in
-			main|all|gf180|ics55|asap7)	_dir="$KLAYOUT_RUNDIR" ;;
+			main|all|gf180|ics55|asap7|tr1um)	_dir="$KLAYOUT_RUNDIR" ;;
 			*)		_dir="$KLAYOUT_RUNDIR/$_part" ;;
 		esac
 		_log="$_dir/$CELL_NAME.drc.log"
@@ -1077,6 +1154,8 @@ elif [ "$RUN_KLAYOUT" -eq 1 ]; then
 		find "$_dir" -maxdepth 1 -name '*.lyrdb' 2>/dev/null | grep -q . || _failed=1
 		case "$_part" in
 			gf180|maximal|ics55|asap7)	tail -n 1 "$_log" 2>/dev/null | grep -q "exit status: 0$" || _failed=1 ;;
+			# klayout -b exits with 0 when the TR-1um deck stops with an error, so the log is checked as well
+			tr1um)	{ tail -n 1 "$_log" 2>/dev/null | grep -q "exit status: 0$" && ! grep -q "^ERROR:" "$_log"; } || _failed=1 ;;
 			*)		grep -q -E "Traceback|generated an exception" "$_log" 2>/dev/null && _failed=1 ;;
 		esac
 		if [ "$_failed" -eq 1 ]; then

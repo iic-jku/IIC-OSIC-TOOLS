@@ -41,13 +41,26 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
     echo "source $SCRIPT_DIR/iic-magic-bindkeys" 	>> "$PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc"
 
 	# The KLayout tech file shipped by open_pdks still carries the generic tech
-	# name "sky130" (still needed with open_pdks 1689ac3f). The edit is idempotent,
+	# name "sky130" (still needed with open_pdks 18519922). The edit is idempotent,
 	# the guard only exists so we notice when it becomes unnecessary.
 	SKY130A_LYT="$PDK_ROOT/sky130A/libs.tech/klayout/tech/sky130A.lyt"
 	if grep -q '>sky130<' "$SKY130A_LYT"; then
 		sed -i 's/>sky130</>sky130A</g' "$SKY130A_LYT"
 	else
 		echo "[INFO] sky130A.lyt needs no repair anymore, this patch can be dropped"
+	fi
+
+	# sky130A_mr.drc (from mpw_precheck): the deep-mode enclosing of nwell.6 between dnwell and the nwell holes
+	# of select()ed layout copies reports edges that do not exist on some layouts, such as an nwell.6 in the
+	# excluded IO cell sky130_fd_io__gpiov2_amux. Flat holes give the correct result, see _tests/79. Drop when
+	# open_pdks installs the deck of fossi-foundation/mpw_precheck#4.
+	SKY130A_MR_DRC="$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+	if grep -q "nwell_interact.holes.flatten" "$SKY130A_MR_DRC"; then
+		echo "[INFO] sky130A_mr.drc needs no nwell.6 repair anymore, this patch can be dropped"
+	elif grep -q "dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)" "$SKY130A_MR_DRC"; then
+		sed -i "s/dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)/dnwell.enclosing(nwell_interact.holes.flatten, 1.03, euclidian)/" "$SKY130A_MR_DRC"
+	else
+		echo "[WARNING] sky130A_mr.drc: the nwell.6 line to repair was not found, check _tests/79"
 	fi
 
 	# Patch the pcells for compatibility with gdsfactory >= 8.x / kfactory >= 1.x

@@ -123,6 +123,32 @@ check "ihp: -f flattened the subcell"      0 bash -c "grep -q 'Saving contents o
 check "ihp: -f [...] set finds them"       1 "$SAK" -m -f 'drc_errors_su[ab]' -w "$W/err_set" "$D/drc_errors.gds"
 check "ihp: -f [...] set flattened it"     0 bash -c "grep -q 'Saving contents of cell drc_errors_sub' '$W/err_set/drc_errors.magic.drc/drc_errors.magic.drc.log'"
 check "ihp: -f escaped * finds them"       1 "$SAK" -m -f 'drc_errors\*' -w "$W/err_esc" "$D/drc_errors.gds"
+# a repeated -f adds a pattern: both reach Magic, the second one flattens the subcell
+check "ihp: -f twice, first flattens"      1 "$SAK" -m -f 'drc_errors_sub' -f 'via*' -w "$W/err_ff1" "$D/drc_errors.gds"
+check "ihp: -f twice, first flattened it"  0 bash -c "grep -q 'Saving contents of cell drc_errors_sub' '$W/err_ff1/drc_errors.magic.drc/drc_errors.magic.drc.log'"
+check "ihp: -f twice, second flattens"     1 "$SAK" -m -f 'via*' -f 'drc_errors_sub' -w "$W/err_ff2" "$D/drc_errors.gds"
+check "ihp: -f twice, second flattened it" 0 bash -c "grep -q 'Saving contents of cell drc_errors_sub' '$W/err_ff2/drc_errors.magic.drc/drc_errors.magic.drc.log'"
+# -p adds the patterns of the PDK's read_*_gds.tcl lists: RSC_* of the SRAM list flattens the subcell RSC_pdk_flatglob_sub, and its errors stay
+check "ihp: -p layout fails without -p"    1 "$SAK" -m -w "$W/pdk_no" "$D/pdk_flatglob.gds"
+check "ihp: -p finds the errors"           1 "$SAK" -m -p -w "$W/pdk" "$D/pdk_flatglob.gds"
+check "ihp: -p flattened the subcell"      0 bash -c "grep -q 'Saving contents of cell RSC_pdk_flatglob_sub' '$W/pdk/pdk_flatglob.magic.drc/pdk_flatglob.magic.drc.log'"
+# a listed pattern that matches the top cell is left out with a warning, so the top cell is still checked
+check "ihp: -p keeps a matching top cell"  1 bash -c "'$SAK' -m -p -w '$W/pdk_top' '$D/RSC_pdk_top.gds' > '$W/pdk_top.out' 2>&1"
+check "ihp: -p warns about that pattern"   0 grep -q 'matches the top cell <RSC_pdk_top> and is left out' "$W/pdk_top.out"
+# an IO pad of the PDK reports false "can't abut" and "can't overlap" errors read hierarchically, none with read_io_gds.tcl
+mkdir -p "$W/io"
+cat > "$W/io/cut.py" << 'EOF'
+import os
+import klayout.db as k
+ly = k.Layout()
+ly.read(os.path.join(os.environ["PDKPATH"], "libs.ref/sg13g2_io/gds/sg13g2_io.gds"))
+opt = k.SaveLayoutOptions()
+opt.select_cell(ly.cell("sg13g2_IOPadVss").cell_index())
+ly.write(os.path.join(os.environ["IO_DIR"], "sg13g2_IOPadVss.gds"), opt)
+EOF
+IO_DIR=$W/io klayout -b -r "$W/io/cut.py" >> "$LOG" 2>&1
+check "ihp: IO pad fails without -p"       1 "$SAK" -m -w "$W/io" "$W/io/sg13g2_IOPadVss.gds"
+check "ihp: IO pad is clean with -p"       0 "$SAK" -m -p -w "$W/io_p" "$W/io/sg13g2_IOPadVss.gds"
 check "ihp: -k finds known errors"         1 "$SAK" -k -w "$W/err" "$D/drc_errors.gds"
 check "ihp: -g finds known errors"         1 "$SAK" -g -w "$W/err" "$D/drc_errors.gds"
 
@@ -212,6 +238,9 @@ check "guard: -f pattern '*' (top cell)"   3 "$SAK" -m -f '*' -w "$W" "$D/$CELL.
 check "guard: -f pattern on the top cell"  3 "$SAK" -m -f 'sg13g2_inv*' -w "$W" "$D/$CELL.gds"
 check "guard: -f '*' on a GDS.GZ"          3 "$SAK" -m -f '*' -w "$W/gz" "$W/gz/$CELL.gds.gz"
 check "guard: -f negated set [!...]"       3 "$SAK" -m -f '[!s]*' -w "$W" "$D/$CELL.gds"
+check "guard: second -f on the top cell"   3 "$SAK" -m -f 'via*' -f 'sg13g2_inv*' -w "$W" "$D/$CELL.gds"
+check "guard: first -f on the top cell"    3 "$SAK" -m -f 'sg13g2_inv*' -f 'via*' -w "$W" "$D/$CELL.gds"
+check "guard: -f none clears the others"  3 "$SAK" -m -f 'drc_errors_sub' -f none -w "$W" "$D/drc_errors.gds"
 check "guard: -f ignored for a MAG layout" 0 "$SAK" -m -f '*' -w "$W" "$D/$CELL.mag"
 check "guard: -g with MAG layout"          5 "$SAK" -g -w "$W" "$D/$CELL.mag"
 check "guard: unknown -s gdscheck suite"   3 "$SAK" -g -s bogus -w "$W" "$D/$CELL.gds"
@@ -230,14 +259,15 @@ check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w
 
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
 # code 3 of a run that left rules unchecked for lack of memory, gdscheck 0.1,
-# which exits 0 even on violations, and the thread count it is given
+# which exits 0 even on violations, a PDK it has no rules for (it has them for
+# every PDK of this test), and the thread count it is given
 STUB=$WORKDIR/gdscheck_stub
 mkdir -p "$STUB"
 cat > "$STUB/gdscheck" << 'EOF'
 #!/bin/sh
 case "$1" in
     --version) echo "gdscheck ${STUB_VERSION:-0.2.0}" ;;
-    list-suites) echo "core  - stub" ;;
+    list-suites) [ -n "$STUB_NO_SUITES" ] || echo "core  - stub" ;;
     run)
         [ -n "$STUB_ARGS" ] && echo "$*" > "$STUB_ARGS"
         while [ $# -gt 0 ]; do
@@ -250,6 +280,7 @@ EOF
 chmod +x "$STUB/gdscheck"
 check "guard: gdscheck run incomplete"     7 env PATH="$STUB:$PATH" STUB_RC=3 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
 check "guard: gdscheck 0.1 rejected"       4 env PATH="$STUB:$PATH" STUB_VERSION=0.1.2 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
+check "guard: gdscheck lacks the PDK"      6 env PATH="$STUB:$PATH" STUB_NO_SUITES=1 "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
 check "ihp: -g -j 3 run"                   0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_j3" "$SAK" -g -j 3 -w "$W/stub" "$D/$CELL.gds"
 check "ihp: -j 3 gives gdscheck 3 threads" 0 grep -q -w -e "--threads 3" "$W/stub/args_j3"
 check "ihp: -g run without -j"             0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_default" "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
@@ -274,6 +305,12 @@ check "cmos5l: -k -l regular density"      1 "$SAK" -k -l regular -w "$W" "$D/$C
 check "cmos5l: -b runs both engines"       0 "$SAK" -b -w "$W" "$D/$CELL.gds"
 check "cmos5l: -g macro (default level)"   0 "$SAK" -g -w "$W" "$D/$CELL.gds"
 check "cmos5l: -g -l regular density"      1 "$SAK" -g -l regular -w "$W" "$D/$CELL.gds"
+# the CMOS5L IO pad, as for ihp-sg13g2 above
+mkdir -p "$W/io"
+sed -e 's/sg13g2_io/sg13cmos5l_io/g' -e 's/sg13g2_IOPadVss/sg13cmos5l_IOPadVss/g' "$WORKDIR/ihp/io/cut.py" > "$W/io/cut.py"
+IO_DIR=$W/io klayout -b -r "$W/io/cut.py" >> "$LOG" 2>&1
+check "cmos5l: IO pad fails without -p"    1 "$SAK" -m -w "$W/io" "$W/io/sg13cmos5l_IOPadVss.gds"
+check "cmos5l: IO pad is clean with -p"    0 "$SAK" -m -p -w "$W/io_p" "$W/io/sg13cmos5l_IOPadVss.gds"
 
 # ============================================================================
 # gf180mcuD
@@ -318,6 +355,8 @@ check "gf180: no COMP, regular has DCF.1a"  0 bash -c "grep -Eq \"<category>'?DC
 # note: Magic DRC flags the missing-tap rules (nwell.4, LU.2, LU.3) on a
 # standard cell in isolation (taps sit in separate tap cells), so -m is
 # expected DIRTY. The KLayout decks are clean on this cell.
+# gdscheck reports the same three rules in its core and main suites (-g macro
+# and regular), its precheck suite is clean.
 # note: Magic DRC on a .mag layout is also covered by test 02.
 # ============================================================================
 
@@ -344,7 +383,13 @@ check "sky130: -b combines the verdicts"   1 "$SAK" -b -w "$W" "$D/$CELL.gds"
 check "sky130: -k -l regular -j 1"         0 "$SAK" -k -l regular -j 1 -w "$W/reg1" "$D/$CELL.gds"
 # the pin check exits non-zero when it finds something, that is a finding (exit 1), not a failed run (exit 7)
 check "sky130: -k reports a pin finding"   1 "$SAK" -k -w "$W/pin" "$D/sky130_pin_without_drawing.gds"
-check "sky130: -g not supported"           6 "$SAK" -g -w "$W" "$D/$CELL.gds"
+check "sky130: -g reports tap errors"      1 "$SAK" -g -w "$W" "$D/$CELL.gds"
+check "sky130: -g -l precheck"             0 "$SAK" -g -l precheck -w "$W" "$D/$CELL.gds"
+check "sky130: precheck runs its suite"    0 bash -c "grep -q '^Suite: precheck' '$W/$CELL.gdscheck.drc/$CELL.drc.log'"
+check "sky130: -g -l regular"              1 "$SAK" -g -l regular -w "$W" "$D/$CELL.gds"
+# sky130A has no read_*_gds.tcl lists: -p warns and Magic reads the layout as it is
+check "sky130: -p without PDK lists"       1 bash -c "'$SAK' -m -p -w '$W/p' '$D/$CELL.gds' > '$W/p.out' 2>&1"
+check "sky130: -p warns about no lists"    0 grep -q 'has no flatglob lists' "$W/p.out"
 
 # ============================================================================
 # summary

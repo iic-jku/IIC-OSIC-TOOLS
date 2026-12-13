@@ -72,7 +72,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     PYTHONPATH=$(python3 -c "import sys; print(':'.join(x for x in sys.path if x))") && export PYTHONPATH
     _path_add_tool_python "ngspyce"
     _path_add_tool_python "openems"
-    _path_add_tool_python "pyopus"
     export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
     export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
     export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
@@ -101,6 +100,16 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # when bumping librelane.
     export _LLN_OVERRIDE_OPENROAD="${_LLN_OVERRIDE_OPENROAD:-${TOOLS}/openroad-librelane/bin/openroad}"
 
+    # PyOPUS starts MPI jobs only from a directory below one listed here, and
+    # without it takes $HOME alone, which leaves out the designs folder.
+    export PARALLEL_MIRRORED_STORAGE="${PARALLEL_MIRRORED_STORAGE:-${DESIGNS:-/foss/designs}:$HOME:/tmp}"
+
+    # Open MPI refuses to start as root, the default user of start_shell.sh
+    if [ "$(id -u)" = 0 ]; then
+        export OMPI_ALLOW_RUN_AS_ROOT="${OMPI_ALLOW_RUN_AS_ROOT:-1}"
+        export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM="${OMPI_ALLOW_RUN_AS_ROOT_CONFIRM:-1}"
+    fi
+
     # Enable ngspice co-simulation with VHDL
     export CPATH="${TOOLS}/ghdl/include:${TOOLS}/ghdl/include/ghdl:${CPATH}"
     export LIBRARY_PATH="${TOOLS}/ghdl/lib:${LIBRARY_PATH}"
@@ -125,6 +134,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
             gf180mcuC|gf180mcuD)  STD_CELL_LIBRARY="gf180mcu_fd_sc_mcu7t5v0" ;;
             ics55)                STD_CELL_LIBRARY="ICsprout55_SC9T_BASIC_SVT" ;;
             asap7)                STD_CELL_LIBRARY="asap7sc7p5t" ;;
+            TR-1um)               STD_CELL_LIBRARY="tr1um_os_sc_11t" ;;
             *)
                 [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && \
                     echo "[WARN] No standard cell library known for PDK '$PDK', leaving STD_CELL_LIBRARY unset."
@@ -139,6 +149,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
         # digital-only PDK without SPICE models
         ics55) unset SPICE_USERINIT_DIR ;;
+        # no ngspice init file, the models are in libs.tech/spice/models
+        TR-1um) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning

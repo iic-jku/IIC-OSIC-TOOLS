@@ -28,8 +28,8 @@ WORKDIR=${RUNS_DIR}/${RAND}/37
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-VACASK=$(readlink -f "$(command -v vacask)")
-MODDIR=$(dirname "$VACASK")/../lib/vacask/mod
+VACASK=$(command -v vacask)
+MODDIR=$TOOLS/vacask/lib/vacask/mod
 
 # 1. vacask compiles a .va file when $TOOLS/bin is not on PATH.
 cat > compile.sim << 'EOF'

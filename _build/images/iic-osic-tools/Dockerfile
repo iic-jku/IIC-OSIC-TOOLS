@@ -6,6 +6,7 @@
 #######################################################################
 ARG BASE_IMAGE=registry.iic.jku.at:5000/iic-osic-tools:base
 
+ARG TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN="registry.iic.jku.at:5000/iic-osic-tools:tool-checkrtl-yosys-plugin-latest"
 ARG TOOL_IMAGE_COVERED="registry.iic.jku.at:5000/iic-osic-tools:tool-covered-latest"
 ARG TOOL_IMAGE_CVC_RV="registry.iic.jku.at:5000/iic-osic-tools:tool-cvc_rv-latest"
 ARG TOOL_IMAGE_DOOR="registry.iic.jku.at:5000/iic-osic-tools:tool-door-latest"
@@ -36,7 +37,6 @@ ARG TOOL_IMAGE_OSIC_MULTITOOL="registry.iic.jku.at:5000/iic-osic-tools:tool-osic
 ARG TOOL_IMAGE_PADRING="registry.iic.jku.at:5000/iic-osic-tools:tool-padring-latest"
 ARG TOOL_IMAGE_PALACE="registry.iic.jku.at:5000/iic-osic-tools:tool-palace-latest"
 ARG TOOL_IMAGE_PULP_TOOLS="registry.iic.jku.at:5000/iic-osic-tools:tool-pulp-tools-latest"
-ARG TOOL_IMAGE_PYOPUS="registry.iic.jku.at:5000/iic-osic-tools:tool-pyopus-latest"
 ARG TOOL_IMAGE_QFLOW="registry.iic.jku.at:5000/iic-osic-tools:tool-qflow-latest"
 ARG TOOL_IMAGE_QUCS_S="registry.iic.jku.at:5000/iic-osic-tools:tool-qucs-s-latest"
 ARG TOOL_IMAGE_RFTOOLKIT="registry.iic.jku.at:5000/iic-osic-tools:tool-rftoolkit-latest"
@@ -59,6 +59,7 @@ ARG TOOL_IMAGE_XSCHEM="registry.iic.jku.at:5000/iic-osic-tools:tool-xschem-lates
 ARG TOOL_IMAGE_XYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-xyce-latest"
 ARG TOOL_IMAGE_YOSYS="registry.iic.jku.at:5000/iic-osic-tools:tool-yosys-latest"
 
+FROM ${TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN} AS checkrtl-yosys-plugin
 FROM ${TOOL_IMAGE_COVERED} AS covered
 FROM ${TOOL_IMAGE_CVC_RV} AS cvc_rv
 FROM ${TOOL_IMAGE_DOOR} AS door
@@ -89,7 +90,6 @@ FROM ${TOOL_IMAGE_OSIC_MULTITOOL} AS osic-multitool
 FROM ${TOOL_IMAGE_PADRING} AS padring
 FROM ${TOOL_IMAGE_PALACE} AS palace
 FROM ${TOOL_IMAGE_PULP_TOOLS} AS pulp-tools
-FROM ${TOOL_IMAGE_PYOPUS} AS pyopus
 FROM ${TOOL_IMAGE_QFLOW} AS qflow
 FROM ${TOOL_IMAGE_QUCS_S} AS qucs-s
 FROM ${TOOL_IMAGE_RFTOOLKIT} AS rftoolkit
@@ -120,6 +120,7 @@ ARG CONTAINER_TAG=unknown
 ENV IIC_OSIC_TOOLS_VERSION=${CONTAINER_TAG}
 
 # Copy all layers into the final container
+COPY --link --from=checkrtl-yosys-plugin        ${TOOLS}/checkrtl-yosys-plugin  ${TOOLS}/checkrtl-yosys-plugin/
 COPY --link --from=covered                      ${TOOLS}/covered                ${TOOLS}/covered/
 COPY --link --from=cvc_rv                       ${TOOLS}/cvc_rv                 ${TOOLS}/cvc_rv/
 COPY --link --from=door                         ${TOOLS}/door                   ${TOOLS}/door/
@@ -153,7 +154,6 @@ COPY --link --from=osic-multitool               ${TOOLS}/osic-multitool         
 COPY --link --from=padring                      ${TOOLS}/padring                ${TOOLS}/padring/
 COPY --link --from=palace                       ${TOOLS}/palace                 ${TOOLS}/palace/
 COPY --link --from=pulp-tools                   ${TOOLS}/pulp                   ${TOOLS}/pulp/
-COPY --link --from=pyopus                       ${TOOLS}/pyopus                 ${TOOLS}/pyopus/
 COPY --link --from=qflow                        ${TOOLS}/qflow                  ${TOOLS}/qflow/
 COPY --link --from=qucs-s                       ${TOOLS}/qucs-s                 ${TOOLS}/qucs-s/
 COPY --link --from=rftoolkit                    ${TOOLS}/rftoolkit              ${TOOLS}/rftoolkit/

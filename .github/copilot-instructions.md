@@ -58,6 +58,8 @@ sak-pdk sky130A                    # SkyWater 130nm
 sak-pdk gf180mcuD                  # GlobalFoundries 180nm  
 sak-pdk ihp-sg13g2                 # IHP 130nm SiGe BiCMOS (default)
 sak-pdk ihp-sg13cmos5l             # IHP 130nm CMOS
+sak-pdk ics55                      # ICsprout 55nm, digital-only
+sak-pdk TR-1um                     # Tokai Rika 1um CMOS (OpenSUSI)
 sak-pdk asap7                      # ASAP7 7nm FinFET, predictive (not manufacturable)
 ```
 

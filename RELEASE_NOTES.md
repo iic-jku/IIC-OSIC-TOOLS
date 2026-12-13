@@ -12,18 +12,48 @@ This document summarizes the most important changes of the individual releases o
 ## 2026.12
 
 * [Adding] [`xezim`](https://github.com/aionhw/xezim) `0.11.7`, a SystemVerilog simulator with UVM, DPI, VPI and a `cocotb` runner (`import xezim_runner`)
+* [Adding] [`checkrtl`](https://github.com/chipsalliance/uhdm2rtlil/tree/main/src/plugins/checkrtl) `yosys` plugin for structural RTL, clock domain crossing and DFT checks before synthesis (`yosys -m checkrtl`)
+* [Adding] the PDK `TR-1um`, the NDA-free [1 um CMOS PDK](https://github.com/OpenSUSI/TR-1um) of Tokai Rika published by OpenSUSI: xschem symbols, ngspice models, KLayout technology with PCells, DRC and LVS, and the standard cells `tr1um_os_sc_11t` (select with `sak-pdk TR-1um`, KLayout DRC and LVS with `sak-drc.sh -k` and `sak-lvs.sh -k`)
 * [Adding] `sak-via-redundancy.py`, which reports the single vias and contacts whose failure opens a net, each with a room test for a second cut (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
 * [Adding] `sak-current-density.py`, which checks the DC current of every wire and via against the limits of the process specification, from the current budget of a chip or the current view of a macro, reports the current and the IR drop of each pad, holds the rated pins of the IO cells against their ratings and the static IR drop at each load against the budget's limit, and writes current views (`ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD`)
-* [Update] `kpex` `0.14.0` (was `klayout-pex` `0.11.1`), with DSPF export, schematic back-annotation and pluggable calibration solvers
+* [Adding] the EZ130 8T standard-cell library to `ihp-sg13cmos5l` as `libs.ref/ez130_8t`, with the technology LEF `ez130_sg13cmos5l_tech.lef` for its metal stack (`ihp-sg13g2` keeps only `ez130_sg13g2_tech.lef`)
+* [Adding] KLayout lists the EZ130 8T cells (`ez130_8t`), the IO cells (`sg13g2_io`, `sg13cmos5l_io`) and the SRAM macros (`sg13g2_sram`, `sg13cmos5l_sram`) of both IHP PDKs as cell libraries in the Instance dialog
+* [Adding] power-cut cells `Powercut*`, `PowercutVdd*` and `PowercutIOVdd*` (5 to 50 um) in all views of the IO libraries of both IHP PDKs, and the pin `padbare` of `IOPadAnalog`, its core-side connection, in LEF, Liberty, Verilog, SPICE and xschem
+* [Update] `kpex` `0.15.0` (was `klayout-pex` `0.11.1`), with DSPF export and network reduction, schematic back-annotation, pluggable calibration solvers and corrected resistance extraction through ring-shaped and diagonal vias
 * [Update] `kpex-plugin-palace` `0.4.1` with calibration support and `kpex-plugin-gmsh` `0.3.1` with corrected conformal dielectric geometry
+* [Update] `kpex-plugin-kqcircuits` `0.4.0` exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
 * [Update] `sak-pex.sh -k -u` keeps a device `kpex` has no model for, such as the sky130A photodiode, with its LVS class name as model (`--unmapped-devices keep`), where the run stopped before
 * [Update] `sak-lvs.sh -H` compares a chip hierarchically with Magic+Netgen, `-F <cells>` reads cells flat that take an implant from outside
 * [Update] `sak-lvs.sh -B <cells>`, `-D <models>` and `-N <file>` give Magic+Netgen black boxes compared by their pins, diodes with the longer side as `w` in both netlists, and extra Netgen setup lines. A cell empty in one netlist only, which Netgen compares by its pins, fails the run
 * [Update] `sak-lvs.sh -J <nets>` and `-W` accept the port mismatches of joined nets and of a fill wrapper without labels in the KLayout verdict
+* [Update] `sak-drc.sh -f` can be repeated, and `-p` adds the flatglob patterns of the PDK's `libs.tech/magic/read_*_gds.tcl` lists (the IHP IO cells and SRAM), leaving out one that matches the top cell
+* [Update] `gdscheck` `v0.2.3`, which adds experimental `sky130A` support (`sak-drc.sh -g`)
+* [Update] `pyopus` `0.17` with the VACASK simulator and design demos for `ihp-sg13g2`, now installed from PyPI
+* [Update] `sky130A` and `gf180mcuD` from `open_pdks` `18519922`: in `gf180mcuD`, xschem's ERC no longer reports nets driven by IO cells as undriven, the KLayout LVS connects Metal4 to the Via4 under the top metal, Magic DRC adds the deep N-well spacing and metal slot rules, and `gf180mcu_ocd_io` gains four analog pad cells
+* [Update] `ihp-sg13g2` and `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: an `lvsres` PCell and xschem symbol in both PDKs, 3-terminal MOS symbols in xschem, Magic `read_io_gds.tcl` for the IO cells, and KLayout LVS fixes for Schottky diodes inside a sealring, isolbox diodes and NPN transistors
+* [Update] various tool and Python package version bumps
 * [Changing] The Gmsh, Elmer, Palace and KQCircuits exporter packages now ship as `kpex-plugin-*`
 * [Changing] `sak-open.py` opens each file once: a click on a file that is already open starts no second copy and, in the VNC desktop, brings its window to the front (not for magic), and "Open new copy" in the right-click menu starts one anyway
+* [Changing] `ics55` uses the KLayout DRC deck of `icsprout55-openpdk`, translated from the complete vendor Calibre deck, with an antenna deck (the community deck was removed from GitHub), so DRC results can differ
+* [Changing] KLayout DRC of both IHP PDKs looks for the antenna protection diode per metal layer and flags filler inside drawn shapes (`AFil.c1`, `GFil.d`, `MFil.c`, `TM1Fil.c`, `TM2Fil.c`), so a layout that passed can now report antenna and filler errors
+* [Changing] Magic extracts the `ihp-sg13g2` Schottky diode `schottky_nbl1` per unit cell, where the drawn outline gave each diode 10.6 times its junction area, so every post-layout netlist with one changes
+* [Changing] KLayout LVS of both IHP PDKs compares `w` and `l` of the metal resistors (`lvsres`, `res_metal1` to `res_topmetal2`) and merges them in parallel only, so each one in the layout needs its own in the schematic
+* [Changing] xschem of both IHP PDKs places the IO pad symbols by their bare names (`sg13g2_IOPad<cell>.sym`, `sg13cmos5l_IOPad<cell>.sym`), so a schematic that places `sg13g2_io/sg13g2_IOPad<cell>.sym` or `sg13cmos5l_io/sg13cmos5l_IOPad<cell>.sym` needs the bare name, core logic on `IOPadAnalog` connects to `padbare` (`pad` has no core-side port), and a schematic that places an IO subcell symbol directly has to be wired again (migration in iic-jku/IHP-Open-PDK#86)
 * [Fix] `sak-lvs.sh -k` folds the fingers of a multi-finger MOS on gf180mcuD (deck switch `combine`), which failed KLayout LVS with one device per finger
 * [Fix] `sak-open.py` switches to the open tab when a schematic is clicked again, where xschem showed an "already open" warning and then stopped working until restarted
+* [Fix] KLayout opens and creates layouts in the technology of the active PDK, so its PCell libraries appear in the Instance dialog (every PDK but `ihp-sg13g2` got `sg13g2`)
+* [Fix] Magic DRC of `ihp-sg13g2` no longer checks `MIM.i`, which the layout rules dropped in Rev. 0.2
+* [Fix] Magic `generate_fill.py` of both IHP PDKs runs with a `.magicrc` present, and in `ihp-sg13g2` keeps fill inside the seal ring and off poly resistor bodies
+* [Fix] Magic+Netgen LVS no longer reports a property error on every correct device for the Monte Carlo switch `mm_ok` in `ihp-sg13cmos5l` and for `wfeed` of `cap_rfcmim` in `ihp-sg13g2`
+* [Fix] KLayout `run_drc.py --mp` of both IHP PDKs fails when a rule table crashed, where it reported the remaining tables as a pass
+* [Fix] the `ihp-sg13cmos5l` IO cell `LevelDown` uses the CMOS5L `SecondaryProtection` with its `plus` and `minus` pins, as the CDL does
+* [Fix] xschem of `ihp-sg13cmos5l` lists `libs.tech/xschem` once and finds the IO cell views and the PDK modules, as `ihp-sg13g2` does
+* [Fix] ASAP7 FinFETs in ngspice and VACASK use BSIM-CMG 107, the version their model cards are written for, where Idsat read up to 8 % and Ioff up to 45 % low
+* [Fix] PyOPUS runs in parallel over MPI: `mpi4py` was missing, and `PARALLEL_MIRRORED_STORAGE` now covers `$DESIGNS`, `$HOME` and `/tmp`
+* [Fix] Open MPI starts as root, the default user of `start_shell.sh`, where `mpirun` refused to run
+* [Fix] `vacask` loads the OpenMP build of OpenBLAS, as VACASK recommends, and runs with one thread unless `vacask -b <n>` asks for more, also when called by its full path, where every run started one thread per logical CPU (up to 64) and overloaded hosts running simulations in parallel (`OPENBLAS_NUM_THREADS` no longer applies to it, `OMP_NUM_THREADS=1` keeps it at one thread)
+* [Fix] `sky130A_mr.drc`, the KLayout DRC of `sky130A`, checks `nwell.6` against flat nwell holes, where it reported the excluded IO cell `sky130_fd_io__gpiov2_amux` on some chip builds and not on others (fossi-foundation/mpw_precheck#4)
+* [Build] new regression tests 68 (`xezim`), 69 and 70 (`sak-open.py`), 71 (`sak-via-redundancy.py`), 72 (`sak-current-density.py`), 73 (`checkrtl`), 74 (PyOPUS with VACASK and `ihp-sg13g2` on MPI workers), 75 (OpenBLAS threads of `vacask`), 76 (EZ130 8T in both IHP PDKs, read by OpenROAD), 77 (TR-1um), 78 (technology of a new KLayout layout in every PDK) and 79 (`nwell.6` repair of `sky130A_mr.drc`), and test 38 also checks the KLayout libraries of the IO cells, the SRAM macros and EZ130 8T
 
 ## 2026.11
 

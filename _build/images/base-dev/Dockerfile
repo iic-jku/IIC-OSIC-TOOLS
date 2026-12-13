@@ -7,4 +7,5 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base
 FROM ${BASE_IMAGE_BUILD} AS base-dev
 RUN --mount=type=bind,source=images/base-dev,target=/images/base-dev \
+    --mount=type=bind,source=images/base/scripts/apt_retry.sh,target=/images/base/scripts/apt_retry.sh \
     bash /images/base-dev/scripts/install.sh

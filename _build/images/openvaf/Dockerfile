@@ -11,7 +11,7 @@ ARG OPENVAF_REPO_URL="https://github.com/arpadbuermen/OpenVAF.git"
 # drops absdelay(), so every delay in VACASK is silently zero (see
 # https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/375). Return to master once
 # it emits OSDI 0.5, and drop the branch key in tool_metadata.yml with it.
-ARG OPENVAF_REPO_COMMIT="aec936732691cd9e5e2cbe371547f6ab718b933f"
+ARG OPENVAF_REPO_COMMIT="cdade27062f1c5f77024698001614827b73842cd"
 ARG OPENVAF_NAME="openvaf"
 ENV OPENVAF_NAME=${OPENVAF_NAME}
 RUN --mount=type=bind,source=images/openvaf,target=/images/openvaf \
