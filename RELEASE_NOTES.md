@@ -2,6 +2,10 @@
 
 This document summarizes the most important changes of the individual releases of the `IIC-OSIC-TOOLS` Docker container.
 
+## 2027.01
+
+* [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
+
 ## 2026.12
 
 * [Adding] [`xezim`](https://github.com/aionhw/xezim) `0.11.7`, a SystemVerilog simulator with UVM, DPI, VPI and a `cocotb` runner (`import xezim_runner`)

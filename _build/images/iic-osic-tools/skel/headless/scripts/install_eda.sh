@@ -76,7 +76,6 @@ pip3 install $PIP_FLAGS \
 	cocotb==2.1.0 \
 	cocotbext-ams==0.1.0 \
 	edalize==0.6.8 \
-	fault-dft==0.9.4 \
 	fusesoc==2.4.7 \
 	gds2palace==0.15.0 \
 	gdsfactory==9.51.0 \
@@ -148,11 +147,12 @@ patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelan
 python3 -m py_compile "$LIBRELANE_TOOLBOX"
 
 # librelane runs its Yosys scripts with plain python3 as soon as a pyosys
-# module is importable there, and pip installs a pyosys wheel as a dependency
-# of nl2bench (fault-dft). That wheel has no ghdl and slang plugins and is not
-# the Yosys built for the image, so make librelane prefer "yosys -y" (see the
-# patch header). Test 07 fails without this. Like the patch above, it stops
-# the build when a librelane bump changes the patched code.
+# module is importable there. A pyosys wheel has no ghdl and slang plugins and
+# is not the Yosys built for the image, so make librelane prefer "yosys -y"
+# (see the patch header). The wheel came in through nl2bench (fault-dft), which
+# is gone, so the patch now only guards against a package pulling it in again.
+# Like the patch above, it stops the build when a librelane bump changes the
+# patched code.
 echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
