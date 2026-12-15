@@ -4,7 +4,7 @@ This document summarizes the most important changes of the individual releases o
 
 ## 2027.01
 
-* [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool
+* [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
 
 ## 2026.12
 
