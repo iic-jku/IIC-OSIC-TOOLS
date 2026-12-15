@@ -258,7 +258,6 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [cvc](https://github.com/d-m-bailey/cvc) circuit validity checker (ERC)
 - [door](https://github.com/IHP-GmbH/Door) Design Open Object Repository (formerly LibMan), design library manager to manage cells and views, also started as `libman`
 - [edalize](https://github.com/olofk/edalize) Python abstraction library for EDA tools
-- [fault](https://github.com/AUCOHL/Fault) design-for-testing (DFT) solution
 - [fusesoc](https://github.com/olofk/fusesoc) package manager and build tools for SoC
 - [gaw3-xschem](https://github.com/StefanSchippers/xschem-gaw) waveform plot tool for `xschem`
 - [gds2palace](https://github.com/VolkerMuehlhaus/setupEM)/`setupEM` setup tools for `palace` EM simulation
