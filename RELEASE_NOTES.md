@@ -4,7 +4,10 @@ This document summarizes the most important changes of the individual releases o
 
 ## 2027.01
 
+* [Adding] `sak-verilog2sym.py`, which writes the xschem symbol of a digital macro from its Verilog ports and checks an existing one against them: the symbol of the hardened netlist (pins bound by `sim_pinname` for `sak-pin-reorder.py`) and, with `--rtl`, the symbol that simulates the RTL in `ngspice` through `d_cosim`
+* [Adding] `sak-check-pex-ports.py`, which fails an extracted netlist with a port that lost its devices (not every lost net, see `-h`) or without any circuit
 * [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
+* [Build] new regression tests 80 (`sak-verilog2sym.py`) and 81 (`sak-check-pex-ports.py`)
 
 ## 2026.12
 
