@@ -1,0 +1,67 @@
+From 3e8a21ae6de9b236addcfe72fdeea0bdfe672303 Mon Sep 17 00:00:00 2001
+From: dwarning <dietmar.warning@gmail.com>
+Date: Thu, 29 Oct 2026 21:42:09 +0100
+Subject: [PATCH] This repairs commit 50bfc21 "bsim4: reimplement mobility and
+ binning extension" by applying STI stress and WPE reduced mobility instead
+ only size dependent mobility. Credit to Vilem - see Discussion
+ https://sourceforge.net/p/ngspice/discussion/127605/thread/56ed12d6f3/
+
+---
+ src/spicelib/devices/bsim4/b4temp.c     | 2 +-
+ src/spicelib/devices/bsim4v5/b4v5temp.c | 2 +-
+ src/spicelib/devices/bsim4v6/b4v6temp.c | 2 +-
+ src/spicelib/devices/bsim4v7/b4v7temp.c | 2 +-
+ 4 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/spicelib/devices/bsim4/b4temp.c b/src/spicelib/devices/bsim4/b4temp.c
+index 9e786ab3cc..093cda2643 100644
+--- a/src/spicelib/devices/bsim4/b4temp.c
++++ b/src/spicelib/devices/bsim4/b4temp.c
+@@ -1760,7 +1760,7 @@ int Fatal_Flag = 0;
+             here->BSIM4vfb = pParam->BSIM4vfb + model->BSIM4type * here->BSIM4delvto;
+ 
+             /* low field mobility multiplier */
+-            here->BSIM4u0temp = pParam->BSIM4u0temp * here->BSIM4mulu0;
++            here->BSIM4u0temp = here->BSIM4u0temp * here->BSIM4mulu0;
+ 
+         /* Instance variables calculation  */
+             T3 = model->BSIM4type * here->BSIM4vth0
+diff --git a/src/spicelib/devices/bsim4v5/b4v5temp.c b/src/spicelib/devices/bsim4v5/b4v5temp.c
+index 6513fb997f..8fd319ac9c 100644
+--- a/src/spicelib/devices/bsim4v5/b4v5temp.c
++++ b/src/spicelib/devices/bsim4v5/b4v5temp.c
+@@ -1417,7 +1417,7 @@ int Size_Not_Found, i;
+             here->BSIM4v5vfb = pParam->BSIM4v5vfb + model->BSIM4v5type * here->BSIM4v5delvto;
+ 
+             /* low field mobility multiplier */
+-            here->BSIM4v5u0temp = pParam->BSIM4v5u0temp * here->BSIM4v5mulu0;
++            here->BSIM4v5u0temp = here->BSIM4v5u0temp * here->BSIM4v5mulu0;
+ 
+             /* Instance variables calculation  */
+             T3 = model->BSIM4v5type * here->BSIM4v5vth0
+diff --git a/src/spicelib/devices/bsim4v6/b4v6temp.c b/src/spicelib/devices/bsim4v6/b4v6temp.c
+index e7f9ab1e33..b084e9134f 100644
+--- a/src/spicelib/devices/bsim4v6/b4v6temp.c
++++ b/src/spicelib/devices/bsim4v6/b4v6temp.c
+@@ -1575,7 +1575,7 @@ int Size_Not_Found, i;
+             here->BSIM4v6vfb = pParam->BSIM4v6vfb + model->BSIM4v6type * here->BSIM4v6delvto;
+ 
+             /* low field mobility multiplier */
+-            here->BSIM4v6u0temp = pParam->BSIM4v6u0temp * here->BSIM4v6mulu0;
++            here->BSIM4v6u0temp = here->BSIM4v6u0temp * here->BSIM4v6mulu0;
+ 
+             /* Instance variables calculation  */
+             T3 = model->BSIM4v6type * here->BSIM4v6vth0
+diff --git a/src/spicelib/devices/bsim4v7/b4v7temp.c b/src/spicelib/devices/bsim4v7/b4v7temp.c
+index 5f9de0fdcc..2f4bc67083 100644
+--- a/src/spicelib/devices/bsim4v7/b4v7temp.c
++++ b/src/spicelib/devices/bsim4v7/b4v7temp.c
+@@ -1658,7 +1658,7 @@ int Size_Not_Found, i;
+             here->BSIM4v7vfb = pParam->BSIM4v7vfb + model->BSIM4v7type * here->BSIM4v7delvto;
+ 
+             /* low field mobility multiplier */
+-            here->BSIM4v7u0temp = pParam->BSIM4v7u0temp * here->BSIM4v7mulu0;
++            here->BSIM4v7u0temp = here->BSIM4v7u0temp * here->BSIM4v7mulu0;
+ 
+             /* Instance variables calculation  */
+             T3 = model->BSIM4v7type * here->BSIM4v7vth0
