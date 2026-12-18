@@ -1,6 +1,7 @@
 # ICsprout55_SC9T_BASIC_SVT cells kept out of synthesis: the G* spare cells
-# (ECO gate array), the bus holder and the physical-only cells (antenna diode,
-# fillers, decaps, taps and ties, which LibreLane inserts itself).
+# (ECO gate array), the bus holder, the physical-only cells (antenna diode,
+# fillers, decaps, taps and ties, which LibreLane inserts itself), and XNOR4X2,
+# whose pin D has no access point for the router (DRT-0073).
 ANTENNAX1_9TSVT
 BHDX1_9TSVT
 FILL16_9TSVT
@@ -82,3 +83,4 @@ TAPX1_9TSVT
 TAPVNPWX1_9TSVT
 TIEHIX1_9TSVT
 TIELOX1_9TSVT
+XNOR4X2_9TSVT

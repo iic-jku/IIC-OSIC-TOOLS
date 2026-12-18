@@ -22,9 +22,6 @@
             "Checker.IllegalOverlap": null,
             "Netgen.LVS": null,
             "Checker.LVS": null,
-            "OpenROAD.RCX": null,
-            "OpenROAD.STAPostPNR": "OpenROAD.STAMidPNR",
-            "OpenROAD.IRDropReport": null,
             "Odb.CheckDesignAntennaProperties": null
         }
     }

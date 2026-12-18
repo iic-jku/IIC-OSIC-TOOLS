@@ -11,6 +11,8 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 - Standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, 9 tracks (1.8 um rows, 0.2 um site): CDL, cell list, LEF, GDS, Verilog and NLDM Liberty in the 8 corners at 1.2 V +-10 % (compressed as `.lib.gz`). Only the typical corners `tt_v1p2_25c` and `tt_v1p2_85c` keep their power tables. In the `ss` and `ff` corners the `internal_power` and `leakage_power` groups are removed (about 75 % of each file), so power analysis works at `tt` only, timing in every corner. The vendor 0.9 V to 1.1 V corners and the CCS views are not installed. The complete files are in release `v2-2026.10.28` of icsprout55-pdk.
 - GPIO library `ICsprout_55LLULP1225_IO_0901` (`IC055L_GPIO3P3V_CDG`) with Liberty for 2.5 V and 3.3 V IO supply, and the bond pads `IC055L_PAD_1P6M_5IM_T4M2`. LibreLane reads a port-only copy of its Verilog (`verilog/IC055L_GPIO3P3V_CDG_bb.v`).
 - Tech LEF (`libs.tech/techlef`) and the vendor layer map (`libs.tech/icsprout55.layermap`).
+- OpenRCX rules of the five interconnect corners (`libs.tech/openrcx/ics55_{typ,cbest,cworst,rcbest,rcworst}.rules`) from <https://github.com/ckdur/icsprout55-openpdk>, 2D field solutions of the interconnect stack (ITF) that ICsprout publishes. See "RC extraction" below.
+- OpenROAD-flow-scripts platform (`libs.tech/orfs/ics55`), written for this image.
 - LibreLane configuration (`libs.tech/librelane`), written for this image. It agrees with the 9-track configuration of <https://github.com/ckdur/icsprout55-openpdk>.
 - KLayout technology `ics55` (`libs.tech/klayout/tech`).
 - KLayout DRC and antenna decks (`libs.tech/klayout/drc/ics55.drc`, `ics55_antenna.drc`) and the layer properties `ics55.lyp` from <https://github.com/ckdur/icsprout55-openpdk>. The decks are translated from the vendor Calibre decks.
@@ -19,11 +21,11 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 ## What is missing
 
 - **No sign-off.** The KLayout DRC is a translation of the vendor Calibre deck and the KLayout LVS was written for this image. Neither is a foundry deck.
-- **No SPICE models.** ICsprout does not publish them (<https://github.com/openecos-projects/icsprout55-pdk/issues/1>), so there is no analog flow and no ngspice or xschem setup.
-- **No RC extraction rules.** OpenROAD estimates parasitics from the wire capacitances of the tech LEF.
+- **No SPICE models.** The HSPICE and Spectre models that ICsprout has published since December 2026 are not installed, as their MOS models are encrypted and ngspice cannot read them. There is no analog flow and no ngspice or xschem setup.
 - **No Magic or Netgen setup.**
 - No SRAM or ROM macros and no PLL (upstream generates them with the ECOS compilers).
-- No decap cells in LibreLane: placed next to other cells, the internal node of `FILLCAP*` connects to the neighbour and LVS fails. Each `FILLCAP` matches on its own.
+- No `XNOR4X2` in LibreLane and OpenROAD-flow-scripts: its pin `D` has no access point for the router (`DRT-0073`).
+- No decap cells in LibreLane and OpenROAD-flow-scripts: placed next to other cells, the internal node of `FILLCAP*` connects to the neighbour and LVS fails. Each `FILLCAP` matches on its own.
 
 ## KLayout LVS
 
@@ -48,9 +50,39 @@ klayout -b -r $PDKPATH/libs.tech/klayout/drc/ics55.drc -rd input=design.gds -rd 
 
 The deck reports violations on a routed LibreLane block, because the vendor tech LEF the router reads does not hold every rule of the Calibre deck. On the counter of test 59 these are the spacing rules `V1_S_3` (V1 to V1 of different nets), `M2_S_5` and `MET1_S_5` (dense line ends) and `V4_S_2` (via arrays).
 
+## RC extraction
+
+The OpenRCX rules come from a 2D field solver, not from a foundry extraction. The total wire capacitance is within 2 % (median) of the capacitance tables ICsprout publishes (`techfile/*.captab` of icsprout55-pdk). In the corners other than `typ` this holds without the capacitive etch of the ITF, which the rules apply and the tables do not. With it the rules are 4 % above (`cworst`, `rcbest`) or 8 to 9 % below (`cbest`, `rcworst`) the tables.
+
+Both flows extract with `ics55_typ.rules`. The wire resistances in all five files are the ones at 25 C.
+
+## OpenROAD-flow-scripts
+
+Set `PLATFORM_HOME` to the platform directory of the PDK and use `PLATFORM = ics55` in the `config.mk` of the design:
+
+```bash
+git clone https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
+cd OpenROAD-flow-scripts
+git checkout $(cat $TOOLS/openroad/ORFS_COMMIT)
+export YOSYS_EXE=$TOOLS/yosys/bin/yosys
+export OPENROAD_EXE=$TOOLS/openroad/bin/openroad
+export OPENSTA_EXE=$TOOLS/openroad/bin/sta
+export PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs
+make -C flow DESIGN_CONFIG=<path>/config.mk
+```
+
+- `ICS55_VT` selects the standard cells: `SVT` (default), `HVT` or `LVT`.
+- Timing is at `tt`, 1.2 V, 25 C. `SLOW_LIB_FILES` (`ss`, 1.08 V, 125 C) and `FAST_LIB_FILES` (`ff`, 1.32 V, -40 C) are set for a design that defines `CORNERS`.
+- `RCX_RULES` selects another extraction corner.
+- `make lvs` and `make drc` run the KLayout decks of this PDK. A mismatch or a violation does not fail `make`: read `6_lvs.log` in `flow/logs` and `6_drc.lyrdb` in `flow/reports`. The DRC leaves out the density and full-chip rules.
+- A design that uses the `OPENROAD_CLKGATE` module needs `export VERILOG_DEFINES = -D OPENROAD_CLKGATE`.
+- The power grid covers the standard-cell area only, a design with macros needs its own `PDN_TCL`. There is no setup for the IO library.
+
+Regression test 83 of IIC-OSIC-TOOLS has an example design.
+
 ## LibreLane
 
-Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`, or pass another one as the second argument) and run LibreLane with `--manual-pdk`. The design configuration has to remove the steps that need Magic, Netgen or extracted parasitics, and replace the post-route STA by the one on estimated parasitics:
+Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`, or pass another one as the second argument) and run LibreLane with `--manual-pdk`. The design configuration has to remove the steps that need Magic or Netgen:
 
 ```json
 {
@@ -69,13 +101,12 @@ Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`,
             "Checker.IllegalOverlap": null,
             "Netgen.LVS": null,
             "Checker.LVS": null,
-            "OpenROAD.RCX": null,
-            "OpenROAD.STAPostPNR": "OpenROAD.STAMidPNR",
-            "OpenROAD.IRDropReport": null,
             "Odb.CheckDesignAntennaProperties": null
         }
     }
 }
 ```
+
+Designs whose configuration still removes `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport`, which older images needed, keep working without extraction.
 
 The hold repair buffers short flop-to-flop paths, so a small block may need a lower `FP_CORE_UTIL` (test 59 uses 35) to leave room for them. KLayout LVS of the result is a separate step, see above. The block flow is tested (regression test 59 of IIC-OSIC-TOOLS), the chip flow with the IO library is not.

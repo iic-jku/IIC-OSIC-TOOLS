@@ -15,16 +15,20 @@
 #   the v1 branch ics55-v1 (7 tracks, 3.3 V IO) is not installed.
 # - ckdur/icsprout55-openpdk: the DEF to GDS layer map, the KLayout layer
 #   properties and the KLayout DRC and antenna decks, which are translated from
-#   the vendor Calibre decks (unofficial, not foundry sign-off). They replace
+#   the vendor Calibre decks (unofficial, not foundry sign-off). Also the
+#   OpenRCX rules, field solutions of the interconnect stack (ITF) that
+#   ICsprout publishes in techfile/ of icsprout55-pdk. The decks replace
 #   the community deck of Ayoubbelguellaoui/ics55_klayout_drc, whose repository
 #   was removed from GitHub (issue 475).
 #
-# The LibreLane configuration, the KLayout technology and the digital LVS deck
-# are kept in this repository (images/open_pdks/ics55).
+# The LibreLane configuration, the OpenROAD-flow-scripts platform, the KLayout
+# technology and the digital LVS deck are kept in this repository
+# (images/open_pdks/ics55).
 #
 # Not shipped: the vendor docs (CC BY-NC-SA 4.0), the Calibre runsets, the CCS
-# Liberty views (5.3 GB compressed) and any SPICE models (ICsprout does not
-# publish them, openecos-projects/icsprout55-pdk#1).
+# Liberty views (5.3 GB compressed) and the HSPICE and Spectre models
+# (published in December 2026, after the pinned release, with encrypted MOS
+# models that ngspice cannot read).
 
 set -e
 set -o pipefail
@@ -38,7 +42,7 @@ ICS55_PDK_REPO_URL="${ICS55_PDK_REPO_URL:-https://github.com/openecos-projects/i
 ICS55_PDK_REPO_COMMIT="${ICS55_PDK_REPO_COMMIT:-daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e}"
 ICS55_PDK_ASSET_TAG="${ICS55_PDK_ASSET_TAG:-v2-2026.10.28}"
 ICS55_OPENPDK_REPO_URL="${ICS55_OPENPDK_REPO_URL:-https://github.com/ckdur/icsprout55-openpdk.git}"
-ICS55_OPENPDK_REPO_COMMIT="${ICS55_OPENPDK_REPO_COMMIT:-751060ab44e6340b1e6775180d7612375dd25f9e}"
+ICS55_OPENPDK_REPO_COMMIT="${ICS55_OPENPDK_REPO_COMMIT:-d8581c2ee916be131ab5535126c98002a7fe877b}"
 
 VTS="SVT HVT LVT"
 IO_LIB="ICsprout_55LLULP1225_IO_0901"
@@ -70,7 +74,8 @@ clone_pinned "$ICS55_PDK_REPO_URL" "$ICS55_PDK_REPO_COMMIT" "$WORK_DIR/icsprout5
 	"/IP/" "/prtech/" "/techfile/" "/LICENSE" "/VERSION" "/release-assets.sha256" "/release-files.sha256" "!*.pdf"
 clone_pinned "$ICS55_OPENPDK_REPO_URL" "$ICS55_OPENPDK_REPO_COMMIT" "$WORK_DIR/icsprout55-openpdk" \
 	"/LICENSE" "/icsprout55/libs.tech/klayout/tech/ics55.map" "/icsprout55/libs.tech/klayout/tech/ics55.lyp" \
-	"/icsprout55/libs.tech/klayout/tech/ics55.drc" "/icsprout55/libs.tech/klayout/tech/ics55_antenna.drc"
+	"/icsprout55/libs.tech/klayout/tech/ics55.drc" "/icsprout55/libs.tech/klayout/tech/ics55_antenna.drc" \
+	"/icsprout55/libs.tech/librelane/rcx/*.rules"
 
 SRC="$WORK_DIR/icsprout55-pdk"
 if [ "$(cat "$SRC/VERSION")" != "ics55-v2" ]; then
@@ -140,6 +145,14 @@ for vt in $VTS; do
 			*) python3 "$WORK_DIR/strip_power.py" "$src/liberty/$f" "$dst/lib/$f" ;;
 		esac
 	done
+	# The vendor LEF has the antenna diode as CLASS CORE. OpenROAD only finds a
+	# diode by its class when repair_antennas gets no cell name, as in ORFS.
+	sed -i "/^MACRO ANTENNAX1_9T$vt\$/,/^END ANTENNAX1_9T$vt\$/s/^  CLASS CORE ;/  CLASS CORE ANTENNACELL ;/" \
+		"$dst/lef/ICsprout55_9T${vt}_basic.lef"
+	if ! grep -q "CLASS CORE ANTENNACELL ;" "$dst/lef/ICsprout55_9T${vt}_basic.lef"; then
+		echo "[ERROR] The antenna diode of $lib has no antenna cell class."
+		exit 1
+	fi
 done
 
 echo "[INFO] Installing $IO_LIB."
@@ -169,9 +182,9 @@ echo "[INFO] Compressing the Liberty files."
 find "$PDK_DIR/libs.ref" -name "*.lib" -type f -exec gzip -9 -f {} +
 
 # Technology: tech LEF and layer map from the vendor, KLayout technology,
-# LibreLane configuration and digital LVS from this repository, DEF to GDS
-# map, layer properties and DRC decks from the port.
-echo "[INFO] Installing the KLayout and LibreLane collateral."
+# LibreLane configuration, ORFS platform and digital LVS from this repository,
+# DEF to GDS map, layer properties, DRC decks and OpenRCX rules from the port.
+echo "[INFO] Installing the KLayout, LibreLane and OpenROAD collateral."
 mkdir -p "$PDK_DIR/libs.tech/techlef" "$PDK_DIR/libs.tech/klayout/tech"
 cp "$SRC"/prtech/techLEF/*.lef "$PDK_DIR/libs.tech/techlef/"
 cp "$SRC/techfile/icsprout55.layermap" "$PDK_DIR/libs.tech/"
@@ -183,6 +196,9 @@ cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/klayout/tech/LICEN
 mkdir -p "$PDK_DIR/libs.tech/klayout/drc"
 cp "$PORT_TECH/ics55.drc" "$PORT_TECH/ics55_antenna.drc" "$PDK_DIR/libs.tech/klayout/drc/"
 cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/klayout/drc/LICENSE"
+mkdir -p "$PDK_DIR/libs.tech/openrcx"
+cp "$WORK_DIR"/icsprout55-openpdk/icsprout55/libs.tech/librelane/rcx/*.rules "$PDK_DIR/libs.tech/openrcx/"
+cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/openrcx/LICENSE"
 
 # The synthesis maps and cell lists of this repository name the SVT cells. The
 # HVT and LVT libraries have the same cells and pins, only the suffix differs.
@@ -191,6 +207,8 @@ for vt in HVT LVT; do
 	for f in "$LL"/ICsprout55_SC9T_BASIC_SVT/*.v "$LL"/ICsprout55_SC9T_BASIC_SVT/*.cells; do
 		sed "s/_9TSVT\b/_9T$vt/g" "$f" > "$LL/ICsprout55_SC9T_BASIC_$vt/$(basename "$f")"
 	done
+	sed "s/_9TSVT\b/_9T$vt/g" "$PDK_DIR/libs.tech/orfs/ics55/cells_clkgate_SVT.v" \
+		> "$PDK_DIR/libs.tech/orfs/ics55/cells_clkgate_$vt.v"
 done
 
 cp "$SRC/LICENSE" "$PDK_DIR/LICENSE"
@@ -202,8 +220,8 @@ cp "$SRC/LICENSE" "$PDK_DIR/LICENSE"
 
 chmod -R u+w,a+rX "$PDK_DIR"
 
-# Every LibreLane path must resolve, otherwise the flow fails late at the step
-# that reads the missing file.
+# Every LibreLane and ORFS path must resolve, otherwise the flow fails late at
+# the step that reads the missing file.
 echo "[INFO] Checking the installed views."
 MISSING=0
 for vt in $VTS; do
@@ -221,6 +239,12 @@ for vt in $VTS; do
 			MISSING=1
 		fi
 	done
+done
+for corner in typ cbest cworst rcbest rcworst; do
+	if [ ! -f "$PDK_DIR/libs.tech/openrcx/ics55_$corner.rules" ]; then
+		echo "[ERROR] $PDK_DIR/libs.tech/openrcx/ics55_$corner.rules is missing."
+		MISSING=1
+	fi
 done
 if [ "$MISSING" -ne 0 ]; then
 	exit 1

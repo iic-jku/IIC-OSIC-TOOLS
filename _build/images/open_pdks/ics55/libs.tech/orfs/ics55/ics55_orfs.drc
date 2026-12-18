@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs ics55.drc with the arguments of "make drc" in OpenROAD-flow-scripts. The
+# full-chip rules are off.
+$input = $in_gds
+$report = $report_file
+$DENSITY_RULES = "NO"
+$CHIPEDGE_CHECK = "NO"
+$chip_level = "off"
+# %include ../../klayout/drc/ics55.drc

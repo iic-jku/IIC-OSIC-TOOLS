@@ -66,6 +66,8 @@ Since the OpenROAD and ORFS version are tightly interlinked with regular interfa
 git checkout $(cat $TOOLS/openroad/ORFS_COMMIT)
 ```
 
+The ORFS have no platform for `ics55`, the PDK brings its own. Set `export PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and use `PLATFORM = ics55`, see `$PDK_ROOT/ics55/README.md`.
+
 ### Yosys Miscompiles or Rejects Some SystemVerilog
 
 Yosys reads SystemVerilog either through its built-in frontend (`read_verilog -sv`) or through the `yosys-slang` plugin (`read_slang`). LibreLane uses the built-in frontend unless `USE_SLANG: true` is set. Synthesis of the OpenBLAU SoC found the following defects of the built-in frontend in Yosys `0.70`:

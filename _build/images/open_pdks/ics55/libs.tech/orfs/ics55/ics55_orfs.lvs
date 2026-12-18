@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs ics55.lvs with the arguments of "make lvs" in OpenROAD-flow-scripts. A
+# mismatch does not fail make, the verdict is in logs/.../6_lvs.log.
+$input = $in_gds
+$schematic = $cdl_file
+$topcell = $top_cell
+$report = $report_file
+$target_netlist = $report_file.sub(/\.lvsdb$/, "") + "_extracted.cir"
+# %include ../../klayout/lvs/ics55.lvs
