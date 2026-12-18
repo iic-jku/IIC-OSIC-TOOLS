@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD="registry.iic.jku.at:5000/iic-osic-tools:base-dev"
 FROM ${BASE_IMAGE_BUILD} AS openroad
 ARG OPENROAD_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD.git"
-ARG OPENROAD_REPO_COMMIT="d8cef75187ba18b258e0aa92c5fa907cf9def6af"
+ARG OPENROAD_REPO_COMMIT="35916f530e805c40189741cb84bc67dc12d772f3"
 ARG OPENROAD_NAME="openroad"
 # The Bazel disk cache lives in a cache mount, outside the image layers, so a
 # rebuild after a bump only compiles what changed. The nightly workflow carries
