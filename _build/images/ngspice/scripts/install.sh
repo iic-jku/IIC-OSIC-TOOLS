@@ -9,6 +9,12 @@ cd /tmp || exit 1
 git clone --filter=blob:none --no-checkout "${NGSPICE_REPO_URL}" "${NGSPICE_NAME}"
 cd "${NGSPICE_NAME}" || exit 1
 git checkout "${NGSPICE_REPO_COMMIT}"
+
+# Backport of upstream commit 3e8a21ae6 (on pre-master-48, not in ngspice-47), issue 546.
+# Without it, BSIM4 mulu0 scales the size-dependent mobility and drops the STI stress and WPE adjustments.
+# A release that contains the fix makes git apply fail here: drop the patch with that bump.
+git apply /images/ngspice/patches/bsim4-mulu0-stress.patch
+
 ./autogen.sh
 # 2nd run of autogen needed
 ./autogen.sh

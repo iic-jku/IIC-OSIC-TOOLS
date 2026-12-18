@@ -1,0 +1,16 @@
+* BSIM4 STI stress mobility with mulu0 (issue 546)
+* Mref and Mnear differ only in SA/SB. With ku0 > 0 the stress raises the mobility of Mnear.
+* mulu0 must scale that value, not the unstressed one.
+Vg g 0 1
+Vref dref 0 0.05
+Vnear dnear 0 0.05
+Mref dref g 0 0 ntest L=1u W=1u SA=1u SB=1u mulu0=1.2
+Mnear dnear g 0 0 ntest L=1u W=1u SA=0.2u SB=0.2u mulu0=1.2
+.model ntest nmos (level=54 version=4.8 toxE=3n vth0=0.5 u0=0.05
++ saref=1u sbref=1u ku0=1e-7 kvth0=0 kvsat=0 stk2=0 steta0=0 wpemod=0)
+.control
+op
+let ratio = i(Vnear)/i(Vref)
+echo "RATIO $&ratio"
+.endc
+.end
