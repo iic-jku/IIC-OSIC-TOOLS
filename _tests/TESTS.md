@@ -101,7 +101,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 56       | `sak-gds-info.py` reports layers, bounding box, cell tree and labels of a layout and rejects missing files and ambiguous top cells |
 | 57       | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children and flags lost jobs      |
 | 58       | `sak-render.py` keeps its default output, renders a `--bbox` region and reports files, region and scale with `--json`          |
-| 59       | LibreLane with ics55 (counter), KLayout DRC with `sak-drc -k`, KLayout LVS with `sak-lvs -k` that matches the design and rejects a changed connection |
+| 59       | LibreLane with ics55 (counter) with OpenRCX extraction, post-PnR STA and IR drop report, KLayout DRC with `sak-drc -k`, KLayout LVS with `sak-lvs -k` that matches the design and rejects a changed connection |
 | 60       | ASAP7 BSIM-CMG models in ngspice, Xyce and VACASK against the per-fin targets of the ASAP7 paper, xschem testbenches and the VACASK example |
 | 61       | KLayout LVS of the ASAP7 RVT standard cells against their CDL (known mismatches listed), a wrong fin count, and the DRC deck on INVx1 |
 | 62       | LibreLane example of ASAP7 (8-bit counter at 1 GHz) with KLayout LVS of the final GDS and a negative LVS check                  |
@@ -125,3 +125,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 80       | `sak-verilog2sym.py` writes the xschem symbols of a netlist and of RTL, rejects changed symbols and unsupported ports, and the RTL symbol connects every bit to its port in `ngspice` with Icarus Verilog and Verilator |
 | 81       | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes ports that are open on purpose |
 | 82       | ngspice BSIM4 4.5 to 4.8: the STI stress mobility (SA, SB, `ku0`) survives the `mulu0` multiplier, guards `_build/images/ngspice/patches/bsim4-mulu0-stress.patch` |
+| 83       | OpenROAD flow scripts with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch and tie cells): RTL to GDS, OpenRCX rules of all five corners, antenna diode class, KLayout LVS and DRC |

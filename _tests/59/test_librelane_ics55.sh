@@ -3,7 +3,8 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test the digital-only ICS55 PDK: LibreLane on a counter, then KLayout DRC
+# Test the digital-only ICS55 PDK: LibreLane on a counter with OpenRCX
+# extraction, post-PnR STA and the IR drop report, then KLayout DRC
 # and the KLayout LVS deck on the result through sak-drc and sak-lvs. The LVS
 # has to match the netlist of the design and must not match a netlist with
 # one connection changed.
@@ -35,7 +36,7 @@ cd "$WORKDIR" || fail "cannot enter $WORKDIR"
 source sak-pdk-script.sh ics55 ICsprout55_SC9T_BASIC_SVT > /dev/null
 [ "$PDK" = "ics55" ] || fail "sak-pdk did not select ics55"
 
-# The config removes the Magic, Netgen and SPEF steps, which ics55 cannot run.
+# The config removes the Magic and Netgen steps, which ics55 cannot run.
 librelane --manual-pdk "$WORKDIR/counter.json" > "$LOG" 2> "$STDERR_LOG"
 LL_RC=$?
 [ "$LL_RC" -eq 0 ] || fail "librelane exited with $LL_RC"
@@ -43,6 +44,10 @@ grep -q "ERROR" "$LOG" && fail "ERROR in the stdout log"
 grep -q "Traceback (most recent call last)" "$STDERR_LOG" && fail "Python traceback in the stderr log"
 FINAL=$(find "$WORKDIR/runs" -maxdepth 2 -type d -name final -print -quit 2>/dev/null)
 [ -n "$FINAL" ] && [ -f "$FINAL/metrics.json" ] || fail "the flow produced no final/metrics.json"
+# The SPEF holds extracted resistances and coupling capacitances.
+SPEF=$(find "$FINAL/spef" -name "*.spef" -print -quit 2>/dev/null)
+[ -n "$SPEF" ] && grep -q '^\*RES' "$SPEF" && awk '/^\*CAP/ { c = 1; next } /^\*(RES|END)/ { c = 0 } c && NF == 4 { n++ } END { exit !n }' "$SPEF" \
+    || fail "no extracted parasitics in final/spef"
 # KLayout.DRC ran with ics55.drc and wrote a report (it finds
 # violations, which the config does not treat as an error).
 find "$WORKDIR/runs" -path "*klayout-drc/reports/drc.klayout.lyrdb" | grep -q . || fail "no KLayout DRC report of the flow"

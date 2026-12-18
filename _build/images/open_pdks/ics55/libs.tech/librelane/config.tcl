@@ -5,10 +5,9 @@
 # LibreLane PDK configuration of ICS55 v2 (digital-only), first adapted from
 # ckdur/icsprout55-openpdk (libs.tech/librelane/config.tcl, Apache-2.0).
 #
-# The vendor standard cells as released, no RCX rules (the vendor publishes no
-# extraction data), no Magic or Netgen collateral. A design configuration
-# therefore has to switch off the Magic, LVS and SPEF steps, see the README.md
-# in the PDK root.
+# The vendor standard cells as released, no Magic or Netgen collateral. A design
+# configuration therefore has to switch off the Magic and LVS steps, see the
+# README.md in the PDK root.
 
 set ::env(PROCESS) 55
 set ::env(DEF_UNITS_PER_MICRON) 1000
@@ -26,9 +25,19 @@ set ::env(VDD_PIN) "VDD"
 set ::env(GND_PIN) "VSS"
 
 # The _ecos tech LEF of the vendor carries the wire capacitances, which
-# OpenROAD uses for the parasitic estimates in place of RCX, and the Vt
-# implant layers that the HVT and LVT cell LEFs reference.
+# OpenROAD uses for the parasitic estimates before RCX, and the Vt implant
+# layers that the HVT and LVT cell LEFs reference.
 set ::env(TECH_LEFS) [dict create "nom_*" "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/techlef/N551P6M_ecos.lef"]
+
+# Typical wires only. The resistance comes from the tech LEF, which holds the
+# typical values at 25 C.
+set ::env(RCX_RULESETS) [dict create "nom_*" "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/openrcx/ics55_typ.rules"]
+
+# Via resistance (kOhm per cut) of the vendor ITF. The tech LEF has none on the
+# cut layers, and the IR drop report stops on vias with zero resistance.
+set ::env(VIAS_R) [dict create]
+foreach via {VIA1 VIA2 VIA3 VIA4} { dict set ::env(VIAS_R) "*" $via res 2.0E-03 }
+dict set ::env(VIAS_R) "*" T4V2 res 2.5E-04
 
 set ::env(DEFAULT_CORNER) "nom_tt_025C_1v20"
 set ::env(TIMING_VIOLATION_CORNERS) "*"
