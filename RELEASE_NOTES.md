@@ -8,6 +8,7 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] `sak-check-pex-ports.py`, which fails an extracted netlist with a port that lost its devices (not every lost net, see `-h`) or without any circuit
 * [Adding] an OpenROAD-flow-scripts platform and OpenRCX rules for `ics55`: set `PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and `PLATFORM = ics55` (see `$PDK_ROOT/ics55/README.md`)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
+* [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
 * [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
 * [Fix] `ngspice` BSIM4 (4.5 to 4.8) applies the STI stress (`sa`, `sb`) and well-proximity mobility of a device again, which the `mulu0` multiplier of `ngspice-47` overwrote for every device, with or without `mulu0` (backport of the upstream fix, issue #546)
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit, which happened without a message depending on the memory contents (issue #549)
