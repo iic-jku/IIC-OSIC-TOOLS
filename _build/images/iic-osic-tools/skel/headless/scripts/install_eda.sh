@@ -53,11 +53,6 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
-# version-hold: librelane
-# librelane 3.1.0rc1 hangs Verilator.Lint when Yosys writes more than a pipe
-# buffer while it blackboxes the cell models (70 kB for ics55, test 59). Lift
-# the hold with a release that fixes librelane/librelane#1097.
-
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
@@ -83,7 +78,7 @@ pip3 install $PIP_FLAGS \
 	kpex-plugin-palace==0.4.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0.dev8 \
+	librelane==3.1.0rc2 \
 	najaeda==0.8.12 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \

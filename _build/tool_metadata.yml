@@ -89,7 +89,7 @@
 - name: open_pdks
   repo: https://github.com/RTimothyEdwards/open_pdks.git
   commit: 18519922fbe66f4bb44388c662ab9bb1daa19f53
-  hold: sky130A and gf180mcuD are installed through ciel, bump together with the PDK versions LibreLane expects (18519922 is the one of LibreLane dev since librelane/librelane#1098, ahead of the pinned release)
+  hold: sky130A and gf180mcuD are installed through ciel, bump together with the PDK versions LibreLane expects (18519922 is the one of librelane 3.1.0rc2, see its pdk_hashes.yaml)
 - name: opencdc
   repo: https://github.com/Ayoubbelguellaoui/CDC.git
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
@@ -103,9 +103,9 @@
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
   commit: 0a7344c5cdc7abaf3531fec58b764d7dfb6b6b21
 - name: openroad-librelane
-  repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: c4d317e4fa2398b9880920a1411c20258a2175a9
-  hold: OpenROAD revision that the pinned LibreLane release is tested against, bump together with librelane
+  repo: https://github.com/librelane/OpenROAD.git
+  commit: v26.4.post5
+  hold: tag of LibreLane's OpenROAD fork that the pinned LibreLane release builds (version in its nix/openroad.nix), bump together with librelane
 - name: openvaf
   repo: https://github.com/arpadbuermen/OpenVAF.git
   commit: c8f7a30143e8ac28cc68819879ba1f8b2f12e535
