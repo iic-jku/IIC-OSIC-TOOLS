@@ -162,8 +162,6 @@ check "bus that is not [N:0]" 2 "has the range [4:1]" --rtl rng.vvp rng_rtl.sym
 check "inout port" 2 "has inout ports" --rtl bid.vvp bid_rtl.sym
 
 # A pulse walks over the inputs in the order of the symbol, and every output has to follow its own input only.
-# All inputs pulse once before: ngspice 47 can lose the first change of a d_cosim output
-# (https://sourceforge.net/p/ngspice/bugs/896/), and this test is about the order.
 cat > sim.py <<'EOP'
 import re
 import subprocess
@@ -186,7 +184,7 @@ def nodes(tokens):
 ins, outs = map(nodes, groups)
 deck = ["* walking pulse"]
 for i, n in enumerate(ins, 1):
-    edges = [(0.2 * T, 1.5), (0.8 * T, 0), ((i + 0.2) * T, 1.5), ((i + 0.8) * T, 0)]
+    edges = [((i + 0.2) * T, 1.5), ((i + 0.8) * T, 0)]
     deck.append(f"V{n} {n} 0 pwl(0 0 " + " ".join(f"{t} {1.5 - v} {t + 1e-11} {v}" for t, v in edges) + ")")
 deck += [f"R{n} {n} 0 1meg" for n in outs]
 deck += [f"A1 [ {' '.join(ins)} ] [ {' '.join(outs)} ] m", model, ".control"]

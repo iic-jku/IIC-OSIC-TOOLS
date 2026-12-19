@@ -66,7 +66,7 @@ There are two kinds of symbols:
       (Verilator). Three kinds of ports are refused: ``inout`` ports, buses
       that are not ``[N:0]`` and buses wider than 32 bits. ngspice 47 wires the
       latter two to the wrong bits without a message (the ranges with Verilator,
-      the wide ones with both simulators).
+      the wide ones with Icarus Verilog).
 
 The geometry follows Xschem's own symbol generator (``make_sym.awk``): inputs
 on the left, outputs and remaining bidirectional ports on the right. Supplies
@@ -105,7 +105,7 @@ EXIT_CODES = ("Exit codes: 0 symbol written or check passed, 1 the symbol does n
               "the module, 2 input missing or unusable, or the symbol exists already, "
               "3 wrong usage.")
 
-# d_cosim of ngspice 47 wires wider ports to the wrong bits, with ivlng and vlnggen
+# d_cosim of ngspice 47 wires wider ports to the wrong bits with ivlng (our build patches vlnggen, up to 64 bits)
 MAX_RTL_WIDTH = 32
 
 SYM_HEADER = "v {xschem version=3.4.8RC file_version=1.3}"
