@@ -53,16 +53,6 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
-# version-hold: librelane
-# librelane 3.1.0rc1 hangs Verilator.Lint when Yosys writes more than a pipe
-# buffer while it blackboxes the cell models (70 kB for ics55, test 59). Lift
-# the hold with a release that fixes librelane/librelane#1097.
-
-# version-hold: pyopus
-# The demos and docs below come from the doc-demo tarball of the installed
-# version, and fides.fe.uni-lj.si/pyopus/download/ has none for 0.17.1 yet
-# (404 on 2026-12-11, #532). Lift the hold once that folder is published.
-
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
@@ -77,7 +67,7 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	edalize==0.6.8 \
 	fusesoc==2.4.7 \
-	gds2palace==0.15.0 \
+	gds2palace==0.17.1 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
@@ -88,38 +78,48 @@ pip3 install $PIP_FLAGS \
 	kpex-plugin-palace==0.4.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0.dev8 \
-	najaeda==0.8.5 \
+	librelane==3.1.0rc2 \
+	najaeda==0.8.12 \
 	prep-ic==0.2.2 \
 	pygmid==1.2.12 \
-	pyopus==0.17 \
+	pyopus==0.17.2 \
 	pyrtl==1.0.3 \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
-	qutip==5.3.1 \
+	qutip==5.4.0 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
-	setupEM==0.24.0 \
+	setupEM==0.27.0 \
 	setuptools-git-versioning==3.2.2 \
-	siliconcompiler==0.39.1 \
+	siliconcompiler==0.39.2 \
 	snp2le==0.2.2 \
 	spicelib==1.6.4 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
 
-# The PyOPUS wheel holds neither the demos nor the HTML docs. Upstream publishes
-# both as a tarball per release.
+# The PyOPUS wheel holds neither the demos nor the HTML docs. Take the demos from
+# the source distribution and build the docs from it: upstream's doc-demo tarball
+# is not published for every release (none for 0.17.1 and 0.17.2). Sphinx and its
+# theme live in a throwaway venv, HOME keeps the caches of the imported packages
+# out of /headless.
 echo "[INFO] Installing PyOPUS demos and documentation"
 PYOPUS_VER=$(pip3 show pyopus | awk '/^Version:/{print $2}')
 [ -n "$PYOPUS_VER" ] || { echo "[ERROR] pyopus not installed"; exit 1; }
 PYOPUS_TMP=$(mktemp -d)
-wget --no-verbose --tries=5 -O "$PYOPUS_TMP/doc-demo.tar.gz" \
-	"https://fides.fe.uni-lj.si/pyopus/download/${PYOPUS_VER}/pyopus-${PYOPUS_VER}-doc-demo.tar.gz"
-tar xzf "$PYOPUS_TMP/doc-demo.tar.gz" -C "$PYOPUS_TMP" --strip-components=1 \
-	--no-same-owner --exclude=__pycache__
+wget --no-verbose --tries=5 -O "$PYOPUS_TMP/sdist.tar.gz" \
+	"https://files.pythonhosted.org/packages/source/p/pyopus/pyopus-${PYOPUS_VER}.tar.gz"
+mkdir "$PYOPUS_TMP/src"
+tar xzf "$PYOPUS_TMP/sdist.tar.gz" -C "$PYOPUS_TMP/src" --strip-components=1 --no-same-owner
+python3 -m venv --system-site-packages "$PYOPUS_TMP/venv"
+"$PYOPUS_TMP/venv/bin/pip" install sphinx sphinx_rtd_theme
+(
+	cd "$PYOPUS_TMP/src/docsrc"
+	HOME="$PYOPUS_TMP" LC_ALL=C PYOPUS_NOGUI=1 QT_QPA_PLATFORM=offscreen \
+		"$PYOPUS_TMP/venv/bin/python" -m sphinx -b html -d "$PYOPUS_TMP/doctrees" . "$PYOPUS_TMP/html"
+)
 mkdir -p "${TOOLS}/pyopus"
-mv "$PYOPUS_TMP/demo" "${TOOLS}/pyopus/demo"
-mv "$PYOPUS_TMP/docsrc/_build/html" "${TOOLS}/pyopus/doc"
+mv "$PYOPUS_TMP/src/demo" "${TOOLS}/pyopus/demo"
+mv "$PYOPUS_TMP/html" "${TOOLS}/pyopus/doc"
 chmod -R u=rwX,go=rX "${TOOLS}/pyopus"
 rm -rf "$PYOPUS_TMP"
 

@@ -41,23 +41,6 @@ cd "${OPENROAD_LIBRELANE_NAME}" || exit 1
 git checkout "${OPENROAD_LIBRELANE_REPO_COMMIT}"
 git submodule update --init --recursive --filter=blob:none
 
-# LibreLane's nix build applies this patch on top of its pinned OpenROAD revision
-# (vendored from librelane 3.1.0.dev6, nix/patches/openroad/fix_pad_connections.patch).
-# Apply it here as well so our binary matches the official LibreLane one. Re-check
-# whether it is still carried when bumping the librelane or OpenROAD pin.
-git apply /images/openroad-librelane/patches/fix_pad_connections.patch
-
-# Same fix as images/openroad: the DEF and LEF lexers store GETC()/lefGetc()
-# (an int) in `char fc` and then test fc == EOF. char is unsigned on aarch64,
-# so the test is always false there and EOF inside a comment never terminates.
-# The CMake build only warns (ALLOW_WARNINGS is on by default), so here it is a
-# runtime fix, not a build fix. Not reported upstream yet, drop once both files
-# declare fc as int.
-for KEYWORDS in src/odb/src/def/def/def_keywords.cpp src/odb/src/lef/lef/lef_keywords.cpp; do
-    sed -i 's/^  char fc;$/  int fc;/' "$KEYWORDS"
-    grep -q '^  int fc;$' "$KEYWORDS" || { echo "[ERROR] char fc not found in $KEYWORDS, check whether the patch is still needed"; exit 1; }
-done
-
 # FindSWIG tries the name swig4.0 before swig and would pick /usr/bin/swig4.0
 cmake -B build \
     -DCMAKE_INSTALL_PREFIX="${TOOLS}/${OPENROAD_LIBRELANE_NAME}" \

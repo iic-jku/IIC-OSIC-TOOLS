@@ -14,15 +14,15 @@ compressed bytes and fails identically (an io.StringIO fails outright with
 "UnsupportedOperation: fileno"). The gzipped file has to be materialized.
 
 Reported upstream as https://github.com/librelane/librelane/issues/627
-Against librelane 3.1.0.dev3. Drop this once the pinned release carries a fix.
+Against librelane 3.1.0rc2. Drop this once the pinned release carries a fix.
 ---
---- librelane/common/toolbox.py	2026-08-18 15:39:58.909129817 +0200
-+++ librelane/common/toolbox.py	2026-08-18 15:39:58.942702567 +0200
-@@ -527,7 +527,22 @@
+--- librelane/common/toolbox.py
++++ librelane/common/toolbox.py
+@@ -538,7 +538,22 @@
          :param input_lib: The lib file in question
          :returns: The voltage in question
          """
--        parser = libparse.LibertyParser(open(input_lib, encoding="utf8"))
+-        with open(input_lib, encoding="utf8") as f:
 +        # libparse parses through the stream's fileno(), so a Python-level
 +        # decompressing wrapper (gzopen) is not enough for gzipped Liberty:
 +        # the C++ side reads the raw compressed bytes straight off the fd and
@@ -38,7 +38,7 @@ Against librelane 3.1.0.dev3. Drop this once the pinned release carries a fix.
 +            with gzopen(input_lib) as src, open(lib_path, "w", encoding="utf8") as dst:
 +                shutil.copyfileobj(src, dst)
 +
-+        parser = libparse.LibertyParser(open(lib_path, encoding="utf8"))
++        with open(lib_path, encoding="utf8") as f:
+             parser = libparse.LibertyParser(f)
          ast = parser.ast
  
-         default_operating_conditions_id = None
