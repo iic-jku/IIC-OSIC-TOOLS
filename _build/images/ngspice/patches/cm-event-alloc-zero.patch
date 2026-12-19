@@ -1,0 +1,18 @@
+diff --git a/src/xspice/cm/cmevt.c b/src/xspice/cm/cmevt.c
+index b9e164f..93a0e77 100644
+--- a/src/xspice/cm/cmevt.c
++++ b/src/xspice/cm/cmevt.c
+@@ -131,9 +131,12 @@ void cm_event_alloc(
+     /* Create or enlarge the block and set the time */
+     if(num_tags == 1)
+         state->block = tmalloc((size_t) state_data->total_size[inst_index]);
+-    else
++    else {
+         state->block = trealloc(state->block,
+                              (size_t) state_data->total_size[inst_index]);
++        /* trealloc() leaves the added bytes uninitialised, tmalloc() zeroes them */
++        memset((char *) state->block + desc->offset, 0, (size_t) bytes);
++    }
+ 
+     state->step = g_mif_info.circuit.evt_step;
+ }

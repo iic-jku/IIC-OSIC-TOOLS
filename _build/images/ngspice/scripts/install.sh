@@ -15,6 +15,14 @@ git checkout "${NGSPICE_REPO_COMMIT}"
 # A release that contains the fix makes git apply fail here: drop the patch with that bump.
 git apply /images/ngspice/patches/bsim4-mulu0-stress.patch
 
+# Issue 549, waits for https://sourceforge.net/p/ngspice/bugs/912/ and https://sourceforge.net/p/ngspice/bugs/896/.
+# Without it, d_cosim compares its outputs with uninitialised memory and can lose the first transition of a bit.
+git apply /images/ngspice/patches/cm-event-alloc-zero.patch
+
+# Issue 550, waits for https://sourceforge.net/p/ngspice/bugs/913/.
+# Without it, the Verilator shim drives and reads ports of 33 to 64 bits with a 32-bit mask.
+git apply /images/ngspice/patches/verilator-shim-64bit.patch
+
 ./autogen.sh
 # 2nd run of autogen needed
 ./autogen.sh
