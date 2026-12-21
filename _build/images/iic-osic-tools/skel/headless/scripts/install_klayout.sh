@@ -26,6 +26,15 @@ fi
 
 mkdir -p "$KLAYOUT_SALT"
 
+# KLayout only reads the package index from this server, the packages come from their git repos.
+# Use the index shipped with this script when the server does not answer.
+if [[ -z $KLAYOUT_SALT_MINE ]] && ! curl -fsS -o /dev/null --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors \
+    http://sami.klayout.org/repository.xml; then
+    KLAYOUT_SALT_MINE=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/klayout_packages.xml
+    export KLAYOUT_SALT_MINE
+    echo "[WARNING] KLayout package server not reachable, using the package versions in $KLAYOUT_SALT_MINE"
+fi
+
 # Add essential plugins to KLayout: plugin-utils, align-tool, move-tool, layer-shortcuts,
 # auto-backup, pin-tool, library-manager, vector-file-export, netlist-import,
 # xsection, em-export
