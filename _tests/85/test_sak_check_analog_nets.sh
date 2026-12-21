@@ -160,6 +160,27 @@ endmodule
 EOF
 check "stub of a macro in the file" 0 "All 1 analog net(s)" -l std.lib -n ana stub.v
 check "gate primitive with a delay" 1 "net 'n8' reaches gate primitive 'b0' (buf)" -l std.lib -n n8 stub.v
+# a module that holds only an assign or only a tie has logic, so it is no black box
+cat > glue.v <<'EOF'
+module pass (a, y);
+ inout a, y;
+ assign y = a;
+endmodule
+module tie (a);
+ output a;
+ assign a = 1'b0;
+endmodule
+module top (pad);
+ inout pad;
+ wire ana, n1;
+ pad_analog u_pad (.pad(pad), .padbare(ana));
+ pass u_pass (.a(ana), .y(n1));
+ pad_analog u_pad2 (.padbare(n2));
+ tie u_tie (.a(n2));
+endmodule
+EOF
+check "module with only an assign" 1 "net 'ana' enters module 'pass' at 'u_pass'" -l std.lib -n ana glue.v
+check "module with only a tie" 1 "net 'n2' enters module 'tie' at 'u_tie'" -l std.lib -n n2 glue.v
 
 # the nets of the configuration's regular expression, an entry that names an instance, and malformed values
 printf 'RSZ_DONT_TOUCH_RX: "^ana"\n' > rx.yaml
