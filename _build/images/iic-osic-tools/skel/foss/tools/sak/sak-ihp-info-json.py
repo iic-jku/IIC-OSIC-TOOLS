@@ -39,9 +39,10 @@ This command takes them from the layout and the container instead:
   - ``sealring_x``, ``sealring_y``: the die size in um, the extent of
     ``prBoundary`` (189/4) in the top cell and its subcells. It has to hold
     every shape of the top cell, and the seal ring ``EdgeSeal`` (39/0) has to
-    be a closed ring 32.2 um inside it on all four sides, where the seal ring
-    PCell of both IHP PDKs draws it, so that a moved, missing or open ring
-    cannot ship with the size of the die.
+    be a closed ring 32.2 um inside it on all four sides and at most 10 um
+    wide, where the seal ring PCell of both IHP PDKs draws it with its default
+    ``edgeBox``, so that a moved, missing or open ring cannot ship with the size
+    of the die.
   - ``pdk_version`` and the ``IHP-Open-PDK`` dependency: the commit in
     ``$PDK_ROOT/$PDK/COMMIT`` (``--pdk-commit`` overrides it).
   - ``process``: ``SG13G2`` for ``ihp-sg13g2``, ``SG13CMOS5L`` for
@@ -73,8 +74,9 @@ DESIGN_TYPES = ("A", "D", "M", "R", "P")
 PR_BOUNDARY = (189, 4)
 EDGE_SEAL = (39, 0)
 # Distance of EdgeSeal from the die edge, die-size independent: the PDK's sealring.py places the PCell 25 um
-# (edgeBox) inside the die, and the PCell draws EdgeSeal 7.2 um further in
+# (its default edgeBox) inside the die, and the PCell draws EdgeSeal 7.2 um further in, 4.2 um wide
 SEAL_INSET = 32.2
+MAX_RING_WIDTH = 10.0
 TOLERANCE = 0.001
 PLACEHOLDER = re.compile(r"[<>]|^\s*(todo|tbd|tbc|fixme|none|n/?a|xxx+|\?+)\s*$", re.I)
 
@@ -142,11 +144,16 @@ def die_and_seal(path, cell_name):
     if seal.is_empty():
         raise CheckError(f"cell '{cell.name}' has no seal ring (EdgeSeal, {EDGE_SEAL[0]}/{EDGE_SEAL[1]})")
     ring = seal.bbox().to_dtype(layout.dbu)
-    # A closed ring is one polygon whose hole leaves the inside open
-    closed = any(polygon.holes() > 0 and polygon.bbox() == seal.bbox() for polygon in seal.each())
-    if not closed:
-        raise CheckError(f"the seal ring of cell '{cell.name}' is not closed: EdgeSeal forms "
-                         f"{seal.count()} polygon(s) without one ring around the die")
+    # Closed: the opening around the centre stays clear of the outer edge of the ring, which is at most
+    # MAX_RING_WIDTH wide. Shrinking by one database unit first cuts shapes that touch only at a corner.
+    box = seal.bbox()
+    inside = (pya.Region(box) - seal.sized(-1)).merged()
+    opening = next((p.bbox() for p in inside.each() if p.inside(box.center())), None)
+    widths = None if opening is None else [opening.left - box.left, opening.bottom - box.bottom,
+                                           box.right - opening.right, box.top - opening.top]
+    if widths is None or min(widths) <= 1 or max(widths) * layout.dbu > MAX_RING_WIDTH:
+        raise CheckError(f"the seal ring of cell '{cell.name}' is not closed or not a ring: EdgeSeal leaves no "
+                         f"opening around the centre of the die inside a ring of at most {MAX_RING_WIDTH} um")
     sides = [um(ring.left - die.left), um(ring.bottom - die.bottom),
              um(die.right - ring.right), um(die.top - ring.top)]
     if any(abs(side - SEAL_INSET) > TOLERANCE for side in sides):
@@ -171,6 +178,8 @@ def key_values(pairs, option):
         key, sep, value = pair.partition("=")
         if not sep or not key.strip() or not value.strip():
             raise argparse.ArgumentTypeError(f"{option} needs KEY=VALUE, not '{pair}'")
+        if PLACEHOLDER.search(key) or PLACEHOLDER.search(value):
+            raise argparse.ArgumentTypeError(f"{option} '{pair}' looks like a placeholder")
         out[key] = value
     return out
 
@@ -219,6 +228,8 @@ def main():
             parser.error(f"{flag} '{value}' looks like a placeholder")
     if not re.fullmatch(r"https?://[^\s/@]+(/\S*)?", args.repository):
         parser.error(f"--repository needs a URL without credentials, not '{args.repository}'")
+    if re.search(r"[<>]|(^|/)(todo|tbd)(/|$)", args.repository, re.I):
+        parser.error(f"--repository '{args.repository}' looks like a placeholder")
     try:
         dependencies = key_values(args.dependency, "--dependency")
         tools = key_values(args.tool, "--tool")

@@ -90,6 +90,25 @@ chip("corners.gds", corners=True)
 chip("macro.gds", die=(100, 100, 300, 300))
 chip("beyond.gds", extra=(990, 790, 1010, 810))
 chip("twotops.gds", tops=2)
+chip("close.gds", seal=(20.0, 20.0, 20.0, 20.0))
+
+# EdgeSeal shapes that only look closed: a gap with a donut, bars that touch at corners, a plate with a pinhole
+def edge_seal(path, region):
+    ly = db.Layout()
+    ly.dbu = 0.001
+    top = ly.create_cell("chip_top")
+    top.shapes(ly.layer(189, 4)).insert(db.DBox(0, 0, 1000, 800))
+    top.shapes(ly.layer(39, 0)).insert(region)
+    ly.write(path)
+
+def box(x1, y1, x2, y2):
+    return db.Region(db.DBox(x1, y1, x2, y2).to_itype(0.001))
+
+ring = box(32.2, 32.2, 967.8, 767.8) - box(37.2, 37.2, 962.8, 762.8)
+edge_seal("gap_donut.gds", ring - box(32.2, 300, 37.2, 400) + (box(480, 20, 520, 37.2) - box(490, 25, 510, 30)))
+edge_seal("kiss.gds", box(37.2, 32.2, 962.8, 37.2) + box(37.2, 762.8, 962.8, 767.8)
+          + box(32.2, 37.2, 37.2, 762.8) + box(962.8, 37.2, 967.8, 762.8))
+edge_seal("plate.gds", box(32.2, 32.2, 967.8, 767.8) - box(499.5, 399.5, 500.5, 400.5))
 EOF
 
 check "chip" 0 "die 1000.0 x 800.0 um, closed seal ring 32.2 um inside" "${ARGS[@]}" good.gds
@@ -124,6 +143,10 @@ check "seal ring off center" 1 "30.0, 32.2, 34.4 and 32.2 um" "${ARGS[@]}" moved
 check "seal ring too far in" 1 "300.0, 300.0, 300.0 and 300.0 um" "${ARGS[@]}" small.gds
 check "seal ring 10 nm off" 1 "32.21, 32.21, 32.21 and 32.21 um" "${ARGS[@]}" near.gds
 check "seal ring outside the die" 1 "reach beyond its prBoundary" "${ARGS[@]}" outside.gds
+check "seal ring too close to the edge" 1 "20.0, 20.0, 20.0 and 20.0 um" "${ARGS[@]}" close.gds
+check "ring with a gap and a donut" 1 "is not closed" "${ARGS[@]}" gap_donut.gds
+check "ring of bars that touch at corners" 1 "is not closed" "${ARGS[@]}" kiss.gds
+check "plate with a pinhole" 1 "is not closed" "${ARGS[@]}" plate.gds
 if [ -e info.json ]; then
     echo "[ERROR] a refused layout wrote info.json"
     ERROR=1
@@ -147,6 +170,9 @@ check "URL with credentials" 3 "without credentials" "${ARGS[@]}" --repository h
 check "design type" 3 "--design-type" "${ARGS[@]}" --design-type X good.gds
 check "TRL out of range" 3 "--trl" "${ARGS[@]}" --trl 12 good.gds
 check "KEY=VALUE" 3 "needs KEY=VALUE" "${ARGS[@]}" --tool librelane good.gds
+check "placeholder repository" 3 "looks like a placeholder" "${ARGS[@]}" --repository 'https://github.com/<owner>/<repo>' good.gds
+check "placeholder tool" 3 "looks like a placeholder" "${ARGS[@]}" --tool 'flow=<version>' good.gds
+check "placeholder dependency" 3 "looks like a placeholder" "${ARGS[@]}" --dependency libs=TODO good.gds
 
 if [ $ERROR -eq 0 ]; then
     echo "[INFO] Test sak-ihp-info-json.py passed."
