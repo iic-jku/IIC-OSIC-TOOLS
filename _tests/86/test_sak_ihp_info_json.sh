@@ -109,6 +109,14 @@ edge_seal("gap_donut.gds", ring - box(32.2, 300, 37.2, 400) + (box(480, 20, 520,
 edge_seal("kiss.gds", box(37.2, 32.2, 962.8, 37.2) + box(37.2, 762.8, 962.8, 767.8)
           + box(32.2, 37.2, 37.2, 762.8) + box(962.8, 37.2, 967.8, 762.8))
 edge_seal("plate.gds", box(32.2, 32.2, 967.8, 767.8) - box(499.5, 399.5, 500.5, 400.5))
+# a gap closed only by a 2 nm neck counts as open, an island and a small ring inside a closed ring are no gap
+edge_seal("neck.gds", ring - box(32.2, 300, 37.2, 400) + box(34.7, 300, 34.702, 400))
+edge_seal("island.gds", ring + box(200, 200, 210, 210) + (box(60, 60, 90, 90) - box(65, 65, 85, 85)))
+# chamfered corners, as the PCell draws them, leave pieces outside the ring in its bounding box
+def octagon(x1, y1, x2, y2, c):
+    return db.Region(db.DPolygon([db.DPoint(x1 + c, y1), db.DPoint(x2 - c, y1), db.DPoint(x2, y1 + c), db.DPoint(x2, y2 - c),
+                                  db.DPoint(x2 - c, y2), db.DPoint(x1 + c, y2), db.DPoint(x1, y2 - c), db.DPoint(x1, y1 + c)]).to_itype(0.001))
+edge_seal("octagon.gds", octagon(32.2, 32.2, 967.8, 767.8, 20) - octagon(37.2, 37.2, 962.8, 762.8, 18))
 EOF
 
 check "chip" 0 "die 1000.0 x 800.0 um, closed seal ring 32.2 um inside" "${ARGS[@]}" good.gds
@@ -147,6 +155,9 @@ check "seal ring too close to the edge" 1 "20.0, 20.0, 20.0 and 20.0 um" "${ARGS
 check "ring with a gap and a donut" 1 "is not closed" "${ARGS[@]}" gap_donut.gds
 check "ring of bars that touch at corners" 1 "is not closed" "${ARGS[@]}" kiss.gds
 check "plate with a pinhole" 1 "is not closed" "${ARGS[@]}" plate.gds
+check "gap closed by a 2 nm neck" 1 "is not closed" "${ARGS[@]}" neck.gds
+check "island inside a closed ring" 0 "closed seal ring 32.2 um inside" "${ARGS[@]}" -o - island.gds
+check "ring with chamfered corners" 0 "closed seal ring 32.2 um inside" "${ARGS[@]}" -o - octagon.gds
 if [ -e info.json ]; then
     echo "[ERROR] a refused layout wrote info.json"
     ERROR=1
