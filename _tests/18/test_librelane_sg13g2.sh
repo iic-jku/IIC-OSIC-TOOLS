@@ -136,12 +136,37 @@ def skip_and_gate(lines):
             + lines[runs[-1] + 1:])
 
 
+def without_running(lines):
+    """--log-level INFO drops the Running lines, a step skipped with --from at the start: still finished."""
+    lines = [line for line in lines if not line.startswith("Running '")]
+    start = lines.index("Starting…\n")
+    return lines[:start + 1] + ["Skipping step 'Skipped'…\n"] + lines[start + 1:]
+
+
+def reproducible(lines):
+    """--reproducible stops at the last step."""
+    last = max(i for i, line in enumerate(lines) if line.startswith("Running '"))
+    return lines[:last] + ["Reproducible created at: 'x'\n"] + lines[last + 1:]
+
+
+def resumed(lines):
+    """--reproducible, then a --last-run session that ran to its end: finished."""
+    return reproducible(lines) + lines[lines.index("Starting…\n"):]
+
+
 # later librelane sessions on a run append to its flow.log
 interrupted = ["Starting…\n", "Running 'Verilator.Lint' at 'x'…\n"]
 viewer = ["Starting…\n", "Running 'OpenROAD.OpenGUI' at 'x'…\n", "Saving views to 'y'…\n", "Flow complete.\n"]
-for tag, run, edit, expected in (("--skip and gated last step", design["run_dir"], skip_and_gate, True),
-                                 ("interrupted session", design["run_dir"], lambda lines: lines + interrupted, False),
-                                 ("viewer after --to", stopped["run_dir"], lambda lines: lines + viewer, False)):
+viewer_info = ["Starting…\n", "Saving views to 'y'…\n", "Flow complete.\n"]
+full, stop = design["run_dir"], stopped["run_dir"]
+for tag, run, edit, expected, source in (
+        ("--skip and gated last step", full, skip_and_gate, True, "metrics.json"),
+        ("no Running lines", full, without_running, True, "metrics.json"),
+        ("--reproducible", full, reproducible, False, "metrics.json"),
+        ("--reproducible, then a full session", full, resumed, True, "metrics.json"),
+        ("interrupted session", full, lambda lines: lines + interrupted, False, "state_out.json"),
+        ("viewer after --to", stop, lambda lines: lines + viewer, False, "metrics.json"),
+        ("INFO viewer after --to", stop, lambda lines: lines + viewer_info, False, "metrics.json")):
     copy = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_log")
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(run, copy, symlinks=True)
@@ -153,6 +178,11 @@ for tag, run, edit, expected in (("--skip and gated last step", design["run_dir"
     shutil.rmtree(copy, ignore_errors=True)
     if result.get("finished") is not expected:
         sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}")
+    # after a session that did not save its views, the numbers come from the newest step
+    path = result["input"][0]["path"]
+    folder = "final" if source == "metrics.json" else result["last_step"]
+    if (os.path.basename(os.path.dirname(path)), os.path.basename(path)) != (folder, source):
+        sys.exit(f"flow.log with {tag}: numbers read from {path}")
 
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_empty")
 os.makedirs(empty, exist_ok=True)
