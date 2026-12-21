@@ -49,9 +49,19 @@ if command -v librelane >/dev/null 2>&1; then
         FAILED="the flow produced no final/metrics.json"
     fi
 
+    # A run stopped with --to writes final/metrics.json as well, but holds only
+    # the metrics of the steps that ran.
+    STOP_DIR="$WORKDIR/stopped"
+    if [ -z "$FAILED" ]; then
+        mkdir -p "$STOP_DIR"
+        find "$DIR" -maxdepth 1 -type f -exec cp {} "$STOP_DIR" \;
+        librelane --manual-pdk --to Checker.YosysSynthChecks "$STOP_DIR/counter.json" > "$STOP_DIR/librelane.log" 2>&1 || \
+            FAILED="librelane --to exited with $?"
+    fi
+
     # sak-run-summary.py reads the run directory the flow just wrote
     if [ -z "$FAILED" ]; then
-        SUMMARY_ERR=$(WORKDIR="$WORKDIR" RUNS_DIR="$RUNS_DIR" RAND="$RAND" python3 - <<'PYEOF' 2>&1
+        SUMMARY_ERR=$(WORKDIR="$WORKDIR" STOP_DIR="$STOP_DIR" RUNS_DIR="$RUNS_DIR" RAND="$RAND" python3 - <<'PYEOF' 2>&1
 import json, os, runpy, shutil, subprocess, sys
 
 workdir = os.environ["WORKDIR"]
@@ -109,6 +119,12 @@ if code != 1 or partial.get("finished") is not False:
 if not isinstance(partial.get("last_step"), str) or not partial["last_step"]:
     sys.exit("run without final/: last_step is not a non-empty string")
 shutil.rmtree(copy, ignore_errors=True)
+
+code, stopped = summary(os.environ["STOP_DIR"])
+if code != 1 or stopped.get("finished") is not False:
+    sys.exit(f"run stopped with --to: exit {code}, finished {stopped.get('finished')!r}")
+if not stopped["last_step"].endswith("-checker-yosyssynthchecks"):
+    sys.exit(f"run stopped with --to: last_step is {stopped['last_step']!r}")
 
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_empty")
 os.makedirs(empty, exist_ok=True)

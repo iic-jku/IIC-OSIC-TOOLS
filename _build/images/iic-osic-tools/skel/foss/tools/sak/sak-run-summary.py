@@ -39,8 +39,12 @@ Layout of a run directory, captured from a LibreLane flow of the image
                            metrics collected so far, so the last step that wrote
                            a state_out.json holds the numbers of an unfinished run
         config.json        the resolved configuration of the step
-      resolved.json, flow.log, warning.log, error.log, tmp/
-      final/               written only after the last step
+      flow.log             one line per step of the flow: "Running '<id>' at ..." or
+                           "Skipping step '<name>'…", the latter after a "Gating
+                           variable for step ..." line if a config variable is off
+      resolved.json, warning.log, error.log, tmp/
+      final/               written at the end of the flow, also when --to stopped it
+                           early (flow.log then skips the later steps without gating)
         metrics.json       flat dict of all metrics (the numbers of a finished run)
         metrics.csv
         <view>/<file>      def, gds, json_h, klayout_gds, lef, mag, mag_gds, nl,
@@ -95,6 +99,9 @@ TIMING_FIELDS = ("setup_ws_ns", "hold_ws_ns", "setup_violations", "hold_violatio
 
 STEP_RE = re.compile(r"^(\d+)-[A-Za-z0-9_.-]+$")
 RUNTIME_RE = re.compile(r"^(\d+):(\d+):(\d+(?:\.\d+)?)$")
+LOG_RUNNING = "Running '"
+LOG_GATED = "Gating variable for step '"
+LOG_SKIPPING = "Skipping step '"
 
 
 def read_json(path: str):
@@ -148,6 +155,25 @@ def runtime_seconds(path: str):
     return round(int(hours) * 3600 + int(minutes) * 60 + float(seconds), 3)
 
 
+def steps_skipped_at_end(run_dir: str) -> int:
+    """Steps flow.log skips after the last step that ran, without the gated ones (0 without flow.log)."""
+    try:
+        with open(os.path.join(run_dir, "flow.log"), encoding="utf-8", errors="replace") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return 0
+    skipped, gated = 0, False
+    for line in lines:
+        if line.startswith(LOG_RUNNING):
+            skipped, gated = 0, False
+        elif line.startswith(LOG_GATED):
+            gated = True
+        elif line.startswith(LOG_SKIPPING):
+            skipped += 0 if gated else 1
+            gated = False
+    return skipped
+
+
 def number(value):
     """``value`` if it is a finite number, else None."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -165,9 +191,9 @@ def count(metrics: dict, key: str):
     return value
 
 
-def pick_metrics(run_dir: str, steps: list, finished: bool) -> tuple:
+def pick_metrics(run_dir: str, steps: list, has_final: bool) -> tuple:
     """(metrics, input file): final/metrics.json, else the state_out.json of the last step that wrote one."""
-    if finished:
+    if has_final:
         path = os.path.join(run_dir, "final", "metrics.json")
         return read_json(path), path
     for name in reversed(steps):
@@ -240,8 +266,10 @@ def final_views(run_dir: str):
 def summarize(run_dir: str, limit: int) -> tuple:
     """(body, inputs) for a run directory."""
     steps = step_dirs(run_dir)
-    finished = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
-    metrics, metrics_path = pick_metrics(run_dir, steps, finished)
+    has_final = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
+    stopped = steps_skipped_at_end(run_dir) if has_final else 0
+    finished = has_final and not stopped
+    metrics, metrics_path = pick_metrics(run_dir, steps, has_final)
     if finished and not any(METRIC_KEYS[field] in metrics for field in CHECK_FIELDS + TIMING_FIELDS):
         raise sak_json.InputError(f"{metrics_path} holds none of the check and timing metrics "
                                   f"({', '.join(METRIC_KEYS[f] for f in CHECK_FIELDS + TIMING_FIELDS)}), "
@@ -260,8 +288,11 @@ def summarize(run_dir: str, limit: int) -> tuple:
                  for name in steps]
 
     findings = []
-    if not finished:
+    if not has_final:
         findings.append("run not finished (no final/metrics.json)")
+    elif stopped:
+        findings.append(f"run not finished (stopped early, flow.log skips the {stopped} steps "
+                        "after the last one that ran)")
     findings += [f"{field} is {value}" for field, value in checks.items() if value not in (None, 0)]
     findings += [f"{field} is {timing[field]}" for field in ("setup_violations", "hold_violations")
                  if timing[field] not in (None, 0) and timing[field] > 0]
