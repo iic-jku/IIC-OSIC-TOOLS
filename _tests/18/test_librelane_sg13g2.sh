@@ -42,16 +42,26 @@ if command -v librelane >/dev/null 2>&1; then
     if [ -z "$FAILED" ] && grep -q "Traceback (most recent call last)" "$STDERR_LOG"; then
         FAILED="Python traceback in the stderr log"
     fi
-    # The flow writes final/metrics.json only after its last step, so a missing
+    # The flow writes final/metrics.json only after the last step it runs, so a missing
     # one means the run stopped early no matter how quiet it was.
     if [ -z "$FAILED" ] && \
         [ -z "$(find "$WORKDIR/runs" -maxdepth 3 -path "*/final/metrics.json" -print -quit 2>/dev/null)" ]; then
         FAILED="the flow produced no final/metrics.json"
     fi
 
+    # A run stopped with --to writes final/metrics.json as well, but holds only
+    # the metrics of the steps that ran.
+    STOP_DIR="$WORKDIR/stopped"
+    if [ -z "$FAILED" ]; then
+        mkdir -p "$STOP_DIR"
+        find "$DIR" -maxdepth 1 -type f -exec cp {} "$STOP_DIR" \;
+        librelane --manual-pdk --to Checker.YosysSynthChecks "$STOP_DIR/counter.json" > "$STOP_DIR/librelane.log" 2>&1 || \
+            FAILED="librelane --to exited with $?, see $STOP_DIR/librelane.log"
+    fi
+
     # sak-run-summary.py reads the run directory the flow just wrote
     if [ -z "$FAILED" ]; then
-        SUMMARY_ERR=$(WORKDIR="$WORKDIR" RUNS_DIR="$RUNS_DIR" RAND="$RAND" python3 - <<'PYEOF' 2>&1
+        SUMMARY_ERR=$(WORKDIR="$WORKDIR" STOP_DIR="$STOP_DIR" RUNS_DIR="$RUNS_DIR" RAND="$RAND" python3 - <<'PYEOF' 2>&1
 import json, os, runpy, shutil, subprocess, sys
 
 workdir = os.environ["WORKDIR"]
@@ -109,6 +119,40 @@ if code != 1 or partial.get("finished") is not False:
 if not isinstance(partial.get("last_step"), str) or not partial["last_step"]:
     sys.exit("run without final/: last_step is not a non-empty string")
 shutil.rmtree(copy, ignore_errors=True)
+
+code, stopped = summary(os.environ["STOP_DIR"])
+if code != 1 or stopped.get("finished") is not False:
+    sys.exit(f"run stopped with --to: exit {code}, finished {stopped.get('finished')!r}")
+if not stopped["last_step"].endswith("-checker-yosyssynthchecks"):
+    sys.exit(f"run stopped with --to: last_step is {stopped['last_step']!r}")
+
+
+def skip_and_gate(lines):
+    """A step skipped with --skip before a step that ran, the last step gated off: still finished."""
+    runs = [i for i, line in enumerate(lines) if line.startswith("Running '")]
+    gated = ["Gating variable for step 'Misc.ReportManufacturability' set to 'False'- the step will be skipped.\n",
+             "Skipping step 'Report Manufacturability'…\n"]
+    return (lines[:runs[-2]] + ["Skipping step 'Skipped'…\n"] + lines[runs[-2]:runs[-1]] + gated
+            + lines[runs[-1] + 1:])
+
+
+# later librelane sessions on a run append to its flow.log
+interrupted = ["Starting…\n", "Running 'Verilator.Lint' at 'x'…\n"]
+viewer = ["Starting…\n", "Running 'OpenROAD.OpenGUI' at 'x'…\n", "Saving views to 'y'…\n", "Flow complete.\n"]
+for tag, run, edit, expected in (("--skip and gated last step", design["run_dir"], skip_and_gate, True),
+                                 ("interrupted session", design["run_dir"], lambda lines: lines + interrupted, False),
+                                 ("viewer after --to", stopped["run_dir"], lambda lines: lines + viewer, False)):
+    copy = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_log")
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(run, copy, symlinks=True)
+    with open(os.path.join(copy, "flow.log"), encoding="utf-8") as handle:
+        lines = handle.readlines()
+    with open(os.path.join(copy, "flow.log"), "w", encoding="utf-8") as handle:
+        handle.writelines(edit(lines))
+    code, result = summary(copy)
+    shutil.rmtree(copy, ignore_errors=True)
+    if result.get("finished") is not expected:
+        sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}")
 
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_empty")
 os.makedirs(empty, exist_ok=True)
