@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Harald Pretl
+Johannes Kepler University, Department for Integrated Circuits
+SPDX-License-Identifier: Apache-2.0
+
+Fallback package index for install_klayout.sh, used when the KLayout package server does not answer.
+Every package in install_klayout.sh needs an entry here. KLayout copies the entry into the installed package, so each one is the complete grain.xml from /headless/.klayout/salt of an image, without installed-time and the large screenshot.
+-->
+<salt-mine>
+ <salt-grain>
+  <name>KLayoutPluginUtils</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.28</version>
+  <api-version/>
+  <title>Utility Library for KLayout Plugins</title>
+  <doc>Utility Python package used by various IIC KLayout Plugins</doc>
+  <doc-url>https://github.com/iic-jku/klayout-plugin-utils</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-plugin-utils[v0.28]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon/>
+  <screenshot/>
+ </salt-grain>
+ <salt-grain>
+  <name>AlignToolPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.28</version>
+  <api-version/>
+  <title>Align Tool Plugin</title>
+  <doc>Tool to align layout objects</doc>
+  <doc-url>https://github.com/iic-jku/klayout-align-tool</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-align-tool[v0.28]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAA7DAAAOwwHHb6hkAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAAAtNJREFUWIXdVrtu1EAUPYM8+wubD+AHqELHB2SdKBJSRJAoXZAN29Jl0yJRrJQU64Y0AaVASGsCDSVCioREg2hoAWUlmuzm5bFXh8IPxuNH7BCCxJFGY4/H95x7PHPHgAGSwhy7SpjxrYI5iyRHQggaL/abkgkhMu/E5AsAXlcp7JNcMpXGAuh5Huv0pmCSgmTHHL9RJMJ13WVETmREeJ6HTqcDklEfnKJz+yb49S06c9/Bd4/R8XfheZ6ZlACw4Lru3dLM9UwtywqGw+GO7kTiQAbHh+S3A/LzHvn+Cbn/kNxdyDgQZ740HA53LMsKTAcsLXiKMAytbre7CgCO44DkKHEgxSwA/Em+qeN0Xix+0XXd5W63uxqGYSFfmp3ZpJRKcyLrwMlP8sdH8stL8sNT8s0j8sUi+exO6kCSuZRSFcUn2S9cAwmCIJC9Xm9lPB7PA5hLHSABNQH8ad6B307Njcfj+V6vtxIEgSzjqBQgpQwGg8Feu90+AHBo23b0IGf9NBLEaOfG8w7b7fbBYDDYk1IGZRxpHSC5mVwLITaklMHW1tZzx3FeARgBuJU6UPTt4+w1BwBg5DgOAGB9ff2eUqql86QC9IIR74JQJxdCkCRs2waLbPcn0aKMYds2SCJ+LxWxtrZ23+QrqoTY3t7e1ckzmZUJ0KDvFk3ErIgrh+uuhEUOfDIz14Jsxj3q9DpiJ/ar00ez05Bkv9Vq5bJtEj+3DYsyv0qY8SvrwHXgnwvIfe/L/Hg0Jr2oDgghNv4WeWElLJlYFSYqPucTwD/SCtJRyXh0Lx68y0W63Brwp/EBFDffaMp8li3VfyZAHedJc4TGs5kqDddMgDrRjt/4CNazLBoPzytD1hcQnDawPCE/uzBsPQHhWTPL1TQSXAMXCwjPm1nuT6JPVRPVAmaqmeVqGi3SBigXkP5217Q8uW+I0kIkrFbjYJdBoQCzXP7X+AUrGBjmft5MHAAAAABJRU5ErkJggg==</icon>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.25</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>MoveQuicklyToolPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.25</version>
+  <api-version/>
+  <title>Move Quickly Tool Plugin</title>
+  <doc>Tool to quickly move layout objects</doc>
+  <doc-url>https://github.com/iic-jku/klayout-move-tool</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-move-tool[v0.25]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon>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</icon>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.25</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>LayerShortcutsPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.22</version>
+  <api-version/>
+  <title>Layer Shortcuts Plugin</title>
+  <doc>Shortcuts to quickly change layer visibility</doc>
+  <doc-url>https://github.com/iic-jku/klayout-layer-shortcuts</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-layer-shortcuts[v0.22]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAB2HAAAdhwGP5fFlAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAAAIFJREFUWIXtlLERgDAMA2WOlkzGBCwDzATTMEYygClIAT6nS6BAX+pykc6JBZC/I1ZQ1aWRVwKwichxF7tGZh4DgNGKfem0iMw13VV1BRCs/uYEXBjA+wMRQMhvVptoBW8CO66VqU3Kdz/wJjA1MC/CHvh8CxiAPcAeYA8wAHuAkBNFsC5jpfReowAAAABJRU5ErkJggg==</icon>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.23</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>AutoBackupPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.9</version>
+  <api-version/>
+  <title>Automatic Backups</title>
+  <doc>Create automatic backups of edited layouts</doc>
+  <doc-url>https://github.com/iic-jku/klayout-auto-backup</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-auto-backup[v0.9]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAB2HAAAdhwGP5fFlAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAAA3BJREFUWIXtl09II2cYh5+JIQmyNSHQRU+CLkENyoIkwpJUSJEi1V0wIC6ldguVRRCLp/RS6hLcmkMOhYAUFhoppSA6hyYogbCHKoqgIBkIgiIoHlJqVpeaS4x+PVTTNH8nyUIp9Acfmcm8875PJr/v+96Bf1lSsS+FEFbADWjqSi5Js1XfJISw7u/v+1paWn4DRK1DCFFb8Xg87mtubq6reDUA2rxzt8vlepZIJO4bjUY8Hg92ux2AnZ0d1tbWuLm5KZtwfX1dTd2SAJpEInEfwOPx0N/fn73gdDrR6/XIsqw6ef5TKOaJfICsbDYbAJOTk2QyGQKBAHa7nYODAxRFqVhckqRv8mBeFIsr6fLGxkYAYrEY8XicQCAAgNvtxmQyVQRQK40QQiuE+EII8TPwNBQKEQqFCgJlWWZjYwODwcDo6CiSVHQGZ+V0OnE6nZUBgGfAE+BepeBvX74kmUzS1tb2D3+olRBiNnfAXx5wAfT09DxSFMVc6uaPHvUQ2YwxNzeH3+9nYGCAw8NDTk9PVRUv5QkN8B5AueKOhw/4wfuc981Gtre3WVpaoqGhgbGxMXQ6nSqAUiqYBUL+FHT3io7F+S/5+LmXhYUFrFYr7e3t2Gw2VldXMRqNZQvd+SF/nahqrR/8oJfJTx5zdXWF3+9Hr9fT19fHxcVFNWlqB8iVVqvFZDJhMBhqLl41wNqvuyz89As6nQ6v1wvA7u5uXQAFHpBGfiwIcjx8wJJ/hs+++g4hBDMzM3R0dHB+fk44HK4LQAP8AdDd3f2mVNDG3iGff/09v795i8PhYHx8nOvra6LRKOl0ui4ALfAaeBKLxTYBSzgctuQGDA8PAxDZjNHU1MTExARHR0csLi6yvLycjTs5OakZIHh7/GGl4OnpacxmM4qisLKyUlPBAgBJkjLAK+CVEGJ2aGjo7trT208LwMjICIODgySTSfb29pifnyedTheMra0tzs7O1APknuTu10IIC9Db1dVFJpNhamoKgGAwSCqVqvH3VgDI02ug1+fzAZBKpZBlOduQRCKRsonVeqIcQBB4fHl5aQGIRqMEg0FVSatR2U29WGN5t6vdre3Hx8d0dnbicrnKeqK1tRX4ey8QQryQJGm23BMo6OFqarXfpW4B6mrXyWvb63rzeRcq+xcUU6nu9n/9Z/UnenOciA4eKpoAAAAASUVORK5CYII=</icon>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.3</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>PinToolPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.7</version>
+  <api-version/>
+  <title>Pin Tool Plugin</title>
+  <doc>Efficient placement of pins</doc>
+  <doc-url>https://github.com/iic-jku/klayout-pin-tool</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-pin-tool[v0.7]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon>iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAABOvAAATrwFj5o7DAAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAAAzBJREFUWIXll2uITGEYx3/nnJkdbKJZW8vuYptIuwmHD0KbrUWKcVuslCgrlJLbF5T9QmpDSYRcElFyGZk1e8l1I5eVlCwl0iapFR9kOufM68OcMztn55y5bHv54K3T+555z3n+z/s8/+d/npGEEAzmkAcVHfBYi/b29iOhUKh0IECDweBXVVV32BwIhUKl9fX1NQPhAHBdVVVsDlhDXKsBWYlfkidprYDsMWen/eyelaZtsOGlcqAfwZGVFLiUCCReyB8F/gAIQJK6Z6xZsp9BBoQU/9l6VkreN+1mdMDy1h8gOnEld8NhDE0DoZOnyIwvKWJKeQAMDWK6OZuXtTZ0+32y3Z7ndU2BAJ9XJs+jsGpdHeFIKzFDY0b1crburs8ePKbFYVxS4OyApMRDaOi8f98BwIpF1SxbOJdR/pGcv3qbmBbNDtzQ4qmw7GZ0wCKRAGIa4aZWhvh8VM2aTseHj3z/0cXUignIGNmBxzSTD6bdzBHwJCLw62cXT569YFzpaG7ciVCzcRcz1QouH9uXPbihxw9j2e0xHEjYnaum1gdoms7q4HwqJowjcukoYwpH2AA+fe6kqCCfYV7ZPSWS3W6GCFi1KxFuvg/AmiXzUMsDKeBaNEpgwRaaHr9Ozwch5UpCD0ZMEG55xNjiIiaVFTsCXLzZgtfr5cLth/z9+8c9JTKuOuBAQg8/fkc5eK4RTdPJHzqEtuftNoM3I21sP3SWTQdOU1tbS+vLDyzfeYKGSxGXMiQ3HSj0D2f/xsV0vb3Hu5aLzFYn2U4XefKKa+E2hBDU1dVRUlJM25tPnLn11JmMueuAGSqXvJ7au54vjQ3MmTaRyspKvn/r5OnpbXRc2eFQCXqq3UwpiHtL2lLLUwTNx7cCcHLnUsrH+p3BDQ2QeiPFUsY6z5MFe9ZWMbms0B3cEqLcvoZKvHYziIwsDA5vnp8e3CJhr6Q4k8I57jl8pHorxX0CHtPSSrFLBMwU9AW4oSdFIBcSkkbbcwFPRCDXlixx7wPFl9SWYWp7zzNI9pYtuZUrCPSiJeuvxjTrFAxWV9yzb+/vkXAgGAx+Ba4PBKiJBYD03/87/gfB1YMV1l/mewAAAABJRU5ErkJggg==</icon>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.3</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>LibraryManagerPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.27</version>
+  <api-version/>
+  <title>Library Manager Plugin</title>
+  <doc>Library manager for hierarchical layouts</doc>
+  <doc-url>https://github.com/iic-jku/klayout-library-manager</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-library-manager[v0.27]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon/>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.22</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>VectorFileExportPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.19</version>
+  <api-version/>
+  <title>Vector File Export Plugin</title>
+  <doc>Export layout as PDF or SVG vector file</doc>
+  <doc-url>https://github.com/iic-jku/klayout-vector-file-export</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-vector-file-export[v0.19]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon/>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.23</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>NetlistImportPlugin</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.12</version>
+  <api-version/>
+  <title>Netlist Import</title>
+  <doc>Import netlists into Layout</doc>
+  <doc-url>https://github.com/iic-jku/klayout-netlist-import</doc-url>
+  <url>git+https://github.com/iic-jku/klayout-netlist-import[v0.12]</url>
+  <license>GPLv3</license>
+  <author>Martin Jan Köhler</author>
+  <author-contact/>
+  <authored-time/>
+  <icon/>
+  <screenshot/>
+  <depends>
+   <name>KLayoutPluginUtils</name>
+   <url/>
+   <version>0.28</version>
+  </depends>
+ </salt-grain>
+ <salt-grain>
+  <name>xsection</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>1.10</version>
+  <api-version/>
+  <title>Ruby script</title>
+  <doc>A generator for vertical cross sections of layouts using a technology description file.</doc>
+  <doc-url>https://klayoutmatthias.github.io/xsection</doc-url>
+  <url>git+https://codeberg.org/klayoutmatthias/xsection.git/src</url>
+  <license>GPL-3</license>
+  <author>Matthias Köfferlein</author>
+  <author-contact>matthias@klayout.de</author-contact>
+  <authored-time/>
+  <icon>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</icon>
+  <screenshot/>
+ </salt-grain>
+ <salt-grain>
+  <name>klayout_em_export</name>
+  <token/>
+  <hidden>false</hidden>
+  <version>0.9.1</version>
+  <api-version>0.29; python</api-version>
+  <title>RFIC EM export: layouts to Palace and openEMS EM models</title>
+  <doc>Exports part of a layout for EM simulation with Palace (gds2palace) or openEMS (gds2openEMS): a flat GDS with only the layers of the stackup and the ports, plus a settings file (.simcfg) for setupEM. Replaces transistors and resistors by ports at their pins and puts the PDK devices back around the EM result (Create Circuit); large regions can be split into pieces with calibrated port walls at the cuts. Needs setupEM and snp2le from pip (pip install setupEM snp2le). Menu: EM (in the menu bar), panel: EM Panel. Examples: the examples folder of the package.</doc>
+  <doc-url>https://github.com/VolkerMuehlhaus/klayout_em_export/blob/main/doc/userguide/klayout_em_export_userguide.md</doc-url>
+  <url>git+https://github.com/VolkerMuehlhaus/klayout_em_export.git[v0.9.1]</url>
+  <license>GPL-3.0</license>
+  <author>Volker Muehlhaus</author>
+  <author-contact>volker@muehlhaus.com</author-contact>
+  <authored-time/>
+  <icon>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</icon>
+  <screenshot/>
+ </salt-grain>
+</salt-mine>
