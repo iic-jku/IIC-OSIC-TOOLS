@@ -33,20 +33,23 @@ For every analog net of the top module this command reports
 
   - a net that the netlist does not have, so its name protected nothing,
   - a net connected to a cell of the standard cell library (a buffer, an
-    antenna diode, a tie cell),
+    antenna diode, a tie cell) or to a Verilog gate primitive,
+  - a net that enters a module defined in the same file, which the check does
+    not follow, so a flat netlist is needed,
   - a net tied to a constant, or with fewer than two connections.
 
-The analog nets are named with ``-n``, matched with ``-r``, or read from
-``RSZ_DONT_TOUCH_LIST`` and ``RSZ_DONT_TOUCH_RX`` of a LibreLane configuration
-(``-c``). A regular expression is searched in each net name, as OpenROAD does,
-and one that matches no net is reported too. The standard cells are the cells
-of the Liberty files given with ``-l``, by default those of the first Liberty
-file of ``$STD_CELL_LIBRARY`` in ``$PDK_ROOT/$PDK``. Every other cell, a pad or
-a macro, is allowed. Nets joined by ``assign`` count as one net.
+The analog nets are named with ``-n``, matched with ``-r``, or read from the
+top-level keys ``RSZ_DONT_TOUCH_LIST`` and ``RSZ_DONT_TOUCH_RX`` of a LibreLane
+configuration (``-c``). Those keys name instances as well as nets, so an entry
+that names an instance is skipped. A name of a vector stands for its bits. A
+regular expression is searched in each net name, as LibreLane's resizer script
+does with Tcl ``regexp``, and one that matches no net and no instance is
+reported too. The standard cells are the cells of the Liberty files given with
+``-l``, by default those of the first Liberty file of ``$STD_CELL_LIBRARY`` in
+``$PDK_ROOT/$PDK``. Every other cell, a pad or a macro, is allowed. Nets joined
+by ``assign`` count as one net.
 
-The netlist is structural Verilog as OpenROAD and Yosys write it. Only the
-top module is checked: an analog net that enters a module defined in the same
-file is not followed into it.
+The netlist is structural Verilog as OpenROAD and Yosys write it.
 
 Exit codes: see ``EXIT_CODES``.
 """
@@ -62,13 +65,22 @@ import sys
 EXIT_CODES = ("Exit codes: 0 no finding, 1 findings, 2 a netlist, Liberty or configuration "
               "file is missing or unreadable, 3 wrong usage.")
 
+# Comments, attributes and directives are matched in the same pass as the tokens, so that an escaped
+# identifier may hold // or (* without starting a comment
 TOKEN = re.compile(r"""
-      \\\S+                                   # escaped identifier
-    | [A-Za-z_][A-Za-z0-9_$]*                 # identifier
-    | \d*\s*'[sS]?[bBoOdDhH]\s*[0-9a-fA-FxXzZ_?]+  # based number
-    | \d+                                     # decimal number
-    | \S                                      # punctuation
-""", re.X)
+      (?P<skip>//[^\n]*|/\*.*?\*/|\(\*.*?\*\)|^[ \t]*`[^\n]*)
+    | (?P<tok>\\\S+                               # escaped identifier
+      | [A-Za-z_][A-Za-z0-9_$]*               # identifier
+      | \d*\s*'[sS]?[bBoOdDhH]\s*[0-9a-fA-FxXzZ_?]+  # based number
+      | \d+                                   # decimal number
+      | \S)                                   # punctuation
+""", re.X | re.S | re.M)
+
+PRIMITIVES = {"and", "nand", "or", "nor", "xor", "xnor", "buf", "not", "bufif0", "bufif1", "notif0", "notif1",
+              "pullup", "pulldown", "tran", "tranif0", "tranif1", "rtran", "rtranif0", "rtranif1", "nmos", "pmos",
+              "cmos", "rnmos", "rpmos", "rcmos"}
+# A wider vector is no netlist net, and expanding it would take minutes
+MAX_BITS = 1_000_000
 
 DECLARATIONS = {"input", "output", "inout", "wire", "tri", "wand", "wor", "supply0", "supply1",
                 "reg", "logic"}
@@ -109,6 +121,8 @@ def bits_of(module, name, rng=None):
         if rng is None:
             return [name]
     msb, lsb = rng
+    if abs(msb - lsb) >= MAX_BITS:
+        raise ValueError(f"vector '{name}' [{msb}:{lsb}] has more than {MAX_BITS} bits")
     step = -1 if msb >= lsb else 1
     return [f"{name}[{i}]" for i in range(msb, lsb + step, step)]
 
@@ -128,12 +142,7 @@ class Parser:
     """Recursive descent over the tokens of a structural Verilog netlist."""
 
     def __init__(self, text, path):
-        text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-        text = re.sub(r"\(\*.*?\*\)", " ", text, flags=re.S)
-        text = re.sub(r"//[^\n]*", " ", text)
-        # compiler directives (`timescale, `default_nettype, ...) end at the line end
-        text = re.sub(r"^\s*`[^\n]*", " ", text, flags=re.M)
-        self.tokens = TOKEN.findall(text)
+        self.tokens = [m.group("tok") for m in TOKEN.finditer(text) if m.group("tok")]
         self.pos = 0
         self.path = path
 
@@ -315,7 +324,8 @@ class Parser:
             self.take()
             self.skip_balanced("(", ")")
         while True:
-            inst = name_of(self.take())
+            # a gate primitive may have no instance name
+            inst = f"{cell} #{len(module.instances)}" if self.peek() == "(" else name_of(self.take())
             if self.peek() == "[":
                 self.range_()
             self.take("(")
@@ -401,11 +411,15 @@ def config_nets(path):
     names = config.get("RSZ_DONT_TOUCH_LIST") or []
     if isinstance(names, str):
         names = names.split()
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError(f"{path}: RSZ_DONT_TOUCH_LIST is no list of names")
     regex = config.get("RSZ_DONT_TOUCH_RX") or ""
-    return [str(n) for n in names], ([] if regex in NO_RX else [regex])
+    if not isinstance(regex, str):
+        raise ValueError(f"{path}: RSZ_DONT_TOUCH_RX is no regular expression")
+    return names, ([] if regex in NO_RX else [regex])
 
 
-def check(module, names, regexes, std_cells, verbose):
+def check(module, names, regexes, std_cells, modules, verbose):
     """Return the findings for the analog nets of one module."""
     union = Union()
     for a, b in module.aliases:
@@ -424,21 +438,27 @@ def check(module, names, regexes, std_cells, verbose):
     constants = {union.find(b): c for b, c in module.constants.items()}
     all_bits = set(union.parent)
 
+    instances = {inst for _, inst, _ in module.instances}
     nets = []
     problems = []
     for name in names:
-        if name not in all_bits:
-            problems.append(f"net '{name}' is not in module '{module.name}': renamed or removed, "
-                            f"so its name protects nothing")
-        else:
-            nets.append(name)
+        bits = bits_of(module, name) if name in module.ranges else [name]
+        for bit in bits:
+            if bit in all_bits:
+                nets.append(bit)
+            elif bit in instances:
+                print(f"[INFO] '{bit}' is an instance, not a net, skipped.", flush=True)
+            else:
+                problems.append(f"net '{bit}' is not in module '{module.name}': renamed or removed, "
+                                f"so its name protects nothing")
     for regex in regexes:
         try:
             matched = sorted(b for b in all_bits if re.search(regex, b))
+            on_instances = any(re.search(regex, i) for i in instances)
         except re.error as e:
             raise ValueError(f"regular expression '{regex}': {e}")
-        if not matched:
-            problems.append(f"regular expression '{regex}' matches no net of module "
+        if not matched and not on_instances:
+            problems.append(f"regular expression '{regex}' matches no net or instance of module "
                             f"'{module.name}'")
         nets += [m for m in matched if m not in nets]
 
@@ -448,10 +468,15 @@ def check(module, names, regexes, std_cells, verbose):
         where = ", ".join(f"port {inst}" if cell is None else f"{inst}.{pin} ({cell})"
                           for cell, inst, pin in conns)
         if verbose:
-            print(f"[INFO] {net}: {where or 'no connection'}")
+            print(f"[INFO] {net}: {where or 'no connection'}", flush=True)
         for cell, inst, pin in conns:
             if cell in std_cells:
                 problems.append(f"net '{net}' reaches standard cell '{inst}' ({cell}), pin {pin}")
+            elif cell in PRIMITIVES:
+                problems.append(f"net '{net}' reaches gate primitive '{inst}' ({cell})")
+            elif cell in modules:
+                problems.append(f"net '{net}' enters module '{cell}' at '{inst}', pin {pin}, which the check "
+                                f"does not follow: give a flat netlist")
         if root in constants:
             problems.append(f"net '{net}' is tied to {constants[root]}")
         if len(conns) < 2:
@@ -470,8 +495,9 @@ def main():
     parser.add_argument("-r", "--regex", action="append", default=[], metavar="REGEX",
                         help="regular expression searched in every net name (repeatable)")
     parser.add_argument("-c", "--config", metavar="CONFIG",
-                        help="LibreLane configuration (YAML or JSON) whose RSZ_DONT_TOUCH_LIST "
-                             "and RSZ_DONT_TOUCH_RX name the analog nets")
+                        help="LibreLane configuration (YAML or JSON) whose top-level RSZ_DONT_TOUCH_LIST "
+                             "and RSZ_DONT_TOUCH_RX name the analog nets (not those of a meta or pdk:: "
+                             "section)")
     parser.add_argument("-l", "--liberty", action="append", default=[], metavar="LIB",
                         help="Liberty file of the standard cells (repeatable, default: the first "
                              "Liberty file of $STD_CELL_LIBRARY in $PDK_ROOT/$PDK)")
@@ -482,6 +508,11 @@ def main():
     args = parser.parse_args()
 
     names, regexes = [name_of(n) for n in args.net], list(args.regex)
+    for regex in regexes:
+        try:
+            re.compile(regex)
+        except re.error as e:
+            parser.error(f"regular expression '{regex}': {e}")
     try:
         if args.config:
             more_names, more_regexes = config_nets(args.config)
@@ -515,7 +546,7 @@ def main():
             top = tops[0]
         print(f"[INFO] Checking the analog nets of module '{top.name}' in {args.netlist} "
               f"against {len(std_cells)} standard cells ...", flush=True)
-        nets, problems = check(top, names, regexes, std_cells, args.verbose)
+        nets, problems = check(top, names, regexes, std_cells, set(modules), args.verbose)
     except (OSError, ValueError, EOFError) as e:
         print(f"[ERROR] {e}", file=sys.stderr)
         return 2
@@ -526,7 +557,7 @@ def main():
         print(f"[ERROR] {len(problems)} problem(s) found in {len(nets)} analog net(s).",
               file=sys.stderr)
         return 1
-    print(f"[INFO] All {len(nets)} analog net(s) reach only pads, macros and ports.")
+    print(f"[INFO] All {len(nets)} analog net(s) reach only pads, macros and ports.", flush=True)
     return 0
 
 
