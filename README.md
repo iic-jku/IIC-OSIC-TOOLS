@@ -45,6 +45,7 @@ The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `g
     - [5.1 Podman](#51-podman)
       - [5.1.1 SELinux (Fedora, RHEL and Clones)](#511-selinux-fedora-rhel-and-clones)
     - [5.2 Distrobox](#52-distrobox)
+    - [5.3 enroot](#53-enroot)
   - [6. Support with Issues/Problems/Bugs](#6-support-with-issuesproblemsbugs)
   - [7. Contributors](#7-contributors)
 
@@ -678,6 +679,46 @@ A IIC-OSIC-TOOLS Distrobox can be started and accessed with:
 
 `distrobox create -n iic-osic-tools -i hpretl/iic-osic-tools:latest`
 `distrobox enter iic-osic-tools`
+
+### 5.3 enroot
+
+[enroot](https://github.com/NVIDIA/enroot) runs container images without a daemon and without root, and is common on compute clusters with Slurm. It is Linux only, and its containers have a read-only root filesystem and share the network of the host. The start scripts for Docker and Podman do not support it, use `start_enroot.sh` instead:
+
+```bash
+./start_enroot.sh shell            # interactive shell (default mode)
+./start_enroot.sh shell make sim   # run one command
+./start_enroot.sh x                # terminal on the local X server
+./start_enroot.sh vnc              # XFCE desktop through VNC and noVNC
+./start_enroot.sh jupyter          # JupyterLab
+```
+
+The first start imports the image, which downloads and unpacks several GB. The container runs in the foreground and ends with the script. The script handles the differences to Docker and Podman:
+
+- `/headless` is a directory of the host, `$HOME/.local/share/iic-osic-tools/enroot-home/<container>`, filled from the image on the first start. Settings and `pip install --user` packages persist there. Everything else in the container is read-only, except `/foss/designs` and `/tmp`, which is a RAM disk.
+- VNC and JupyterLab listen on localhost only, and get a random password or token at each start, which the script prints with the URL. From another computer, use an SSH tunnel, e.g. `ssh -L 8080:localhost:8080 <host>`.
+- Each VNC session gets a free display and free ports, so several users can work on one host.
+
+To update the image, run `enroot remove <container>` (`enroot list` shows the name) and start the script again. The home directory is kept. Move it away to get the one of the new image.
+
+Mode `jupyter` needs an image from `2027.01` on, and stops with an error otherwise, because an older image would open JupyterLab to the whole network without a password. Mode `vnc` works with older images, but prints a warning, because its ports are then open to the network.
+
+These variables change the defaults. `DRY_RUN`, `DESIGNS`, `DOCKER_REGISTRY`, `DOCKER_USER`, `DOCKER_IMAGE`, `DOCKER_TAG`, `XKB_KEYBOARD_LAYOUT` and `XKB_KEYBOARD_VARIANT` work as in [4.2.1](#421-variables-for-vnc).
+
+- `CONTAINER_NAME` (default e.g. `hpretl+iic-osic-tools+latest`) name of the enroot container.
+- `ENROOT_IMAGE` (unset by default) path of a squashfs image to start without unpacking, e.g. one that all users of a cluster share. Create it with `enroot import -o iic-osic-tools.sqsh docker://hpretl/iic-osic-tools:latest`. Starting it needs `squashfuse`, and `fuse-overlayfs` on older enroot versions.
+- `ENROOT_HOME_DIR` directory to use as `/headless`.
+- `ENROOT_EXTRA_PARAMS` more options for `enroot start`, e.g. `-e PDK=sky130A`.
+- `WEBSERVER_PORT`, `JUPYTER_PORT` (first free port from `8080` or `8888` on).
+- `VNC_PW`, `JUPYTER_TOKEN` (random). VNC uses only the first 8 characters of the password.
+- `IIC_OSIC_TOOLS_LOCALHOST_ONLY=1` set to empty to open the ports to the network. The connections are not encrypted.
+
+On Ubuntu 24.04, enroot needs its AppArmor profile or `kernel.apparmor_restrict_unprivileged_userns=0`, see the [enroot requirements](https://github.com/NVIDIA/enroot/blob/main/doc/requirements.md).
+
+With the Slurm plugin [pyxis](https://github.com/NVIDIA/pyxis), the entrypoint of the image does not run by default. If the tools are missing from `PATH`, start the command through a login shell, which sets them up:
+
+```bash
+srun --container-image=/shared/iic-osic-tools.sqsh --container-mounts="$HOME/eda/designs:/foss/designs" bash -lc "ngspice -b /foss/designs/sim.spice"
+```
 
 ## 6. Support with Issues/Problems/Bugs
 

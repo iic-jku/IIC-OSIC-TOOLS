@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Configuration file for jupyter-notebook.
 
+import os
+
 c = get_config()  #noqa
 
 #------------------------------------------------------------------------------
@@ -350,7 +352,8 @@ c = get_config()  #noqa
 
 ## The IP address the notebook server will listen on.
 #  Default: 'localhost'
-c.NotebookApp.ip = '0.0.0.0'
+# Reachable through the published port with Docker and Podman. Containers on the host network (enroot) can restrict it.
+c.NotebookApp.ip = '127.0.0.1' if os.environ.get('IIC_OSIC_TOOLS_LOCALHOST_ONLY') else '0.0.0.0'
 
 ## Supply extra arguments that will be passed to Jinja environment.
 #  Default: {}
@@ -572,7 +575,8 @@ c.NotebookApp.password = ''
 #          Setting to an empty string disables authentication altogether, which
 #  is NOT RECOMMENDED.
 #  Default: '<generated>'
-c.NotebookApp.token = ''
+# No authentication, unless JUPYTER_TOKEN is set.
+c.NotebookApp.token = os.environ.get('JUPYTER_TOKEN', '')
 
 ## Supply overrides for the tornado.web.Application that the Jupyter notebook
 #  uses.
