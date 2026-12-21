@@ -6,6 +6,7 @@ This document summarizes the most important changes of the individual releases o
 
 * [Adding] `sak-verilog2sym.py`, which writes the xschem symbol of a digital macro from its Verilog ports and checks an existing one against them: the symbol of the hardened netlist (pins bound by `sim_pinname` for `sak-pin-reorder.py`) and, with `--rtl`, the symbol that simulates the RTL in `ngspice` through `d_cosim`
 * [Adding] `sak-check-pex-ports.py`, which fails an extracted netlist with a port that lost its devices (not every lost net, see `-h`) or without any circuit
+* [Adding] `sak-ihp-info-json.py`, which writes the `doc/info.json` of an IHP Open-Silicon MPW design, with the die size, top cell, PDK commit and process read from the layout and the container instead of the placeholders of `gen_structure.py`, and refuses a layout whose seal ring is not a closed ring 32.2 um inside the die, as well as placeholder values
 * [Adding] an OpenROAD-flow-scripts platform and OpenRCX rules for `ics55`: set `PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and `PLATFORM = ics55` (see `$PDK_ROOT/ics55/README.md`)
 * [Adding] `start_enroot.sh`, which starts the shell, X11, VNC and JupyterLab modes with [enroot](https://github.com/NVIDIA/enroot), without Docker or Podman (see README section 5.3)
 * [Adding] the container variables `IIC_OSIC_TOOLS_LOCALHOST_ONLY`, which binds VNC, noVNC and JupyterLab to localhost, and `JUPYTER_TOKEN`, which protects JupyterLab
@@ -18,7 +19,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ngspice` `d_cosim` with Verilator passes all bits of input and output ports of 33 to 64 bits. Rebuild existing libraries with `ngspice vlnggen` (issue #550)
 * [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to the VNC server of its own session
-* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`) and 85 (startup on a shared network)
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (startup on a shared network) and 86 (`sak-ihp-info-json.py`)
 
 ## 2026.12
 
