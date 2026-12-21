@@ -168,6 +168,8 @@ The internal VNC and web server ports are defined by environment variables (not 
 * `VNC_PORT=5901` The default internal VNC port.
 * `NO_VNC_PORT=80` The default internal web server port.
 
+Without a `DISPLAY`, the VNC server uses the first free one, which is `:1` unless the container shares its network with other sessions. With `VNC_PORT=5901`, a display `:N` other than `:1` gets the port `5900+N`.
+
 Furthermore, the following variables can be set:
 
 * `HOME=/headless` sets the home directory in the container.
@@ -177,6 +179,8 @@ Furthermore, the following variables can be set:
 * `VNC_COL_DEPTH=24` VNC color resolution.
 * `VNC_RESOLUTION=1680x1050` VNC display resolution. NOTE: This can also be changed while running in the desktop environment by going to Settings->Display.
 * `VNC_PW=abc123` Default VNC password.
+* `IIC_OSIC_TOOLS_LOCALHOST_ONLY` (unset by default) set to any value, VNC, noVNC and JupyterLab listen on localhost only. Use it for containers on the network of the host. With published ports, it makes them unreachable.
+* `JUPYTER_TOKEN` (unset by default) sets the token of JupyterLab. Without it, there is no authentication.
 * `VNC_VIEW_ONLY=false` can set the VNC server to view only.
 * `DESIGNS=/foss/designs` Default directory, where the user's designs are placed.
 * `TOOLS=/foss/tools` Default tools directory.

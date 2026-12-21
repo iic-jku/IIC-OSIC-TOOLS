@@ -77,6 +77,7 @@ Scripts in repository root (`.sh` for Linux/macOS, `.bat` for Windows):
 - `start_x.sh`: Direct X11 forwarding to host X server
 - `start_shell.sh`: Shell-only access (runs as root by default)
 - `start_jupyter.sh`: Jupyter notebook server
+- `start_enroot.sh`: all four modes with enroot instead of Docker or Podman (Linux only)
 
 **Environment variables** (set before running scripts):
 - `DESIGNS`: Host directory mounted to `/foss/designs` (default: `$HOME/eda/designs`)

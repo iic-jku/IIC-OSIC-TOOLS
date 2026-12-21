@@ -23,6 +23,7 @@ OPTIONS:
 -w, --wait      Runs the selected UI and waits for them to exit (or until SIGINT or SIGTERM is received). The script will only return then.
 -s, --skip      Skips the UI startup and just executes the assigned command. WARNING: this must be the first parameter to the script or it is ignored!
                 example: docker run hpretl/iic-osic-tools --skip bash
+                A first parameter that is not an option is executed the same way, so --skip can be left out.
 -h, --help      print out this help
 
 For source, information see: https://github.com/iic-jku/iic-osic-tools
@@ -32,7 +33,12 @@ For source, information see: https://github.com/iic-jku/iic-osic-tools
 # shellcheck disable=SC1091
 source "$STARTUPDIR/scripts/generate_container_user.sh"
 # shellcheck disable=SC1091
-source "$HOME/.bashrc"
+[ -r "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+# HOME can point elsewhere (Distrobox, enroot with ENROOT_MOUNT_HOME), where .bashrc is missing or does not set up the tools.
+if [ -z "${FOSS_INIT_DONE+x}" ]; then
+    # shellcheck disable=SC1091
+    source /etc/profile.d/iic-osic-tools-setup.sh
+fi
 
 # if the first parameter is `skip`:
 if [[ $1 == "-s" || $1 == "--skip" ]]; then
@@ -40,6 +46,9 @@ if [[ $1 == "-s" || $1 == "--skip" ]]; then
     # shellcheck disable=SC2145
     [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Executing command: '${@:2}'"
     exec "${@:2}"
+elif [[ -n $1 && $1 != -* ]]; then
+    [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Executing command: '$*'"
+    exec "$@"
 fi
 
 while :
@@ -95,11 +104,36 @@ tag() {
     stdbuf -oL sed "s|^|${t} |"
 }
 
+# True if a TCP port ($1) has a listener in this network namespace.
+port_in_use() {
+    awk -v port="$(printf '%04X' "$1")" \
+        '$4 == "0A" && $2 ~ (":" port "$") { found = 1 } END { exit !found }' \
+        /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
+
+# True if an X server runs on display number $1. Its abstract socket is visible across containers that share the network namespace.
+display_in_use() {
+    grep -qE "@/tmp/\.X11-unix/X$1\$" /proc/net/unix 2>/dev/null
+}
+
+# First free display. This is :1 unless the network is shared with other sessions (enroot, --net=host).
+free_display() {
+    local n
+    for ((n=1; n<100; n++)); do
+        if ! display_in_use "$n" && ! port_in_use $((5900 + n)); then
+            echo ":$n"
+            return 0
+        fi
+    done
+    echo ":1"
+}
+
 if [ "$start_x" != true ] && [ "$start_vnc" != true ]; then
     if [ -z "${DISPLAY+x}" ]; then
         # DISPLAY is not set, so set it and run the startup script.
         start_vnc=true
-        export DISPLAY=:1
+        DISPLAY=$(free_display)
+        export DISPLAY
         [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo -e "[INFO] Auto-selected VNC."
     else
         start_x=true
@@ -114,10 +148,30 @@ fi
 # DISPLAY provided by the caller is kept, so the session can still be put on another display
 # number.
 if [ "$start_vnc" = true ] && [ -z "${DISPLAY:-}" ]; then
-    export DISPLAY=:1
+    DISPLAY=$(free_display)
+    export DISPLAY
 fi
 
 if [ "$start_vnc" = true ]; then
+    if [ ! -w "$HOME" ]; then
+        echo "[ERROR] The home directory $HOME is not writable, VNC cannot start."
+        echo "[HINT] With enroot use start_enroot.sh, or mount a writable copy of /headless there, see README section 5.3."
+        exit 1
+    fi
+
+    # 5901 is the image default and belongs to display :1. Another display gets its own port, so that noVNC does not connect to the session of someone else.
+    display_num=${DISPLAY##*:}
+    display_num=${display_num%%.*}
+    if [ "$VNC_PORT" = 5901 ] && [[ $display_num =~ ^[0-9]+$ ]]; then
+        VNC_PORT=$((5900 + display_num))
+    fi
+    vnc_localhost=no
+    novnc_listen=$NO_VNC_PORT
+    if [ -n "${IIC_OSIC_TOOLS_LOCALHOST_ONLY}" ]; then
+        vnc_localhost=yes
+        novnc_listen=127.0.0.1:$NO_VNC_PORT
+    fi
+
     # resolve_vnc_connection (best-effort; only used for the info log below)
     VNC_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
     [ -z "$VNC_IP" ] && VNC_IP="<unknown>"
@@ -135,13 +189,15 @@ if [ "$start_vnc" = true ]; then
 
     # No SSL certificate is shipped on purpose (noVNC is served over plain
     # HTTP), so drop the harmless "could not find self.pem" warning.
-    "$NO_VNC_HOME"/utils/novnc_proxy --vnc localhost:"$VNC_PORT" --listen "$NO_VNC_PORT" 2>&1 | grep -v --line-buffered "could not find self.pem" | tag "[NOVNC]" &
+    "$NO_VNC_HOME"/utils/novnc_proxy --vnc localhost:"$VNC_PORT" --listen "$novnc_listen" 2>&1 | grep -v --line-buffered "could not find self.pem" | tag "[NOVNC]" &
 
     [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo -e "[INFO] Starting vncserver and window manager with param: VNC_COL_DEPTH=$VNC_COL_DEPTH, VNC_RESOLUTION=$VNC_RESOLUTION."
 
     # workaround, lock files are not removed if the container is re-run otherwise which makes vncserver unaccessible
-    rm -rf /tmp/.X1-lock
-    rm -rf /tmp/.X11-unix/X1
+    if ! display_in_use "$display_num"; then
+        rm -rf "/tmp/.X${display_num}-lock"
+        rm -rf "/tmp/.X11-unix/X${display_num}"
+    fi
 
     # Pre-create the Xauthority file so the first vncserver run does not log
     # "xauth: file /headless/.Xauthority does not exist".
@@ -152,7 +208,7 @@ if [ "$start_vnc" = true ]; then
         export LD_PRELOAD="/lib/aarch64-linux-gnu/libgcc_s.so.1 ${LD_PRELOAD}"
     fi
 
-    vncserver "$DISPLAY" -depth "$VNC_COL_DEPTH" -geometry "$VNC_RESOLUTION" -localhost no -fg -xstartup startxfce4 2>&1 | tag "[VNC]" &
+    vncserver "$DISPLAY" -depth "$VNC_COL_DEPTH" -geometry "$VNC_RESOLUTION" -localhost "$vnc_localhost" -rfbport "$VNC_PORT" -fg -xstartup startxfce4 2>&1 | tag "[VNC]" &
 
     if [ "$(arch)" == "aarch64" ]; then
         export LD_PRELOAD="$OLD_LD_PRELOAD"

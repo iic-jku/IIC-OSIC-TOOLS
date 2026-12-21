@@ -31,7 +31,7 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `_build/tool_metadata.yml`: repo URL and pinned commit or tag per tool, shipped in the image as `/tool_metadata.yml`.
 - `_build/tools/`: version helper scripts (see Version bumps). `_build/devcontainer/`: devcontainer image.
 - `_tests/NN/`: one regression test per numbered directory, runner `_tests/run_integration_tests.sh`.
-- Repo root: `start_{vnc,x,shell,jupyter}.{sh,bat}` (start a container on a user's machine), `install.{sh,ps1,bat}` (prerequisites installer), `eda_server_*.sh` (multi-user server), `RELEASE_NOTES.md`, `KNOWN_ISSUES.md`.
+- Repo root: `start_{vnc,x,shell,jupyter}.{sh,bat}` (start a container on a user's machine), `start_enroot.sh` (the same modes with enroot), `install.{sh,ps1,bat}` (prerequisites installer), `eda_server_*.sh` (multi-user server), `RELEASE_NOTES.md`, `KNOWN_ISSUES.md`.
 
 ## Building
 
