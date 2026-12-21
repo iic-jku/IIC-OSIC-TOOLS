@@ -34,9 +34,11 @@ For every analog net of the top module this command reports
   - a net that the netlist does not have, so its name protected nothing,
   - a net connected to a cell of the standard cell library (a buffer, an
     antenna diode, a tie cell) or to a Verilog gate primitive,
-  - a net that enters a module defined in the same file, which the check does
-    not follow, so a flat netlist is needed,
-  - a net tied to a constant, or with fewer than two connections.
+  - a net that enters a module defined in the same file with cells or an
+    ``assign`` inside, which the check does not follow, so a flat netlist is
+    needed (a module without either is a black box, like a macro),
+  - a net tied to a constant, or with fewer than two connections,
+  - names and expressions that leave no net to check.
 
 The analog nets are named with ``-n``, matched with ``-r``, or read from the
 top-level keys ``RSZ_DONT_TOUCH_LIST`` and ``RSZ_DONT_TOUCH_RX`` of a LibreLane
@@ -312,6 +314,8 @@ class Parser:
         if is_constant(token):
             width = re.match(r"\s*(\d*)", token).group(1)
             value = token.split("'")[-1] if "'" in token else token
+            if width and int(width) > MAX_BITS:
+                raise ValueError(f"{self.path}: constant '{token}' has more than {MAX_BITS} bits")
             return [f"1'{value}"] * (int(width) if width else 1)
         name = name_of(token)
         if self.peek() == "[":
@@ -322,7 +326,10 @@ class Parser:
         cell = name_of(self.take())
         if self.peek() == "#":
             self.take()
-            self.skip_balanced("(", ")")
+            if self.peek() == "(":
+                self.skip_balanced("(", ")")
+            else:
+                self.take()
         while True:
             # a gate primitive may have no instance name
             inst = f"{cell} #{len(module.instances)}" if self.peek() == "(" else name_of(self.take())
@@ -454,9 +461,12 @@ def check(module, names, regexes, std_cells, modules, verbose):
     for regex in regexes:
         try:
             matched = sorted(b for b in all_bits if re.search(regex, b))
-            on_instances = any(re.search(regex, i) for i in instances)
+            on_instances = sorted(i for i in instances if re.search(regex, i))
         except re.error as e:
             raise ValueError(f"regular expression '{regex}': {e}")
+        if on_instances:
+            print(f"[INFO] regular expression '{regex}' matches the instance(s) {', '.join(on_instances)}, skipped.",
+                  flush=True)
         if not matched and not on_instances:
             problems.append(f"regular expression '{regex}' matches no net or instance of module "
                             f"'{module.name}'")
@@ -474,13 +484,16 @@ def check(module, names, regexes, std_cells, modules, verbose):
                 problems.append(f"net '{net}' reaches standard cell '{inst}' ({cell}), pin {pin}")
             elif cell in PRIMITIVES:
                 problems.append(f"net '{net}' reaches gate primitive '{inst}' ({cell})")
-            elif cell in modules:
+            elif cell in modules and (modules[cell].instances or modules[cell].aliases or modules[cell].constants):
                 problems.append(f"net '{net}' enters module '{cell}' at '{inst}', pin {pin}, which the check "
                                 f"does not follow: give a flat netlist")
         if root in constants:
             problems.append(f"net '{net}' is tied to {constants[root]}")
         if len(conns) < 2:
             problems.append(f"net '{net}' has {len(conns)} connection(s): {where or 'none'}")
+    if not nets and not problems:
+        problems.append(f"no analog net of module '{module.name}' is left to check: the names and expressions "
+                        f"match only instances")
     return nets, problems
 
 
@@ -546,7 +559,7 @@ def main():
             top = tops[0]
         print(f"[INFO] Checking the analog nets of module '{top.name}' in {args.netlist} "
               f"against {len(std_cells)} standard cells ...", flush=True)
-        nets, problems = check(top, names, regexes, std_cells, set(modules), args.verbose)
+        nets, problems = check(top, names, regexes, std_cells, modules, args.verbose)
     except (OSError, ValueError, EOFError) as e:
         print(f"[ERROR] {e}", file=sys.stderr)
         return 2

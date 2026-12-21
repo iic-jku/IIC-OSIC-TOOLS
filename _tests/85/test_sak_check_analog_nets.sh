@@ -144,13 +144,29 @@ module top (pad);
 endmodule
 EOF
 check "net that enters a module of the file" 1 "net 'ana' enters module 'core' at 'u_core', pin a" -l std.lib -n ana hier.v
+# a module without cells and assign is a black box like a macro, and a gate primitive with a delay
+cat > stub.v <<'EOF'
+module amp (vin);
+ inout vin;
+endmodule
+module top (pad);
+ inout pad;
+ wire ana, n8, n9;
+ pad_analog u_pad (.pad(pad), .padbare(ana));
+ amp u_amp (.vin(ana));
+ pad_analog u_pad2 (.padbare(n8));
+ buf #1 b0 (n9, n8);
+endmodule
+EOF
+check "stub of a macro in the file" 0 "All 1 analog net(s)" -l std.lib -n ana stub.v
+check "gate primitive with a delay" 1 "net 'n8' reaches gate primitive 'b0' (buf)" -l std.lib -n n8 stub.v
 
 # the nets of the configuration's regular expression, an entry that names an instance, and malformed values
 printf 'RSZ_DONT_TOUCH_RX: "^ana"\n' > rx.yaml
 check "regular expression of the configuration" 1 "net 'ana[0]' reaches standard cell 'wire1'" -l std.lib -c rx.yaml buffered.v
 printf 'RSZ_DONT_TOUCH_LIST: ["ana[0]", u_amp]\n' > inst.yaml
 check "entry that names an instance" 0 "'u_amp' is an instance, not a net, skipped." -l std.lib -c inst.yaml good.v
-check "regular expression that matches only an instance" 0 "All 0 analog net(s)" -l std.lib -r '^u_amp$' good.v
+check "regular expression that matches only an instance" 1 "the names and expressions match only instances" -l std.lib -r '^u_amp$' good.v
 check "malformed regular expression" 3 "regular expression '(ana'" -l std.lib -r '(ana' good.v
 printf 'RSZ_DONT_TOUCH_LIST: 5\n' > bad_list.yaml
 check "list that is no list" 2 "RSZ_DONT_TOUCH_LIST is no list of names" -l std.lib -c bad_list.yaml good.v
@@ -158,6 +174,8 @@ printf 'RSZ_DONT_TOUCH_RX: [ana]\n' > bad_rx.yaml
 check "regular expression that is no string" 2 "RSZ_DONT_TOUCH_RX is no regular expression" -l std.lib -c bad_rx.yaml good.v
 printf 'module top (a);\n input a;\n wire [99999999:0] huge;\nendmodule\n' > huge.v
 check "vector too wide" 2 "has more than 1000000 bits" -l std.lib -n huge huge.v
+printf 'module top (a);\n input a;\n wire b;\n assign b = 2000000'"'"'b0;\nendmodule\n' > wide_const.v
+check "constant too wide" 2 "has more than 1000000 bits" -l std.lib -n b wide_const.v
 
 # without -l the standard cells come from the PDK of the container
 if [ -n "$PDK_ROOT" ] && [ -n "$PDK" ] && [ -n "$STD_CELL_LIBRARY" ]; then
