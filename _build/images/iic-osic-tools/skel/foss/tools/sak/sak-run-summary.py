@@ -41,14 +41,14 @@ Layout of a run directory, captured from a LibreLane flow of the image
         config.json        the resolved configuration of the step
       flow.log             log of every librelane session on the run (--last-run
                            appends). A session starts with "Starting…", logs
-                           "Running '<id>' at ..." per step it runs (only at the
-                           default log level VERBOSE), "Skipping step '<name>'…" per
+                           "Running '<id>' at ..." per step it runs (not with
+                           --log-level above VERBOSE), "Skipping step '<name>'…" per
                            step it does not run (after "Gating variable for step
                            ..." if a config variable turned the step off), and
                            "Saving views to ..." when it reaches its end
       resolved.json, warning.log, error.log, tmp/
       final/               written when a session reaches its end, also when --to
-                           stopped it early
+                           or --reproducible stopped it early
         metrics.json       flat dict of all metrics at the end of that session
         metrics.csv
         <view>/<file>      def, gds, json_h, klayout_gds, lef, mag, mag_gds, nl,
@@ -59,9 +59,12 @@ A step that has not finished has no state_out.json (and possibly no runtime.txt)
 
 A run with final/ is finished unless the last session in flow.log that is not a
 viewer flow (OpenInKLayout and the like: OpenGUI steps only, none skipped) did
-not save its views, or skipped the steps after the last one it ran without a
-gating line (--to, or --skip of the last steps). Without "Running" lines the
-log cannot tell leading from trailing skips, and the run counts as finished.
+not save its views (the numbers then come from the newest state_out.json), was
+stopped by --reproducible, or skipped the steps after the last one it ran
+without a gating line (--to, or --skip of the last steps). Without "Running"
+lines the log cannot tell leading from trailing skips, and the run counts as
+finished. A session without "Starting…" (--log-level above INFO, a flow that is
+not sequential) joins the one before it.
 
 Metric names, confirmed against the final/metrics.json of that run. A metric
 with a ``__corner:<name>`` suffix exists per timing corner, the name without
@@ -114,7 +117,9 @@ LOG_RUNNING = "Running '"
 LOG_GATED = "Gating variable for step '"
 LOG_SKIPPING = "Skipping step '"
 LOG_SAVED = "Saving views to '"
+LOG_REPRODUCIBLE = "Reproducible created at: "
 LOG_GUI_RE = re.compile(r"^Running '[\w.]+\.OpenGUI'")
+UNSAVED = "its last librelane session did not reach its end"
 
 
 def read_json(path: str):
@@ -192,7 +197,9 @@ def unfinished_reason(run_dir: str):
         if not skips and all(LOG_GUI_RE.match(line) for line in running):
             continue  # viewer flow on the run, its final/ copies the state it was given
         if not any(line.startswith(LOG_SAVED) for line in session):
-            return "its last librelane session did not reach its end"
+            return UNSAVED
+        if any(line.startswith(LOG_REPRODUCIBLE) for line in session):
+            return "its last librelane session stopped at --reproducible"
         skipped, gated = 0, False
         for line in session:
             if line.startswith(LOG_RUNNING):
@@ -303,7 +310,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
     has_final = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
     unfinished = unfinished_reason(run_dir) if has_final else None
     finished = has_final and unfinished is None
-    metrics, metrics_path = pick_metrics(run_dir, steps, has_final)
+    # after a session that did not save its views, final/ holds the numbers of an earlier one
+    metrics, metrics_path = pick_metrics(run_dir, steps, has_final and unfinished != UNSAVED)
     if finished and not any(METRIC_KEYS[field] in metrics for field in CHECK_FIELDS + TIMING_FIELDS):
         raise sak_json.InputError(f"{metrics_path} holds none of the check and timing metrics "
                                   f"({', '.join(METRIC_KEYS[f] for f in CHECK_FIELDS + TIMING_FIELDS)}), "
