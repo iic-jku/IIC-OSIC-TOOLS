@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test if sak-ihp-info-json.py writes the die size, top cell, PDK commit and process of a chip into info.json, and
-# refuses a layout without prBoundary or with a missing or off-center seal ring.
+# refuses a layout without prBoundary, with shapes outside it or without a closed seal ring 32.2 um inside it, and
+# placeholders, credentials and malformed options.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -25,7 +26,8 @@ mkdir -p pdks/ihp-sg13g2 pdks/ihp-sg13cmos5l
 echo "$COMMIT" > pdks/ihp-sg13g2/COMMIT
 echo "$COMMIT" > pdks/ihp-sg13cmos5l/COMMIT
 export PDK_ROOT=$WORKDIR/pdks PDK=ihp-sg13g2 IIC_OSIC_TOOLS_VERSION=2099.01
-ARGS=(--name chip1 --design-type M --license Apache-2.0 --repository https://github.com/example/chip1)
+ARGS=(--name chip1 --unique-id 1234 --design-type M --license Apache-2.0 --repository https://github.com/example/chip1
+      --release-gds release/v.1.0.0/gds/chip1.gds.gz)
 
 # check <name> <expected exit> <text the output has to contain> <arguments...>
 check() {
@@ -42,69 +44,86 @@ check() {
 
 # field <name> <python expression on the dict j that has to be true>
 field() {
-    if ! python3 -c "import json, sys; j = json.load(open('info.json')); sys.exit(0 if ($2) else 1)"; then
+    if ! python3 -c "import json, sys; j = json.load(open('info.json')); sys.exit(0 if ($2) else 1)" 2> /dev/null; then
         echo "[ERROR] $1: info.json fails '$2'"
         [ -n "$DEBUG" ] && cat info.json
         ERROR=1
     fi
 }
 
-# a 1000 x 800 um die with a seal ring 32.2 um inside on all sides, as the IHP seal ring PCell draws it,
+# a 1000 x 800 um die with a closed seal ring 32.2 um inside on all sides, as the IHP seal ring PCell draws it,
 # and the variants the command has to refuse
 python3 - <<'EOF'
 import klayout.db as db
 
-def chip(path, die=True, seal=(32.2, 32.2, 32.2, 32.2), tops=1):
+def chip(path, die=(0, 0, 1000, 800), seal=(32.2, 32.2, 32.2, 32.2), tops=1, corners=False, extra=None):
     ly = db.Layout()
     ly.dbu = 0.001
     top = ly.create_cell("chip_top")
     w, h = 1000.0, 800.0
     if die:
-        top.shapes(ly.layer(189, 4)).insert(db.DBox(0, 0, w, h))
-    if seal:
+        top.shapes(ly.layer(189, 4)).insert(db.DBox(*die))
+    if corners:
+        for x, y in ((40, 40), (952, 752)):
+            top.shapes(ly.layer(39, 0)).insert(db.DBox(x, y, x + 8, y + 8))
+    elif seal:
         left, bottom, right, top_ = seal
         outer = db.DBox(left, bottom, w - right, h - top_)
         ring = db.Region(outer.to_itype(ly.dbu)) - db.Region(outer.enlarged(-5, -5).to_itype(ly.dbu))
         top.shapes(ly.layer(39, 0)).insert(ring)
     top.shapes(ly.layer(8, 0)).insert(db.DBox(100, 100, 200, 200))
+    if extra:
+        top.shapes(ly.layer(8, 0)).insert(db.DBox(*extra))
     for i in range(1, tops):
         ly.create_cell(f"spare{i}").shapes(ly.layer(8, 0)).insert(db.DBox(0, 0, 1, 1))
     ly.write(path)
 
 chip("good.gds")
 chip("good.gds.gz")
-chip("nodie.gds", die=False)
+chip("nodie.gds", die=None)
 chip("noseal.gds", seal=None)
 chip("moved.gds", seal=(30.0, 32.2, 34.4, 32.2))
+chip("small.gds", seal=(300.0, 300.0, 300.0, 300.0))
+chip("near.gds", seal=(32.21, 32.21, 32.21, 32.21))
+chip("outside.gds", seal=(-2.0, -2.0, -2.0, -2.0))
+chip("corners.gds", corners=True)
+chip("macro.gds", die=(100, 100, 300, 300))
+chip("beyond.gds", extra=(990, 790, 1010, 810))
 chip("twotops.gds", tops=2)
 EOF
 
-check "chip" 0 "die 1000.0 x 800.0 um, seal ring 32.2 um inside" "${ARGS[@]}" good.gds
+check "chip" 0 "die 1000.0 x 800.0 um, closed seal ring 32.2 um inside" "${ARGS[@]}" good.gds
 field "die" "j['sealring_x'] == 1000.0 and j['sealring_y'] == 800.0"
 field "top cell" "j['top_cell_name'] == 'chip_top'"
 field "PDK" "j['pdk_version'] == '$COMMIT' and j['dependencies']['IHP-Open-PDK'] == '$COMMIT' and j['process'] == 'SG13G2'"
-field "fields" "j['name'] == 'chip1' and j['design_type'] == 'M' and j['technology'] == 'IHP' and j['license'] == 'Apache-2.0'"
+field "fields" "j['name'] == 'chip1' and j['unique_id'] == '1234' and j['design_type'] == 'M' and j['technology'] == 'IHP' and j['license'] == 'Apache-2.0'"
 field "tools" "j['tools']['container'] == 'IIC-OSIC-TOOLS 2099.01' and j['tools']['klayout']"
-field "release" "j['release'] == {'gds': 'good.gds'}"
-field "no placeholder" "'unique_id' not in j and 'trl' not in j"
+field "release" "j['release'] == {'gds': 'release/v.1.0.0/gds/chip1.gds.gz'}"
+field "optional fields left out" "'trl' not in j"
 
-check "gzipped GDS, optional fields" 0 "Written info.json" "${ARGS[@]}" --unique-id 1234 --trl 3 \
-    --release-version v.1.0.0 --release-gds release/chip1.gds.gz --release-netlist release/chip1.cdl \
-    --dependency libraries=sg13g2_stdcell --tool librelane=3.1.0 good.gds.gz
-field "optional fields" "j['unique_id'] == '1234' and j['trl'] == 3 and j['dependencies']['libraries'] == 'sg13g2_stdcell' and j['tools']['librelane'] == '3.1.0'"
-field "release block" "j['release'] == {'version': 'v.1.0.0', 'gds': 'release/chip1.gds.gz', 'netlist': 'release/chip1.cdl'}"
+check "gzipped GDS, optional fields" 0 "Written info.json" "${ARGS[@]}" --trl 3 --release-version v.1.0.0 \
+    --release-netlist release/chip1.cdl --dependency libraries=sg13g2_stdcell --tool librelane=3.1.0 good.gds.gz
+field "optional fields" "j['trl'] == 3 and j['dependencies']['libraries'] == 'sg13g2_stdcell' and j['tools']['librelane'] == '3.1.0'"
+field "release block" "j['release'] == {'version': 'v.1.0.0', 'gds': 'release/v.1.0.0/gds/chip1.gds.gz', 'netlist': 'release/chip1.cdl'}"
 
 PDK=ihp-sg13cmos5l check "SG13CMOS5L" 0 "Written info.json" "${ARGS[@]}" good.gds
 field "process" "j['process'] == 'SG13CMOS5L'"
 PDK=sky130A check "not an IHP PDK" 3 "not an IHP PDK" "${ARGS[@]}" good.gds
 check "PDK commit given" 0 "Written info.json" "${ARGS[@]}" --pdk-commit abcdef1 good.gds
 field "given commit" "j['pdk_version'] == 'abcdef1'"
+check "malformed PDK commit" 2 "is no git commit" "${ARGS[@]}" --pdk-commit xyz good.gds
 PDK_ROOT=/nonexistent check "no PDK commit" 2 "give --pdk-commit" "${ARGS[@]}" good.gds
 
 rm -f info.json
 check "no prBoundary" 1 "has no prBoundary" "${ARGS[@]}" nodie.gds
+check "prBoundary of a macro, not the die" 1 "reach beyond its prBoundary" "${ARGS[@]}" macro.gds
+check "shape beyond the die" 1 "reach beyond its prBoundary" "${ARGS[@]}" beyond.gds
 check "no seal ring" 1 "has no seal ring" "${ARGS[@]}" noseal.gds
+check "open seal ring" 1 "is not closed" "${ARGS[@]}" corners.gds
 check "seal ring off center" 1 "30.0, 32.2, 34.4 and 32.2 um" "${ARGS[@]}" moved.gds
+check "seal ring too far in" 1 "300.0, 300.0, 300.0 and 300.0 um" "${ARGS[@]}" small.gds
+check "seal ring 10 nm off" 1 "32.21, 32.21, 32.21 and 32.21 um" "${ARGS[@]}" near.gds
+check "seal ring outside the die" 1 "reach beyond its prBoundary" "${ARGS[@]}" outside.gds
 if [ -e info.json ]; then
     echo "[ERROR] a refused layout wrote info.json"
     ERROR=1
@@ -112,9 +131,22 @@ fi
 check "two top cells" 2 "has 2 top cells" "${ARGS[@]}" twotops.gds
 check "top cell selected" 0 "top cell 'chip_top'" "${ARGS[@]}" -c chip_top twotops.gds
 check "missing GDS" 2 "[ERROR]" "${ARGS[@]}" missing.gds
-check "no name" 3 "--name" --design-type M --license Apache-2.0 --repository https://github.com/example/chip1 good.gds
-check "no URL" 3 "needs a URL" --name chip1 --design-type M --license Apache-2.0 --repository example good.gds
+check "output folder missing" 2 "cannot write" "${ARGS[@]}" -o nodir/info.json good.gds
+check "output is a folder" 2 "cannot write" "${ARGS[@]}" -o pdks good.gds
 check "standard output" 0 '"top_cell_name": "chip_top"' "${ARGS[@]}" -o - good.gds
+
+check "no unique ID" 3 "--unique-id" --name chip1 --design-type M --license Apache-2.0 \
+    --repository https://github.com/example/chip1 --release-gds chip1.gds.gz good.gds
+check "no released GDS" 3 "--release-gds" --name chip1 --unique-id 1234 --design-type M --license Apache-2.0 \
+    --repository https://github.com/example/chip1 good.gds
+check "empty name" 3 "--name is empty" "${ARGS[@]}" --name " " good.gds
+check "placeholder name" 3 "looks like a placeholder" "${ARGS[@]}" --name "<name>" good.gds
+check "placeholder license" 3 "looks like a placeholder" "${ARGS[@]}" --license TODO good.gds
+check "no URL" 3 "needs a URL" "${ARGS[@]}" --repository example good.gds
+check "URL with credentials" 3 "without credentials" "${ARGS[@]}" --repository https://user:token@github.com/example/chip1 good.gds
+check "design type" 3 "--design-type" "${ARGS[@]}" --design-type X good.gds
+check "TRL out of range" 3 "--trl" "${ARGS[@]}" --trl 12 good.gds
+check "KEY=VALUE" 3 "needs KEY=VALUE" "${ARGS[@]}" --tool librelane good.gds
 
 if [ $ERROR -eq 0 ]; then
     echo "[INFO] Test sak-ihp-info-json.py passed."

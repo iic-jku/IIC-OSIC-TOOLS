@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ========================================================================
-# Submission metadata (info.json) of a chip for the IHP Open-Silicon MPW
+# Design metadata (doc/info.json) of a chip for the IHP Open-Silicon MPW
 #
 # SPDX-FileCopyrightText: 2026 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
@@ -18,26 +18,30 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-ihp-info-json.py --name <name> --design-type <A|D|M|R|P>
-#                             --license <spdx> --repository <url> [options]
-#                             <chip.gds[.gz]>
+# Usage: sak-ihp-info-json.py --name <name> --unique-id <id> --design-type <A|D|M|R|P>
+#                             --license <spdx> --repository <url> --release-gds <path>
+#                             [options] <chip.gds[.gz]>
 #
 # This script uses KLayout (https://www.klayout.de).
 # ========================================================================
 
-"""Write the info.json that IHP asks for beside the GDS of an MPW chip.
+"""Write the info.json of an IHP Open-Silicon MPW design from its GDS.
 
-The format is the one ``gen_structure.py`` of IHP-GmbH/Open-Silicon-MPW
-writes into ``doc/info.json``. The generator fills most fields with
-placeholders (a seal ring of 1 um, an empty PDK version, process
+A design repository of the MPW keeps this file as ``doc/info.json``, in the
+format that ``gen_structure.py`` of IHP-GmbH/Open-Silicon-MPW writes, and the
+catalog workflow of that repository rejects a file without ``name``,
+``design_type``, ``technology`` or ``unique_id``. The generator fills most
+fields with placeholders (a seal ring of 1 um, an empty PDK version, process
 ``SG13CMOS`` for every PDK), and those are the fields IHP's review checks.
 This command takes them from the layout and the container instead:
 
   - ``top_cell_name``: the top cell of the GDS (``-c`` selects one).
   - ``sealring_x``, ``sealring_y``: the die size in um, the extent of
-    ``prBoundary`` (189/4) in the top cell. The seal ring ``EdgeSeal``
-    (39/0) has to lie inside it with the same distance on all four sides,
-    so that a moved or missing ring cannot ship with the size of the die.
+    ``prBoundary`` (189/4) in the top cell and its subcells. It has to hold
+    every shape of the top cell, and the seal ring ``EdgeSeal`` (39/0) has to
+    be a closed ring 32.2 um inside it on all four sides, where the seal ring
+    PCell of both IHP PDKs draws it, so that a moved, missing or open ring
+    cannot ship with the size of the die.
   - ``pdk_version`` and the ``IHP-Open-PDK`` dependency: the commit in
     ``$PDK_ROOT/$PDK/COMMIT`` (``--pdk-commit`` overrides it).
   - ``process``: ``SG13G2`` for ``ihp-sg13g2``, ``SG13CMOS5L`` for
@@ -46,8 +50,11 @@ This command takes them from the layout and the container instead:
     KLayout version, plus ``--tool``.
 
 Run it in the image the chip was signed off in, since the PDK commit and the
-tools are read from the running container. Name, design type, license and
-repository have no default, so that no placeholder reaches the file.
+tools are read from the running container. Name, ID, design type, license,
+repository and the released GDS have no default, and a value that looks like
+a placeholder (``<name>``, ``TODO``) or a URL with credentials is refused,
+so that neither reaches the file. ``trl`` and the release netlist and
+documentation are written only when given.
 
 Exit codes: see ``EXIT_CODES``.
 """
@@ -58,13 +65,18 @@ import os
 import re
 import sys
 
-EXIT_CODES = ("Exit codes: 0 written, 1 the layout fails a check (no prBoundary, no seal ring or "
-              "one off center), nothing written, 2 a file is missing or unreadable, 3 wrong usage.")
+EXIT_CODES = ("Exit codes: 0 written, 1 the layout fails a check (no prBoundary, shapes outside it, no closed seal ring "
+              "32.2 um inside it), nothing written, 2 a file is missing, unreadable or cannot be written, 3 wrong usage.")
 
 PROCESS = {"ihp-sg13g2": "SG13G2", "ihp-sg13cmos5l": "SG13CMOS5L"}
 DESIGN_TYPES = ("A", "D", "M", "R", "P")
 PR_BOUNDARY = (189, 4)
 EDGE_SEAL = (39, 0)
+# Distance of EdgeSeal from the die edge, die-size independent: the PDK's sealring.py places the PCell 25 um
+# (edgeBox) inside the die, and the PCell draws EdgeSeal 7.2 um further in
+SEAL_INSET = 32.2
+TOLERANCE = 0.001
+PLACEHOLDER = re.compile(r"[<>]|^\s*(todo|tbd|tbc|fixme|none|n/?a|xxx+|\?+)\s*$", re.I)
 
 # KLayout provides the same API as the module 'pya' (inside the application)
 # and as 'klayout.db' (standalone).
@@ -112,27 +124,35 @@ def die_and_seal(path, cell_name):
             raise ValueError(f"{path} has {len(tops)} top cells ({names}), select one with -c")
         cell = tops[0]
 
-    def extent(layer):
+    def region(layer):
         index = layout.find_layer(*layer)
-        if index is None:
-            return None
-        region = pya.Region(cell.begin_shapes_rec(index))
-        return None if region.is_empty() else region.bbox().to_dtype(layout.dbu)
+        return pya.Region() if index is None else pya.Region(cell.begin_shapes_rec(index))
 
-    die = extent(PR_BOUNDARY)
-    if die is None:
+    boundary = region(PR_BOUNDARY)
+    if boundary.is_empty():
         raise CheckError(f"cell '{cell.name}' has no prBoundary ({PR_BOUNDARY[0]}/{PR_BOUNDARY[1]}), "
                          f"so the die size is unknown")
-    seal = extent(EDGE_SEAL)
-    if seal is None:
-        raise CheckError(f"cell '{cell.name}' has no seal ring (EdgeSeal, "
-                         f"{EDGE_SEAL[0]}/{EDGE_SEAL[1]})")
-    sides = [um(seal.left - die.left), um(seal.bottom - die.bottom),
-             um(die.right - seal.right), um(die.top - seal.top)]
-    if min(sides) < 0 or max(sides) - min(sides) > 1e-3:
-        raise CheckError(f"the seal ring of cell '{cell.name}' is not centered in its prBoundary: "
-                         f"{sides[0]}, {sides[1]}, {sides[2]} and {sides[3]} um from the left, "
-                         f"bottom, right and top edge")
+    die = boundary.bbox().to_dtype(layout.dbu)
+    extent = cell.dbbox()
+    if not die.contains(extent.p1) or not die.contains(extent.p2):
+        raise CheckError(f"the shapes of cell '{cell.name}' reach beyond its prBoundary: {extent} against {die} um, "
+                         f"so the prBoundary is not the die")
+
+    seal = region(EDGE_SEAL).merged()
+    if seal.is_empty():
+        raise CheckError(f"cell '{cell.name}' has no seal ring (EdgeSeal, {EDGE_SEAL[0]}/{EDGE_SEAL[1]})")
+    ring = seal.bbox().to_dtype(layout.dbu)
+    # A closed ring is one polygon whose hole leaves the inside open
+    closed = any(polygon.holes() > 0 and polygon.bbox() == seal.bbox() for polygon in seal.each())
+    if not closed:
+        raise CheckError(f"the seal ring of cell '{cell.name}' is not closed: EdgeSeal forms "
+                         f"{seal.count()} polygon(s) without one ring around the die")
+    sides = [um(ring.left - die.left), um(ring.bottom - die.bottom),
+             um(die.right - ring.right), um(die.top - ring.top)]
+    if any(abs(side - SEAL_INSET) > TOLERANCE for side in sides):
+        raise CheckError(f"the seal ring of cell '{cell.name}' is {sides[0]}, {sides[1]}, {sides[2]} and {sides[3]} um "
+                         f"from the left, bottom, right and top edge of its prBoundary, where the IHP seal ring "
+                         f"PCell keeps {SEAL_INSET} um")
     return cell.name, um(die.width()), um(die.height()), sides[0]
 
 
@@ -149,7 +169,7 @@ def key_values(pairs, option):
     out = {}
     for pair in pairs:
         key, sep, value = pair.partition("=")
-        if not sep or not key:
+        if not sep or not key.strip() or not value.strip():
             raise argparse.ArgumentTypeError(f"{option} needs KEY=VALUE, not '{pair}'")
         out[key] = value
     return out
@@ -157,7 +177,7 @@ def key_values(pairs, option):
 
 def main():
     parser = ArgumentParser(
-        description="Write the info.json of an IHP Open-Silicon MPW chip from its GDS and the "
+        description="Write the doc/info.json of an IHP Open-Silicon MPW design from its GDS and the "
                     "PDK of the container.",
         epilog=EXIT_CODES)
     parser.add_argument("gds", help="GDS or OASIS of the chip, gzipped or not")
@@ -165,21 +185,21 @@ def main():
                         "(default: info.json, - for standard output)")
     parser.add_argument("-c", "--cell", help="top cell (default: the single top cell)")
     parser.add_argument("--name", required=True, help="name of the design")
+    parser.add_argument("--unique-id", required=True, help="ID that IHP assigned to the design")
     parser.add_argument("--design-type", required=True, choices=DESIGN_TYPES,
                         help="A analog, D digital, M mixed signal, R RF, P photonics")
     parser.add_argument("--license", required=True, help="SPDX license expression")
     parser.add_argument("--repository", required=True, help="URL of the design repository")
-    parser.add_argument("--unique-id", help="ID that IHP assigned, if any")
-    parser.add_argument("--trl", type=int, help="technology readiness level, if any")
+    parser.add_argument("--release-gds", required=True,
+                        help="path of the released GDS in the design repository")
+    parser.add_argument("--release-version", help="version of the release")
+    parser.add_argument("--release-netlist", help="path of the released netlist")
+    parser.add_argument("--release-doc", help="path of the documentation")
+    parser.add_argument("--trl", type=int, choices=range(10), metavar="0-9",
+                        help="technology readiness level")
     parser.add_argument("--process", help="process name (default: from $PDK)")
     parser.add_argument("--pdk-commit", help="commit of the IHP-Open-PDK (default: "
                         "$PDK_ROOT/$PDK/COMMIT)")
-    parser.add_argument("--release-version", help="version of the release, for the release "
-                        "block")
-    parser.add_argument("--release-gds", help="path of the released GDS in the repository "
-                        "(default: the GDS argument)")
-    parser.add_argument("--release-netlist", help="path of the released netlist")
-    parser.add_argument("--release-doc", help="path of the documentation")
     parser.add_argument("--dependency", action="append", default=[], metavar="KEY=VALUE",
                         help="further entry of the dependencies block (repeatable)")
     parser.add_argument("--tool", action="append", default=[], metavar="KEY=VALUE",
@@ -187,11 +207,18 @@ def main():
                              "(repeatable)")
     args = parser.parse_args()
 
-    for option, value in (("--name", args.name), ("--license", args.license)):
+    for option in ("name", "unique_id", "license", "release_gds", "release_version",
+                   "release_netlist", "release_doc", "process"):
+        value = getattr(args, option)
+        if value is None:
+            continue
+        flag = "--" + option.replace("_", "-")
         if not value.strip():
-            parser.error(f"{option} is empty")
-    if not re.match(r"https?://\S+$", args.repository):
-        parser.error(f"--repository needs a URL, not '{args.repository}'")
+            parser.error(f"{flag} is empty")
+        if PLACEHOLDER.search(value):
+            parser.error(f"{flag} '{value}' looks like a placeholder")
+    if not re.fullmatch(r"https?://[^\s/@]+(/\S*)?", args.repository):
+        parser.error(f"--repository needs a URL without credentials, not '{args.repository}'")
     try:
         dependencies = key_values(args.dependency, "--dependency")
         tools = key_values(args.tool, "--tool")
@@ -223,7 +250,7 @@ def main():
     except (OSError, RuntimeError, ValueError) as e:
         print(f"[ERROR] {e}", file=sys.stderr)
         return 2
-    print(f"[INFO] {args.gds}: top cell '{top}', die {width} x {height} um, seal ring {inset} um "
+    print(f"[INFO] {args.gds}: top cell '{top}', die {width} x {height} um, closed seal ring {inset} um "
           f"inside", file=sys.stderr)
 
     container = os.environ.get("IIC_OSIC_TOOLS_VERSION")
@@ -235,10 +262,9 @@ def main():
         "name": args.name,
         "design_type": args.design_type,
         "technology": "IHP",
+        "unique_id": args.unique_id,
+        "license": args.license,
     }
-    if args.unique_id:
-        info["unique_id"] = args.unique_id
-    info["license"] = args.license
     if args.trl is not None:
         info["trl"] = args.trl
     info.update({
@@ -254,7 +280,7 @@ def main():
     release = {}
     if args.release_version:
         release["version"] = args.release_version
-    release["gds"] = args.release_gds or args.gds
+    release["gds"] = args.release_gds
     if args.release_netlist:
         release["netlist"] = args.release_netlist
     if args.release_doc:
@@ -264,10 +290,14 @@ def main():
     text = json.dumps(info, indent=2) + "\n"
     if args.output == "-":
         sys.stdout.write(text)
-    else:
+        return 0
+    try:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(text)
-        print(f"[INFO] Written {args.output}.", file=sys.stderr)
+    except OSError as e:
+        print(f"[ERROR] cannot write {args.output}: {e}", file=sys.stderr)
+        return 2
+    print(f"[INFO] Written {args.output}.", file=sys.stderr)
     return 0
 
 
