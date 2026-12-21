@@ -127,3 +127,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 82       | ngspice BSIM4 4.5 to 4.8: the STI stress mobility (SA, SB, `ku0`) survives the `mulu0` multiplier, guards `_build/images/ngspice/patches/bsim4-mulu0-stress.patch` |
 | 83       | OpenROAD flow scripts with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch and tie cells): RTL to GDS, OpenRCX rules of all five corners, antenna diode class, KLayout LVS and DRC |
 | 84       | ngspice `d_cosim` with Verilator passes every bit of input and output ports of 32, 33 and 64 bits, also with used heap memory, guards `cm-event-alloc-zero.patch` and `verilator-shim-64bit.patch` in `_build/images/ngspice/patches/` |
+| 85       | `sak-check-analog-nets.py` reports an analog net that reaches a standard cell (also through an `assign`), was renamed, is tied to a constant or left open, and passes nets between pads and macros |
