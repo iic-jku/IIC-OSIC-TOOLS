@@ -14,7 +14,7 @@ fi
 RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
 ERROR=0
-WORKDIR=${RUNS_DIR}/${RAND}/85
+WORKDIR=${RUNS_DIR}/${RAND}/87
 STARTUP=${STARTUPDIR:-/dockerstartup}/scripts/ui_startup.sh
 PORT=$((20000 + RANDOM % 10000))
 PIDS=()
@@ -89,13 +89,13 @@ done
 kill -0 "${PIDS[0]}" 2> /dev/null || fail "The first session ended when the second one started."
 
 # JupyterLab uses the configuration of the image and asks for the token
-JUPYTER_CONFIG_DIR=/headless/.jupyter IIC_OSIC_TOOLS_LOCALHOST_ONLY=1 JUPYTER_TOKEN=test85 HOME="$WORKDIR/home1" \
+JUPYTER_CONFIG_DIR=/headless/.jupyter IIC_OSIC_TOOLS_LOCALHOST_ONLY=1 JUPYTER_TOKEN=test87 HOME="$WORKDIR/home1" \
     setsid jupyter lab --allow-root --no-browser --port=$((PORT + 3)) --ServerApp.port_retries=0 > "$WORKDIR/jupyter.log" 2>&1 &
 PIDS+=($!)
 URL=http://localhost:$((PORT + 3))/api/contents
 status=$(http_status "$URL")
 [ "$status" = 403 ] || fail "JupyterLab answers $status without the token, expected 403."
-status=$(http_status "$URL?token=test85")
+status=$(http_status "$URL?token=test87")
 [ "$status" = 200 ] || fail "JupyterLab answers $status with the token, expected 200."
 only_localhost $((PORT + 3)) || fail "The JupyterLab port is open to the network."
 
