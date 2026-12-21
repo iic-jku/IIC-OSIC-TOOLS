@@ -39,19 +39,29 @@ Layout of a run directory, captured from a LibreLane flow of the image
                            metrics collected so far, so the last step that wrote
                            a state_out.json holds the numbers of an unfinished run
         config.json        the resolved configuration of the step
-      flow.log             one line per step of the flow: "Running '<id>' at ..." or
-                           "Skipping step '<name>'…", the latter after a "Gating
-                           variable for step ..." line if a config variable is off
+      flow.log             log of every librelane session on the run (--last-run
+                           appends). A session starts with "Starting…", logs
+                           "Running '<id>' at ..." per step it runs (only at the
+                           default log level VERBOSE), "Skipping step '<name>'…" per
+                           step it does not run (after "Gating variable for step
+                           ..." if a config variable turned the step off), and
+                           "Saving views to ..." when it reaches its end
       resolved.json, warning.log, error.log, tmp/
-      final/               written at the end of the flow, also when --to stopped it
-                           early (flow.log then skips the later steps without gating)
-        metrics.json       flat dict of all metrics (the numbers of a finished run)
+      final/               written when a session reaches its end, also when --to
+                           stopped it early
+        metrics.json       flat dict of all metrics at the end of that session
         metrics.csv
         <view>/<file>      def, gds, json_h, klayout_gds, lef, mag, mag_gds, nl,
                            odb, pnl, render, sdc, spice, vh
         <view>/<corner>/<file>   lib, sdf (per timing corner), spef (per RC corner)
 
 A step that has not finished has no state_out.json (and possibly no runtime.txt).
+
+A run with final/ is finished unless the last session in flow.log that is not a
+viewer flow (OpenInKLayout and the like: OpenGUI steps only, none skipped) did
+not save its views, or skipped the steps after the last one it ran without a
+gating line (--to, or --skip of the last steps). Without "Running" lines the
+log cannot tell leading from trailing skips, and the run counts as finished.
 
 Metric names, confirmed against the final/metrics.json of that run. A metric
 with a ``__corner:<name>`` suffix exists per timing corner, the name without
@@ -99,9 +109,12 @@ TIMING_FIELDS = ("setup_ws_ns", "hold_ws_ns", "setup_violations", "hold_violatio
 
 STEP_RE = re.compile(r"^(\d+)-[A-Za-z0-9_.-]+$")
 RUNTIME_RE = re.compile(r"^(\d+):(\d+):(\d+(?:\.\d+)?)$")
+LOG_START = "Starting…"
 LOG_RUNNING = "Running '"
 LOG_GATED = "Gating variable for step '"
 LOG_SKIPPING = "Skipping step '"
+LOG_SAVED = "Saving views to '"
+LOG_GUI_RE = re.compile(r"^Running '[\w.]+\.OpenGUI'")
 
 
 def read_json(path: str):
@@ -155,23 +168,44 @@ def runtime_seconds(path: str):
     return round(int(hours) * 3600 + int(minutes) * 60 + float(seconds), 3)
 
 
-def steps_skipped_at_end(run_dir: str) -> int:
-    """Steps flow.log skips after the last step that ran, without the gated ones (0 without flow.log)."""
+def flow_sessions(run_dir: str) -> list:
+    """Lines of flow.log per librelane session on the run, oldest first ([] without flow.log)."""
     try:
         with open(os.path.join(run_dir, "flow.log"), encoding="utf-8", errors="replace") as handle:
             lines = handle.readlines()
     except OSError:
-        return 0
-    skipped, gated = 0, False
+        return []
+    sessions = []
     for line in lines:
-        if line.startswith(LOG_RUNNING):
-            skipped, gated = 0, False
-        elif line.startswith(LOG_GATED):
-            gated = True
-        elif line.startswith(LOG_SKIPPING):
-            skipped += 0 if gated else 1
-            gated = False
-    return skipped
+        if line.startswith(LOG_START):
+            sessions.append([])
+        if sessions:
+            sessions[-1].append(line)
+    return sessions
+
+
+def unfinished_reason(run_dir: str):
+    """Why flow.log shows a run with final/ as not finished, None if it ran to its end or the log cannot tell."""
+    for session in reversed(flow_sessions(run_dir)):
+        running = [line for line in session if line.startswith(LOG_RUNNING)]
+        skips = any(line.startswith(LOG_SKIPPING) for line in session)
+        if not skips and all(LOG_GUI_RE.match(line) for line in running):
+            continue  # viewer flow on the run, its final/ copies the state it was given
+        if not any(line.startswith(LOG_SAVED) for line in session):
+            return "its last librelane session did not reach its end"
+        skipped, gated = 0, False
+        for line in session:
+            if line.startswith(LOG_RUNNING):
+                skipped, gated = 0, False
+            elif line.startswith(LOG_GATED):
+                gated = True
+            elif line.startswith(LOG_SKIPPING):
+                skipped += 0 if gated else 1
+                gated = False
+        if not running or not skipped:
+            return None
+        return "its last step did not run" if skipped == 1 else f"its last {skipped} steps did not run"
+    return None
 
 
 def number(value):
@@ -267,8 +301,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
     """(body, inputs) for a run directory."""
     steps = step_dirs(run_dir)
     has_final = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
-    stopped = steps_skipped_at_end(run_dir) if has_final else 0
-    finished = has_final and not stopped
+    unfinished = unfinished_reason(run_dir) if has_final else None
+    finished = has_final and unfinished is None
     metrics, metrics_path = pick_metrics(run_dir, steps, has_final)
     if finished and not any(METRIC_KEYS[field] in metrics for field in CHECK_FIELDS + TIMING_FIELDS):
         raise sak_json.InputError(f"{metrics_path} holds none of the check and timing metrics "
@@ -290,9 +324,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
     findings = []
     if not has_final:
         findings.append("run not finished (no final/metrics.json)")
-    elif stopped:
-        findings.append(f"run not finished (stopped early, flow.log skips the {stopped} steps "
-                        "after the last one that ran)")
+    elif unfinished:
+        findings.append(f"run not finished (flow.log: {unfinished})")
     findings += [f"{field} is {value}" for field, value in checks.items() if value not in (None, 0)]
     findings += [f"{field} is {timing[field]}" for field in ("setup_violations", "hold_violations")
                  if timing[field] not in (None, 0) and timing[field] > 0]

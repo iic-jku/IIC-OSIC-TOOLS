@@ -20,7 +20,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ngspice` `d_cosim` with Verilator passes all bits of input and output ports of 33 to 64 bits. Rebuild existing libraries with `ngspice vlnggen` (issue #550)
 * [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to the VNC server of its own session
-* [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` as not finished (exit 1), instead of as finished or as an unsupported LibreLane version (issue #558)
+* [Fix] `sak-run-summary.py` reports a LibreLane run as not finished (exit 1) when it was stopped with `--to` or its last `--last-run` session did not reach its end, instead of as finished or as an unsupported LibreLane version (issue #558)
 * [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`) and 87 (startup on a shared network)
 
 ## 2026.12
