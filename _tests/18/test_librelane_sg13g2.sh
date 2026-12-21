@@ -149,6 +149,11 @@ def reproducible(lines):
     return lines[:last] + ["Reproducible created at: 'x'\n"] + lines[last + 1:]
 
 
+def resumed(lines):
+    """--reproducible, then a --last-run session that ran to its end: finished."""
+    return reproducible(lines) + lines[lines.index("Starting…\n"):]
+
+
 # later librelane sessions on a run append to its flow.log
 interrupted = ["Starting…\n", "Running 'Verilator.Lint' at 'x'…\n"]
 viewer = ["Starting…\n", "Running 'OpenROAD.OpenGUI' at 'x'…\n", "Saving views to 'y'…\n", "Flow complete.\n"]
@@ -158,6 +163,7 @@ for tag, run, edit, expected, source in (
         ("--skip and gated last step", full, skip_and_gate, True, "metrics.json"),
         ("no Running lines", full, without_running, True, "metrics.json"),
         ("--reproducible", full, reproducible, False, "metrics.json"),
+        ("--reproducible, then a full session", full, resumed, True, "metrics.json"),
         ("interrupted session", full, lambda lines: lines + interrupted, False, "state_out.json"),
         ("viewer after --to", stop, lambda lines: lines + viewer, False, "metrics.json"),
         ("INFO viewer after --to", stop, lambda lines: lines + viewer_info, False, "metrics.json")):
@@ -172,8 +178,11 @@ for tag, run, edit, expected, source in (
     shutil.rmtree(copy, ignore_errors=True)
     if result.get("finished") is not expected:
         sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}")
-    if os.path.basename(result["input"][0]["path"]) != source:
-        sys.exit(f"flow.log with {tag}: numbers read from {result['input'][0]['path']}")
+    # after a session that did not save its views, the numbers come from the newest step
+    path = result["input"][0]["path"]
+    folder = "final" if source == "metrics.json" else result["last_step"]
+    if (os.path.basename(os.path.dirname(path)), os.path.basename(path)) != (folder, source):
+        sys.exit(f"flow.log with {tag}: numbers read from {path}")
 
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "18_empty")
 os.makedirs(empty, exist_ok=True)

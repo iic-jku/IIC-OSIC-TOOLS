@@ -232,9 +232,9 @@ def count(metrics: dict, key: str):
     return value
 
 
-def pick_metrics(run_dir: str, steps: list, has_final: bool) -> tuple:
+def pick_metrics(run_dir: str, steps: list, from_final: bool) -> tuple:
     """(metrics, input file): final/metrics.json, else the state_out.json of the last step that wrote one."""
-    if has_final:
+    if from_final:
         path = os.path.join(run_dir, "final", "metrics.json")
         return read_json(path), path
     for name in reversed(steps):
