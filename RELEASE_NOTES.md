@@ -6,6 +6,7 @@ This document summarizes the most important changes of the individual releases o
 
 * [Adding] `sak-verilog2sym.py`, which writes the xschem symbol of a digital macro from its Verilog ports and checks an existing one against them: the symbol of the hardened netlist (pins bound by `sim_pinname` for `sak-pin-reorder.py`) and, with `--rtl`, the symbol that simulates the RTL in `ngspice` through `d_cosim`
 * [Adding] `sak-check-pex-ports.py`, which fails an extracted netlist with a port that lost its devices (not every lost net, see `-h`) or without any circuit
+* [Adding] `sak-ihp-info-json.py`, which writes the `doc/info.json` of an IHP Open-Silicon MPW design, with the die size, top cell, PDK commit and process read from the layout and the container instead of the placeholders of `gen_structure.py`, and refuses a layout whose seal ring is not a closed ring 32.2 um inside the die, as well as placeholder values
 * [Adding] an OpenROAD-flow-scripts platform and OpenRCX rules for `ics55`: set `PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and `PLATFORM = ics55` (see `$PDK_ROOT/ics55/README.md`)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.0rc2` with the OpenROAD of LibreLane's own fork (`26.4.post5`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
@@ -15,7 +16,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit, which happened without a message depending on the memory contents (issue #549)
 * [Fix] `ngspice` `d_cosim` with Verilator passes all bits of input and output ports of 33 to 64 bits. Rebuild existing libraries with `ngspice vlnggen` (issue #550)
 * [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
-* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`) and 84 (all bits of `d_cosim` ports in `ngspice`)
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`) and 86 (`sak-ihp-info-json.py`)
 
 ## 2026.12
 
