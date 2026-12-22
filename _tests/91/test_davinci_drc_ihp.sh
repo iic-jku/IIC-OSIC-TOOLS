@@ -3,7 +3,7 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test if DaVinci DRC (sak-drc.sh -i) finds the same violated rules as KLayout for both IHP PDKs, on a clean inverter and on a layout with known errors, and if it refuses what it cannot check.
+# Test if DaVinci DRC (sak-drc.sh -i) finds the same violated rules as KLayout for both IHP PDKs, on a clean inverter and on a layout with known errors, if it passes the rule groups of each level, the rule values and -j to the deck, and if it refuses what it cannot check.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -83,14 +83,17 @@ for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
     expect "$P-inv-regular" 1 -i -l regular -w "$P/regular" "$INV"
     # one rule each of the main, density and antenna rules
     for rule in M1.a M1.j Ant.a; do
-        grep -q "<name>$rule" "$P/regular/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: $rule is not checked at level regular."
-        [ "$rule" = "M1.a" ] || ! grep -q "<name>$rule" "$P/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: $rule is checked at level macro."
+        grep -qF "<name>$rule</name>" "$P/regular/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: $rule is not checked at level regular."
+        [ "$rule" = "M1.a" ] || ! grep -qF "<name>$rule</name>" "$P/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: $rule is checked at level macro."
     done
+    # an extra rule of the deck (--maximal), which regular leaves out
+    ! grep -qF "<name>Cnt.b1</name>" "$P/regular/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: the extra rule Cnt.b1 is checked at level regular."
 
-    # -j limits the CPUs, and a gzipped layout is read directly
+    # -j limits the CPUs the deck plans with, and a gzipped layout is read directly
     gzip -c errors.gds > "$P/errors.gds.gz"
-    expect "$P-errors" 1 -i -j 2 -w "$P" "$P/errors.gds.gz"
-    grep -q "of 2 threads" "$P/errors.davinci.drc/errors.drc.log" || fail "$PDK_NAME: -j 2 did not limit DaVinci to 2 CPUs."
+    expect "$P-errors" 1 -i -j 1 -w "$P" "$P/errors.gds.gz"
+    threads=$(grep -o "of [0-9]* threads" "$P/errors.davinci.drc/errors.drc.log" | head -n 1 | tr -dc '0-9')
+    [ "${threads:-0}" -eq 1 ] || fail "$PDK_NAME: -j 1 did not limit DaVinci to 1 CPU (its plan: of ${threads:-no} threads)."
     expect "$P-errors-klayout" 1 -k -w "$P" errors.gds
     rules "$P/errors.davinci.drc" > "$P/davinci.txt"
     rules "$P/errors.klayout.drc" > "$P/klayout.txt"
@@ -102,6 +105,72 @@ for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
     grep -q "DaVinci $total DRC errors found" "$P/json.log" || fail "$PDK_NAME: wrong JSON result (total $total)."
 done
 grep -q -x "CMOS5L.FORB.TopMetal2" sg13cmos5l/davinci.txt || fail "TopMetal2 is not reported for ihp-sg13cmos5l."
+
+# A stub deck first on the PATH records the arguments and the number of CPUs it may use, and answers as STUB_MODE says:
+# "<verdict line: passed, failed or none> <number of markers, all on one line> <exit code>"
+STUB=$WORKDIR/stub
+mkdir -p "$STUB"
+cat > "$STUB/davinci-drc-ihp" <<'STUBEOF'
+#!/bin/bash
+read -r verdict markers rc <<< "$STUB_MODE"
+for a in "$@"; do
+    case "$a" in
+        --run_dir=*) run_dir=${a#--run_dir=} ;;
+        --topcell=*) top=${a#--topcell=} ;;
+    esac
+done
+printf '%s\n' "$@" > "$STUB_ARGS"
+python3 -c 'import os; print(len(os.sched_getaffinity(0)))' > "$STUB_ARGS.cpus"
+items=""
+for _ in $(seq "$markers"); do items="$items<item><category>'M1.a'</category><cell>$top</cell><values><value>box: (0,0;1,1)</value></values></item>"; done
+printf '<?xml version="1.0" encoding="utf-8"?>\n<report-database>\n <generator>davinci</generator>\n <top-cell>%s</top-cell>\n <categories><category><name>M1.a</name></category></categories>\n <cells><cell><name>%s</name></cell></cells>\n <items>%s</items>\n</report-database>\n' "$top" "$top" "$items" > "$run_dir/stub.lyrdb"
+case "$verdict" in
+    passed) echo "--- Davinci DRC Check Passed: No DRC violations detected in the layout. ---" ;;
+    failed) echo "--- Davinci DRC Check Failed: Violations were detected in the layout. ---" ;;
+esac
+exit "$rc"
+STUBEOF
+chmod +x "$STUB/davinci-drc-ihp"
+export STUB_ARGS="$WORKDIR/stub.args"
+
+# run sak-drc.sh with the stub deck, without the records of an earlier run: stub <STUB_MODE> <name> <exit code> <arguments>
+stub() {
+    rm -f "$STUB_ARGS" "$STUB_ARGS.cpus"
+    PATH="$STUB:$PATH" STUB_MODE=$1 expect "${@:2}"
+}
+
+# the deck got exactly the arguments of a run on errors.gds in stub/$P plus the given level flags: deck_args <name> <flags>
+deck_args() {
+    local name=$1
+    shift
+    printf '%s\n' "--process=$P" "--drc_json=$PDKPATH/libs.tech/klayout/python/${P}_pycell_lib/${P}_tech_mod.json" "--path=errors.gds" \
+        "--topcell=errors" "--run_dir=$(realpath -m "stub/$P")/errors.davinci.drc" "--device=cpu" "$@" | sort > "$WORKDIR/$name.want"
+    sort "$STUB_ARGS" 2> /dev/null | diff "$WORKDIR/$name.want" - > "$WORKDIR/$name.diff" || fail "$name: the deck got other arguments, see $WORKDIR/$name.diff."
+}
+
+CPUS=$(python3 -c 'import os; print(len(os.sched_getaffinity(0)))')
+for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
+    # shellcheck source=/dev/null
+    source sak-pdk-script.sh "$PDK_NAME" > /dev/null 2>&1
+    P=${PDK_NAME#ihp-}
+    # a report of an earlier run in the run dir is not counted
+    mkdir -p "stub/$P/errors.davinci.drc"
+    echo "<item></item>" > "stub/$P/errors.davinci.drc/old.lyrdb"
+    stub "passed 0 0" "$P-stub-precheck" 0 -i -l precheck -w "stub/$P" errors.gds
+    deck_args "$P-stub-precheck" --minimum_drc --no_density --no_recommended
+    [ "$(cat "$STUB_ARGS.cpus")" -eq "$CPUS" ] || fail "$PDK_NAME: without -j the deck may not use all $CPUS CPUs."
+    stub "passed 0 0" "$P-stub-macro" 0 -i -l macro -j 1 -w "stub/$P" errors.gds
+    deck_args "$P-stub-macro" --no_density
+    [ "$(cat "$STUB_ARGS.cpus")" -eq 1 ] || fail "$PDK_NAME: -j 1 did not limit the deck to 1 CPU."
+    stub "failed 3 1" "$P-stub-regular" 1 -i -l regular -w "stub/$P" errors.gds
+    deck_args "$P-stub-regular" --antenna
+    grep -q "DaVinci 3 DRC errors found" "$WORKDIR/$P-stub-regular.log" || fail "$P-stub-regular: 3 markers on one line are not counted as 3."
+done
+
+# a run whose verdict line disagrees with its exit code or its markers, or that has none, is a failed run
+for mode in "none 1 1" "none 0 0" "passed 0 1" "passed 1 0" "failed 0 1" "failed 1 0"; do
+    stub "$mode" "stub-${mode// /-}" 7 -i -w stub errors.gds
+done
 
 # a run without a verdict must not read as clean or as violations
 cp errors.gds wrongtop.gds
