@@ -220,24 +220,48 @@ for m in 1 2; do
     check "cmos5l: -m $m MoM capacitor momh.mag"   0 "$SAK" -m $m -w "$W/mom/m$m" "$D/momh.mag"
     check "cmos5l: -m $m keeps the cap_cmomf"      0 grep -q '^X0 .* cap_cmomf ' "$W/mom/m$m/momh.pex.spice"
 done
-# KNOWN ISSUE: Magic 8.3.718 and older crash in the resistance extraction of a cell with a "device" property, so -m 3 of momh.mag ends without a netlist,
-# and sak-pex.sh names the cause. Report this as known instead of failing, and say so when a fixed Magic keeps the capacitor.
+# KNOWN ISSUE: Magic 8.3.715 and 8.3.718 crash in the resistance extraction of a cell with a "device" property, so -m 3 of momh.mag and invmom.mag ends without a netlist,
+# and sak-pex.sh names the cause. With the crash avoided (extraction first, resistance afterwards, both in the result folder), the kept capacitor of invmom.mag split
+# the substrate net of the inverter: its NMOS got source and bulk on two nodes with 1520 Ohm between them, the capacitor's substrate pin a node of its own, and a
+# capacitor came out negative. So a pass needs the capacitor instance in both netlists, in invmom.mag between the inverter output and MINUS with its substrate pin on
+# the NMOS bulk, both transistors with bulk on source or drain and the two bulks apart, drain on the output, one gate net apart from the output, MINUS and the
+# bulks, and no negative capacitor or resistor.
+# Report the crash as known instead of failing, and say so when a fixed Magic passes.
 # see issue: https://github.com/RTimothyEdwards/magic/issues/612
-echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag (known Magic crash)" >> "$LOG"
+echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag and invmom.mag (known Magic crash)" >> "$LOG"
 "$SAK" -m 3 -w "$W/mom/m3" "$D/momh.mag" > "$W/mom/m3.out" 2>&1
 rc=$?
-cat "$W/mom/m3.out" >> "$LOG"
-if [ "$rc" -eq 0 ] && grep -q '^X0 .* cap_cmomf ' "$W/mom/m3/momh.pex.spice"; then
+"$SAK" -m 3 -w "$W/mom/m3inv" "$D/invmom.mag" > "$W/mom/m3inv.out" 2>&1
+rcinv=$?
+cat "$W/mom/m3.out" "$W/mom/m3inv.out" >> "$LOG"
+NLINV=$W/mom/m3inv/invmom.pex.spice
+if [ "$rc" -eq 0 ] && [ "$rcinv" -eq 0 ] && grep -q '^X0 .* cap_cmomf ' "$W/mom/m3/momh.pex.spice" && grep -q '^X0 .* cap_cmomf ' "$NLINV" && \
+        awk '$NF == "cap_cmomf_UHRM2R" { n++; if ($2 != "PLUS" || $3 != "MINUS") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' "$W/mom/m3/momh.pex.spice" && \
+        awk '$NF == "cap_cmomf_UHRM2R" { nc++; c1 = $2; c2 = $3; cs = $4 }
+             $6 ~ /^sg13_lv_[np]mos$/ { t = substr($6, 9, 1); nt[t]++; g[t] = $3; b[t] = $5
+                 if ($2 == $5) d[t] = $4; else if ($4 == $5) d[t] = $2; else bad = 1 }
+             $1 ~ /^[CcRr]/ && $4 ~ /^-/ { bad = 1 }
+             END { y = "^xinv[.]Y([.]|$)"
+                   exit (!bad && nc == 1 && nt["n"] == 1 && nt["p"] == 1 && c2 == "MINUS" && cs == b["n"] && b["n"] != b["p"] && c1 ~ y && d["n"] ~ y && d["p"] ~ y &&
+                         g["n"] == g["p"] && g["n"] != b["n"] && g["n"] != b["p"] && g["n"] !~ y && g["n"] != c2) ? 0 : 1 }' "$NLINV"; then
     PASS=$((PASS+1))
     # worth surfacing on the console: the known-issue handling can now be removed
-    echo "[INFO] cmos5l: -m 3 keeps the cap_cmomf, Magic got fixed (RTimothyEdwards/magic#612)."
-elif [ "$rc" -eq 1 ] && grep -q 'RTimothyEdwards/magic#612' "$W/mom/m3.out"; then
+    echo "[INFO] cmos5l: -m 3 keeps the cap_cmomf with a correct substrate net, Magic got fixed (RTimothyEdwards/magic#612)."
+elif [ "$rc" -eq 1 ] && [ "$rcinv" -eq 1 ] && grep -q 'device cell <cap_cmomf_UHRM2R>.*RTimothyEdwards/magic#612' "$W/mom/m3.out" && \
+        grep -q 'device cell <cap_cmomf_UHRM2R>.*RTimothyEdwards/magic#612' "$W/mom/m3inv.out"; then
     KNOWN=$((KNOWN+1))
     report "[KNOWN] cmos5l: -m 3 of a MoM capacitor crashes Magic (RTimothyEdwards/magic#612, not counted as failure)" 0
 else
     FAIL=$((FAIL+1))
-    report "[FAIL] cmos5l: -m 3 MoM capacitor momh.mag (exit $rc, expected 0 with the cap_cmomf or the known Magic crash)" 1
+    report "[FAIL] cmos5l: -m 3 MoM capacitor (exit $rc and $rcinv, expected 0 with the cap_cmomf kept and connected, the inverter intact and no negative capacitor or resistor, or the known Magic crash)" 1
 fi
+# a Magic that dies by a signal in -m 3 while it extracts a cell that was not kept (an out-of-memory kill, say) is not blamed on magic#612, even after it extracted
+# a kept cell, and the failed run leaves no netlist, also none of an earlier run
+mkdir -p "$W/killbin" "$W/kill"
+printf '#!/bin/sh\necho "sak-pex: device cells kept: cap_cmomf_UHRM2R"\necho "Processing cell cap_cmomf_UHRM2R for resistance extraction."\necho "Processing cell %s for resistance extraction."\nkill -KILL $$\n' "$CELL" > "$W/killbin/magic"
+chmod +x "$W/killbin/magic"
+echo "* netlist of an earlier run" > "$W/kill/$CELL.pex.spice"
+check "cmos5l: -m 3 killed Magic is no magic#612" 0 bash -c "PATH='$W/killbin':\$PATH '$SAK' -m 3 -w '$W/kill' '$D/$CELL.gds' > '$W/kill.out' 2>&1; [ \$? -eq 1 ] && grep -q 'No PEX netlist produced' '$W/kill.out' && ! grep -q 'magic#612' '$W/kill.out' && [ ! -f '$W/kill/$CELL.pex.spice' ]"
 # the capacitor cell itself as the top cell is flattened as before
 check "cmos5l: capacitor cell as the top cell" 0 "$SAK" -w "$W/mom/top" "$D/cap_cmomf_UHRM2R.mag"
 check "cmos5l: top cell gives its coupling"    0 grep -q '^C0 c1 c2 ' "$W/mom/top/cap_cmomf_UHRM2R.pex.spice"
