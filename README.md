@@ -249,6 +249,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 
 - [abc](https://github.com/berkeley-abc/abc) sequential logic synthesis and formal verification
 - [amaranth](https://github.com/amaranth-lang/amaranth) a Python-based HDL tool chain
+- [apicula](https://github.com/YosysHQ/apicula) bitstream tools for Gowin FPGAs, providing `gowin_pack`
 - [asap7](https://github.com/The-OpenROAD-Project/asap7) ASU and Arm Research 7 nm FinFET predictive PDK (not manufacturable) with the 7.5-track standard cells `asap7sc7p5t`
 - [cace](https://github.com/efabless/cace) a Python-based circuit automatic characterization engine
 - [charlib](https://github.com/stineje/CharLib) a characterization library for standard cells
@@ -292,7 +293,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
-- [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`) and Lattice ECP5 (`nextpnr-ecp5`)
+- [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
 - [ngspice](http://ngspice.sourceforge.net) SPICE analog and mixed-signal simulator, with OSDI support
 - [ngspyce](https://github.com/ignamv/ngspyce) Python bindings for `ngspice`
 - [nvc](https://github.com/nickg/nvc) VHDL simulator and compiler
@@ -307,6 +308,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [padring](https://github.com/donn/padring) padring generation tool
 - [palace](https://github.com/awslabs/palace) 3D finite element solver for computational electromagnetics
 - [prep-ic](https://github.com/iic-jku/prep-ic) plans the pad ring, pinout and early floorplan of an IC and exports the LibreLane pad ring files
+- [prjpeppercorn](https://github.com/YosysHQ/prjpeppercorn) bitstream tools for Cologne Chip GateMate FPGAs, providing `gmpack`
 - [prjtrellis](https://github.com/YosysHQ/prjtrellis) bitstream tools and database for Lattice ECP5 FPGAs, providing `ecppack`
 - [pulp-tools](https://github.com/pulp-platform/pulp) PULP platform tools consisting of [bender](https://github.com/pulp-platform/bender), [verible](https://github.com/chipsalliance/verible), and [sv2v](https://github.com/zachjs/sv2v)
 - [pygmid](https://github.com/dreoilin/pygmid) Python version of the gm/Id starter kit from Boris Murmann

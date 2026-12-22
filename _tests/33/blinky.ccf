@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# GateMate CCGM1A1, pins taken from the GateMate evaluation board.
+
+Net "clk" Loc = "IO_SB_A8";
+Net "led" Loc = "IO_EB_B1";

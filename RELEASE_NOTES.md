@@ -12,6 +12,7 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] `start_enroot.sh`, which starts the shell, X11, VNC and JupyterLab modes with [enroot](https://github.com/NVIDIA/enroot), without Docker or Podman (see README section 5.3)
 * [Adding] the container variables `IIC_OSIC_TOOLS_LOCALHOST_ONLY`, which binds VNC, noVNC and JupyterLab to localhost, and `JUPYTER_TOKEN`, which protects JupyterLab
 * [Adding] [`romgen`](https://github.com/iic-jku/romgen), which generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane (alpha version, not proven in silicon)
+* [Adding] FPGA place-and-route for Cologne Chip GateMate and Gowin with `nextpnr-himbaechel`, and their bitstream tools `gmpack` and `gowin_pack` (issue #563)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.0rc2` with the OpenROAD of LibreLane's own fork (`26.4.post5`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
