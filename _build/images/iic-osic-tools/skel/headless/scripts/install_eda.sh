@@ -73,11 +73,11 @@ pip3 install $PIP_FLAGS \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
-	kpex==0.15.0 \
+	kpex==0.16.3 \
 	kpex-plugin-elmer==0.3.1 \
-	kpex-plugin-gmsh==0.3.1 \
-	kpex-plugin-kqcircuits==0.4.0 \
-	kpex-plugin-palace==0.4.1 \
+	kpex-plugin-gmsh==0.4.1 \
+	kpex-plugin-kqcircuits==0.5.0 \
+	kpex-plugin-palace==0.5.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.0rc2 \
