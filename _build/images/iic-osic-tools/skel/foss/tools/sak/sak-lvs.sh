@@ -717,12 +717,13 @@ fi
 
 # extract the SPICE netlist from schematic (for Magic+Netgen)
 # -----------------------------------------------------------
+# local_netlist_dir 0: the TR-1um xschemrc sets it to 1, which makes xschem ignore netlist_dir (here and for the CDL netlist below).
 
 if [ "$RUN_MAGIC" -eq 1 ] && [ "$VERILOG_MODE" -eq 0 ]; then
 	if [ "$SPICE_MODE" -eq 0 ]; then
 		echo "[INFO] Extracting SPICE netlist from schematic <$CELL_SCH>..."
 		RESDIR_TCL=$(printf '%s' "$RESDIR" | sed 's/[][\\$"]/\\&/g')
-		XSCHEMTCL="set spiceprefix 1; set lvs_netlist 0; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_magic.spice; xschem netlist"
+		XSCHEMTCL="set spiceprefix 1; set lvs_netlist 0; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set local_netlist_dir 0; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_magic.spice; xschem netlist"
 		xschem -s -r -x -q \
 			--rcfile "$PDK_ROOT/$PDK/libs.tech/xschem/xschemrc" \
 			--command "$XSCHEMTCL" \
@@ -764,7 +765,7 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 		echo "[INFO] Extracting CDL netlist from schematic <$CELL_SCH>..."
 		[ -f "$NETLIST_KLAYOUT" ] && rm -f "$NETLIST_KLAYOUT"
 		RESDIR_TCL=$(printf '%s' "$RESDIR" | sed 's/[][\\$"]/\\&/g')
-		XSCHEMTCL_KLAYOUT="set spiceprefix 1; set lvs_netlist 1; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_klayout.cdl; xschem netlist"
+		XSCHEMTCL_KLAYOUT="set spiceprefix 1; set lvs_netlist 1; set top_is_subckt 1; set lvs_ignore 1; set ev_precision 5; set local_netlist_dir 0; set netlist_dir \"$RESDIR_TCL\"; xschem set netlist_name ${FBASENAME}_klayout.cdl; xschem netlist"
 		xschem -s -r -x -q \
 			--rcfile "$PDK_ROOT/$PDK/libs.tech/xschem/xschemrc" \
 			--command "$XSCHEMTCL_KLAYOUT" \

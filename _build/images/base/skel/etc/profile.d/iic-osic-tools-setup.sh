@@ -153,8 +153,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
         # digital-only PDK without SPICE models
         ics55) unset SPICE_USERINIT_DIR ;;
-        # no ngspice init file, the models are in libs.tech/spice/models
-        TR-1um) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning

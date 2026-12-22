@@ -15,6 +15,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.0rc2` with the OpenROAD of LibreLane's own fork (`26.4.post5`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
+* [Update] `TR-1um`: upstream moved the ngspice models from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines with the old path. The PDK now has a `.spiceinit`, which `sak-pdk TR-1um` selects, and its `xschemrc` writes netlists to `simulation/` next to the schematic
 * [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
 * [Fix] `ngspice` BSIM4 (4.5 to 4.8) applies the STI stress (`sa`, `sb`) and well-proximity mobility of a device again, which the `mulu0` multiplier of `ngspice-47` overwrote for every device, with or without `mulu0` (backport of the upstream fix, issue #546)
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit, which happened without a message depending on the memory contents (issue #549)
