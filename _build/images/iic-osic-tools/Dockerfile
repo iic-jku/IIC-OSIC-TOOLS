@@ -41,6 +41,7 @@ ARG TOOL_IMAGE_QFLOW="registry.iic.jku.at:5000/iic-osic-tools:tool-qflow-latest"
 ARG TOOL_IMAGE_QUCS_S="registry.iic.jku.at:5000/iic-osic-tools:tool-qucs-s-latest"
 ARG TOOL_IMAGE_RFTOOLKIT="registry.iic.jku.at:5000/iic-osic-tools:tool-rftoolkit-latest"
 ARG TOOL_IMAGE_RISCV_GNU_TOOLCHAIN="registry.iic.jku.at:5000/iic-osic-tools:tool-riscv-gnu-toolchain-latest"
+ARG TOOL_IMAGE_SBY_SOLVERS="registry.iic.jku.at:5000/iic-osic-tools:tool-sby-solvers-latest"
 ARG TOOL_IMAGE_SLANG="registry.iic.jku.at:5000/iic-osic-tools:tool-slang-latest"
 ARG TOOL_IMAGE_SLANG_YOSYS_PLUGIN="registry.iic.jku.at:5000/iic-osic-tools:tool-slang-yosys-plugin-latest"
 ARG TOOL_IMAGE_SPICEBIND="registry.iic.jku.at:5000/iic-osic-tools:tool-spicebind-latest"
@@ -94,6 +95,7 @@ FROM ${TOOL_IMAGE_QFLOW} AS qflow
 FROM ${TOOL_IMAGE_QUCS_S} AS qucs-s
 FROM ${TOOL_IMAGE_RFTOOLKIT} AS rftoolkit
 FROM ${TOOL_IMAGE_RISCV_GNU_TOOLCHAIN} AS riscv-gnu-toolchain
+FROM ${TOOL_IMAGE_SBY_SOLVERS} AS sby-solvers
 FROM ${TOOL_IMAGE_SLANG} AS slang
 FROM ${TOOL_IMAGE_SLANG_YOSYS_PLUGIN} AS slang-yosys-plugin
 FROM ${TOOL_IMAGE_SPICEBIND} AS spicebind
@@ -158,6 +160,7 @@ COPY --link --from=qflow                        ${TOOLS}/qflow                  
 COPY --link --from=qucs-s                       ${TOOLS}/qucs-s                 ${TOOLS}/qucs-s/
 COPY --link --from=rftoolkit                    ${TOOLS}/rftoolkit              ${TOOLS}/rftoolkit/
 COPY --link --from=riscv-gnu-toolchain          ${TOOLS}/riscv-gnu-toolchain    ${TOOLS}/riscv-gnu-toolchain/
+COPY --link --from=sby-solvers                  ${TOOLS}/sby-solvers            ${TOOLS}/sby-solvers/
 COPY --link --from=slang                        ${TOOLS}/slang                  ${TOOLS}/slang/
 COPY --link --from=slang-yosys-plugin           ${TOOLS}/slang-yosys-plugin     ${TOOLS}/slang-yosys-plugin/
 COPY --link --from=spicebind                    ${TOOLS}/spicebind              ${TOOLS}/spicebind/

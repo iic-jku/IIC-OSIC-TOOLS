@@ -546,6 +546,20 @@ target "riscv-gnu-toolchain" {
   cache-to   = cache_to("riscv-gnu-toolchain")
 }
 
+target "sby-solvers" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/sby-solvers/Dockerfile"
+  tags       = [img("tool-sby-solvers-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("sby-solvers")
+  cache-to   = cache_to("sby-solvers")
+}
+
 target "slang" {
   inherits   = ["base-tool"]
   dockerfile = "images/slang/Dockerfile"
@@ -944,6 +958,7 @@ target "image-full" {
     "ctx-qucs-s"               = tooldep("qucs-s")
     "ctx-rftoolkit"            = tooldep("rftoolkit")
     "ctx-riscv-gnu-toolchain"  = tooldep("riscv-gnu-toolchain")
+    "ctx-sby-solvers"          = tooldep("sby-solvers")
     "ctx-slang"                = tooldep("slang")
     "ctx-slang-yosys-plugin"   = tooldep("slang-yosys-plugin")
     "ctx-spicebind"            = tooldep("spicebind")
@@ -999,6 +1014,7 @@ target "image-full" {
     TOOL_IMAGE_QUCS_S              = "ctx-qucs-s"
     TOOL_IMAGE_RFTOOLKIT           = "ctx-rftoolkit"
     TOOL_IMAGE_RISCV_GNU_TOOLCHAIN = "ctx-riscv-gnu-toolchain"
+    TOOL_IMAGE_SBY_SOLVERS         = "ctx-sby-solvers"
     TOOL_IMAGE_SLANG               = "ctx-slang"
     TOOL_IMAGE_SLANG_YOSYS_PLUGIN  = "ctx-slang-yosys-plugin"
     TOOL_IMAGE_SPICEBIND           = "ctx-spicebind"
@@ -1071,6 +1087,7 @@ group "tools" {
     "qucs-s",
     "rftoolkit",
     "riscv-gnu-toolchain",
+    "sby-solvers",
     "slang",
     "slang-yosys-plugin",
     "spicebind",
@@ -1127,6 +1144,7 @@ group "tools-level-1" {
     "qucs-s",
     "rftoolkit",
     "riscv-gnu-toolchain",
+    "sby-solvers",
     "slang",
     "surelog",
     "surfer",

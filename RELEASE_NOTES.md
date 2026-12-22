@@ -13,6 +13,8 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] the container variables `IIC_OSIC_TOOLS_LOCALHOST_ONLY`, which binds VNC, noVNC and JupyterLab to localhost, and `JUPYTER_TOKEN`, which protects JupyterLab
 * [Adding] [`romgen`](https://github.com/iic-jku/romgen), which generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane (alpha version, not proven in silicon)
 * [Adding] FPGA place-and-route for Cologne Chip GateMate and Gowin with `nextpnr-himbaechel`, and their bitstream tools `gmpack` and `gowin_pack` (issue #563)
+* [Adding] solvers for `sby`: `bitwuzla` and `z3` for the engine `smtbmc`, and `rIC3` for the engines `aiger` and `btor`, which had no solver (issue #567)
+* [Adding] the `cocotb` libraries `cocotbext-axi` (AXI, AXI-Lite, AXI-Stream and APB models) and `cocotb-coverage` (functional coverage and constrained random, issue #567)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.0rc2` with the OpenROAD of LibreLane's own fork (`26.4.post5`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
@@ -24,7 +26,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to the VNC server of its own session
 * [Fix] `sak-run-summary.py` reports a LibreLane run as not finished (exit 1) when it was stopped with `--to` or `--reproducible`, or its last `--last-run` session did not reach its end, instead of as finished or as an unsupported LibreLane version (issue #558)
-* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network) and 88 (`romgen`)
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`) and 90 (`cocotbext-axi` and `cocotb-coverage`)
 
 ## 2026.12
 

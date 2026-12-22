@@ -13,6 +13,12 @@
 - name: bender
   repo: https://github.com/pulp-platform/bender.git
   commit: e80020910fc91fd223dd64a240fd3bd5fb607b9d
+- name: bitwuzla
+  repo: https://github.com/bitwuzla/bitwuzla.git
+  commit: 0.11.1
+- name: btor2tools
+  repo: https://github.com/hwmcc/btor2tools.git
+  commit: 1.0.4
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
   commit: 65356c1c8fcfc6656b71681be549f59706ea65b5
@@ -146,6 +152,9 @@
 - name: rftk-linalgebra
   repo: https://github.com/iic-jku/LinAlgebra.git
   commit: 4da8bf29cb004239ba8152bd6afd4b1f7e8a2821
+- name: ric3
+  repo: https://github.com/gipsyh/rIC3.git
+  commit: v1.5.2
 - name: riscv-gnu-toolchain
   repo: https://github.com/riscv-collab/riscv-gnu-toolchain.git
   commit: 2026.12.18
@@ -222,3 +231,6 @@
 - name: yosys-sby
   repo: https://github.com/YosysHQ/sby.git
   commit: v0.72
+- name: z3
+  repo: https://github.com/Z3Prover/z3.git
+  commit: z3-5.5.0
