@@ -1,0 +1,21 @@
+magic
+tech ihp-sg13cmos5l
+timestamp 1797939715
+<< checkpaint >>
+rect -766 1501 1266 1515
+rect -1001 1266 1501 1501
+rect -1015 -766 1501 1266
+rect -1001 -1001 1501 -766
+<< metal4 >>
+rect 235 484 265 514
+rect -14 235 16 265
+use cap_cmomf_UHRM2R  xc1
+timestamp 1797939715
+transform 1 0 0 0 1 0
+box 0 0 500 500
+<< labels >>
+rlabel metal4 -14 235 16 265 0 PLUS
+port 1 nsew
+rlabel metal4 235 484 265 514 0 MINUS
+port 2 nsew
+<< end >>

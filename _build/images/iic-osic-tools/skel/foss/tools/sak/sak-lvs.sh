@@ -942,9 +942,19 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 	# Note 2: This assumes the loaded top cell is named exactly "$TOPCELL". When using -l/-c with a layout whose internal cellname differs, the delete/rename below would not match that cell.
 	# Note 3: The flatten is skipped in Verilog mode to preserve hierarchical standard-cell matching: a full flatten would force netgen to flatten the schematic side too, which is slow on large digital designs and loses subcell error localization.
 	# Note 4: -H skips it as well. Netgen then compares cell by cell, which a chip of several hundred thousand devices needs to finish.
+	# Note 5: A cell whose "device" property names a device type (the MoM capacitors of ihp-sg13cmos5l) extracts as one device, which a plain flatten dissolves.
+	# So every other cell gets the property "flatten" and flatten -doproperty flattens only those. The top cell is always flattened, and a "device primitive" cell (sky130A cap_vpp, gf180mcuD bipolars) too, as Magic would write it with one pin per label.
+	# A cell is made writeable first, since Magic drops a property on a read-only cell (a PDK library cell, a .mag locked by another Magic). expand all reads every cell of a .mag view, so that the loop sees all their properties.
 	if [ "$VERILOG_MODE" -eq 0 ] && [ "$HIER" -eq 0 ]; then
 		{
-			echo "flatten ${TOPCELL}_flat"
+			echo "expand all"
+			echo "foreach _c [cellname list allcells] {"
+			echo "    set _d [lsearch -inline -index 0 -exact [cellname property \$_c] device]"
+			echo "    if {\$_d ne \"\" && ![string match primitive* [lindex \$_d 1]] && \$_c ne {${TOPCELL}}} continue"
+			echo "    cellname writeable \$_c true"
+			echo "    cellname property \$_c flatten true"
+			echo "}"
+			echo "flatten -doproperty ${TOPCELL}_flat"
 			echo "load ${TOPCELL}_flat"
 			echo "cellname delete ${TOPCELL}"
 			echo "cellname rename ${TOPCELL}_flat ${TOPCELL}"

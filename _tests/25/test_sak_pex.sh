@@ -44,6 +44,7 @@ fi
 
 PASS=0
 FAIL=0
+KNOWN=0
 
 # All tests of the suite run in parallel and share one console, so a test may
 # only report its verdict there. Per-case results go into the log; set
@@ -145,6 +146,9 @@ check "ihp: -n renames the subcircuit"     0 "$SAK" -n my_inv_pex -w "$W" "$D/$C
 check "ihp: .subckt is my_inv_pex"         0 bash -c "grep -qi '^\.subckt my_inv_pex ' '$NL'"
 check "ihp: -s 0 -n combined"              0 "$SAK" -s 0 -n my_inv_pex -w "$W" "$D/$CELL.gds"
 check "ihp: -s 0 -n has no wrapper"        0 bash -c "! grep -qi '^\.subckt' '$NL'"
+# ext2spice writes a cell name that does not start with a letter with an "x" in front
+check "ihp: -s 0 -n with a leading digit"  0 "$SAK" -s 0 -n 2inv -w "$W" "$D/$CELL.gds"
+check "ihp: -s 0 -n 2inv has no wrapper"   0 bash -c "grep -q '^X0 ' '$NL' && ! grep -qi '^\.\(subckt\|ends\)' '$NL'"
 
 # input variants
 check "ihp: MAG input"                     0 "$SAK" -w "$W" "$D/$CELL.mag"
@@ -211,6 +215,35 @@ check "cmos5l: default (C-coupled) GDS"    0 "$SAK" -w "$W" "$D/$CELL.gds"
 check "cmos5l: netlist has .subckt"        0 bash -c "grep -qi '^\.subckt $CELL ' '$W/$CELL.pex.spice'"
 check "cmos5l: -m 3 full-RC"               0 "$SAK" -m 3 -w "$W" "$D/$CELL.gds"
 
+# cap_cmomf: the cell with the "device" property stays a subcircuit in every mode (see test 23), and -s 0 drops only the wrapper of the PEX cell.
+for m in 1 2; do
+    check "cmos5l: -m $m MoM capacitor momh.mag"   0 "$SAK" -m $m -w "$W/mom/m$m" "$D/momh.mag"
+    check "cmos5l: -m $m keeps the cap_cmomf"      0 grep -q '^X0 .* cap_cmomf ' "$W/mom/m$m/momh.pex.spice"
+done
+# KNOWN ISSUE: Magic 8.3.718 and older crash in the resistance extraction of a cell with a "device" property, so -m 3 of momh.mag ends without a netlist,
+# and sak-pex.sh names the cause. Report this as known instead of failing, and say so when a fixed Magic keeps the capacitor.
+# see issue: https://github.com/RTimothyEdwards/magic/issues/612
+echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag (known Magic crash)" >> "$LOG"
+"$SAK" -m 3 -w "$W/mom/m3" "$D/momh.mag" > "$W/mom/m3.out" 2>&1
+rc=$?
+cat "$W/mom/m3.out" >> "$LOG"
+if [ "$rc" -eq 0 ] && grep -q '^X0 .* cap_cmomf ' "$W/mom/m3/momh.pex.spice"; then
+    PASS=$((PASS+1))
+    # worth surfacing on the console: the known-issue handling can now be removed
+    echo "[INFO] cmos5l: -m 3 keeps the cap_cmomf, Magic got fixed (RTimothyEdwards/magic#612)."
+elif [ "$rc" -eq 1 ] && grep -q 'RTimothyEdwards/magic#612' "$W/mom/m3.out"; then
+    KNOWN=$((KNOWN+1))
+    report "[KNOWN] cmos5l: -m 3 of a MoM capacitor crashes Magic (RTimothyEdwards/magic#612, not counted as failure)" 0
+else
+    FAIL=$((FAIL+1))
+    report "[FAIL] cmos5l: -m 3 MoM capacitor momh.mag (exit $rc, expected 0 with the cap_cmomf or the known Magic crash)" 1
+fi
+# the capacitor cell itself as the top cell is flattened as before
+check "cmos5l: capacitor cell as the top cell" 0 "$SAK" -w "$W/mom/top" "$D/cap_cmomf_UHRM2R.mag"
+check "cmos5l: top cell gives its coupling"    0 grep -q '^C0 c1 c2 ' "$W/mom/top/cap_cmomf_UHRM2R.pex.spice"
+check "cmos5l: -s 0 MoM capacitor mom.mag"      0 "$SAK" -s 0 -w "$W/mom" "$D/mom.mag"
+check "cmos5l: -s 0 keeps the capacitor cell"   0 bash -c "grep -q '^X0 .* cap_cmomf ' '$W/mom/mom.pex.spice' && grep -qi '^\.subckt cap_cmomf_' '$W/mom/mom.pex.spice' && ! grep -qi '^\.subckt mom ' '$W/mom/mom.pex.spice' && [ \$(grep -ci '^\.ends' '$W/mom/mom.pex.spice') -eq 1 ]"
+
 # ============================================================================
 # gf180mcuD
 # ============================================================================
@@ -225,6 +258,10 @@ mkdir -p "$W"
 
 check "gf180: default (C-coupled) GDS"     0 "$SAK" -w "$W" "$D/$CELL.gds"
 check "gf180: netlist has .subckt"         0 bash -c "grep -qi '^\.subckt $CELL ' '$W/$CELL.pex.spice'"
+
+# npn_05p00x05p00 is a library cell with the property "device primitive" that labels its four pins twelve times. The flat mode extracts it from its layers, a kept cell would give a call of the four-pin model with twelve pins.
+check "gf180: npn library cell npnt.mag"   0 "$SAK" -w "$W/npn" "$D/npnt.mag"
+check "gf180: npn stays a four-pin call"   0 bash -c "grep -q '^X0 C B E S npn_05p00x05p00\$' '$W/npn/npnt.pex.spice' && [ \$(grep -c 'npn_05p00x05p00' '$W/npn/npnt.pex.spice') -eq 1 ]"
 
 # ============================================================================
 # sky130A
@@ -328,6 +365,12 @@ check "kpex ihp: -d run leaves no run dir"    0 bash -c "head -1 '$NL' | grep -q
 # substrate tie (-g)
 SNL=$W/subtie.pex.spice
 check "kpex ihp: subtie test cell made"       0 bash -c "[ -s '$SUBTIE' ]"
+
+# the Magic engine wraps the port list of subtie onto "+" lines too, and -s 0 has to drop them with the .subckt line
+check "ihp: Magic wraps the subtie port list"  0 bash -c "'$SAK' -w '$W/magic_s1' '$SUBTIE' && grep -q '^+' '$W/magic_s1/subtie.pex.spice'"
+check "ihp: -s 0 on a port list with + lines" 0 "$SAK" -s 0 -w "$W/magic_s0" "$SUBTIE"
+check "ihp: -s 0 drops the + lines too"       0 bash -c "grep -q '^C0 ' '$W/magic_s0/subtie.pex.spice' && ! grep -qiE '^(\+|\.subckt|\.ends)' '$W/magic_s0/subtie.pex.spice'"
+
 check "kpex ihp: subtie -m 3 -n (tie to VSS)" 0 "$SAK" -k -m 3 -n subtie_pex -w "$W" "$SUBTIE"
 check "kpex ihp: tied port list on one line"  0 bash -c "grep -q '^\.SUBCKT subtie_pex .*a_long_wire_name_8 .*VSS' '$SNL' && ! grep -q '^+' '$SNL'"
 check "kpex ihp: no sub! left"                0 bash -c "grep -q 'created by KPEX' '$SNL' && ! grep -v '^\*' '$SNL' | grep -q 'sub!'"
@@ -431,6 +474,6 @@ if [ "$FAIL" -ne 0 ]; then
     echo "[ERROR] Test <sak-pex.sh regression> FAILED! $PASS passed, $FAIL failed. Check the log file $LOG for details."
     exit 1
 else
-    echo "[INFO] Test <sak-pex.sh regression> passed ($PASS checks)."
+    echo "[INFO] Test <sak-pex.sh regression> passed ($PASS checks, $KNOWN known issue(s))."
     exit 0
 fi

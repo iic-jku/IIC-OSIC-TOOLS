@@ -1,0 +1,21 @@
+magic
+tech ihp-sg13cmos5l
+timestamp 1797939715
+<< checkpaint >>
+rect -581 1515 1481 1530
+rect -1001 1281 1701 1515
+rect -1016 -781 1701 1281
+rect -1001 -1001 1701 -781
+<< metal4 >>
+rect 420 469 480 529
+rect -15 220 45 280
+use mommid  xmid
+timestamp 1797939715
+transform 1 0 200 0 1 0
+box -200 0 500 514
+<< labels >>
+rlabel metal4 -15 220 45 280 0 PLUS
+port 1 nsew
+rlabel metal4 420 469 480 529 0 MINUS
+port 2 nsew
+<< end >>

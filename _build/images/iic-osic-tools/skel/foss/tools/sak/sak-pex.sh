@@ -628,10 +628,23 @@ else
 	} >> "$EXT_SCRIPT"
 fi
 
-# the layout is flattened so the PEX netlist is flat, the flat copy gets the PEX subcircuit name
+# the layout is flattened so the PEX netlist is flat, the flat copy gets the PEX subcircuit name.
+# A cell whose "device" property names a device type (the MoM capacitors of ihp-sg13cmos5l) extracts as one device, which a plain flatten dissolves.
+# So every other cell gets the property "flatten" and flatten -doproperty flattens only those, which leaves these device cells as the only subcircuits of the netlist.
+# Magic extracts no capacitance from the shapes of a device cell to the substrate, so the netlist has the device but not the capacitance of its plates to the substrate.
+# The top cell is always flattened, and a "device primitive" cell (sky130A cap_vpp, gf180mcuD bipolars) too, as Magic would write it with one pin per label.
+# A cell is made writeable first, since Magic drops a property on a read-only cell (a PDK library cell, a .mag locked by another Magic).
+# expand all reads every cell of a .mag view, so that the loop sees all their properties.
 {
 	echo "select top cell"
-	echo "flatten ${CELL_NAME}_flat"
+	echo "expand all"
+	echo "foreach _c [cellname list allcells] {"
+	echo "    set _d [lsearch -inline -index 0 -exact [cellname property \$_c] device]"
+	echo "    if {\$_d ne \"\" && ![string match primitive* [lindex \$_d 1]] && \$_c ne {${CELL_NAME}}} continue"
+	echo "    cellname writeable \$_c true"
+	echo "    cellname property \$_c flatten true"
+	echo "}"
+	echo "flatten -doproperty ${CELL_NAME}_flat"
 	echo "load ${CELL_NAME}_flat"
 	echo "cellname delete ${CELL_NAME}"
 	echo "cellname rename ${CELL_NAME}_flat ${CELL_NAME_PEX}"
@@ -679,11 +692,15 @@ if [ $DEBUG -eq 0 ]; then
 		-rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" \
 		"$EXT_SCRIPT" \
 		> "$PEX_LOG" 2>&1
+	MAGIC_EXIT=$?
 else
-	magic -dnull -noconsole \
+	# sh has no PIPESTATUS, so the exit code of Magic goes through a file
+	MAGIC_EXIT_FILE="$RESDIR/pex_$CELL_NAME.magicexit"
+	{ magic -dnull -noconsole \
 		-rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" \
-		"$EXT_SCRIPT" \
-		2>&1 | tee "$PEX_LOG"
+		"$EXT_SCRIPT"; echo $? > "$MAGIC_EXIT_FILE"; } 2>&1 | tee "$PEX_LOG"
+	MAGIC_EXIT=$(cat "$MAGIC_EXIT_FILE" 2>/dev/null)
+	rm -f "$MAGIC_EXIT_FILE"
 fi
 
 # GDS top cell did not match the file name (marker written by Magic above), report the specific cause instead of the generic error below
@@ -699,6 +716,10 @@ if [ -f "$CELL_MISMATCH_MARKER" ]; then
 fi
 
 if [ ! -f "$NETLIST_PEX.tmp" ]; then
+	# Magic 8.3.715 and 8.3.718 crash in the resistance extraction of a cell with a "device" property (RTimothyEdwards/magic#612)
+	if [ "$EXT_MODE" -eq 3 ] && [ "${MAGIC_EXIT:-0}" -gt 128 ]; then
+		echo "[ERROR] Magic crashed in the full-RC extraction. Magic 8.3.718 and older crash on a cell with a \"device\" property, such as a MoM capacitor of ihp-sg13cmos5l drawn in Magic (RTimothyEdwards/magic#612), use -m 2 for such a layout."
+	fi
 	echo "[ERROR] No PEX netlist produced, see <$PEX_LOG>!"
 	[ -n "$TMP_GDS" ] && rm -f "$TMP_GDS"
 	[ -n "$TMP_MAG_DIR" ] && rm -rf "$TMP_MAG_DIR"
@@ -723,13 +744,25 @@ _flat_search=$(printf '%s' "${CELL_NAME}_flat" | sed 's/[][\.*^$/]/\\&/g')
 _flat_replace=$(printf '%s' "$CELL_NAME_PEX" | sed 's/[&/\]/\\&/g')
 sed -i "s/${_flat_search}/${_flat_replace}/g" "$NETLIST_PEX"
 
-# -s 0: strip the top-level subcircuit wrapper here in the shell. The in-Magic option for this
-# (ext2spice subcircuits top off) is overridden while hierarchical output is on, and turning the
-# hierarchy off changes the extracted parasitics. Removing the two wrapper lines afterwards keeps
-# the netlist content identical to a -s 1 run. The netlist is flat, so exactly one wrapper exists.
+# -s 0: strip the top-level subcircuit wrapper here in the shell. The in-Magic option for this (ext2spice subcircuits top off) is overridden while hierarchical output is on, and turning the hierarchy off changes the extracted parasitics.
+# Removing the wrapper afterwards keeps the netlist content identical to a -s 1 run. Only the wrapper of the PEX cell goes: its .subckt line with the "+" lines that continue its port list, and its .ends.
+# The subcircuits of the device cells the flatten keeps stay, and a cell without ports has no wrapper. ext2spice puts an "x" in front of a cell name that does not start with a letter.
+# The name goes to awk in the environment, as awk -v would interpret backslashes in it.
 if [ "$SUBCIRCUIT" -eq 0 ]; then
-	sed -i '/^\.subckt[[:space:]]/Id' "$NETLIST_PEX"
-	sed -i '/^\.ends/Id' "$NETLIST_PEX"
+	if ! PEX_TOP="$CELL_NAME_PEX" awk '
+		BEGIN { top = tolower(ENVIRON["PEX_TOP"]); if (top !~ /^[a-z]/) top = "x" top }
+		state == 0 && tolower($1) == ".subckt" && tolower($2) == top { state = 1; next }
+		state == 1 && /^\+/ { next }
+		state == 1 { state = 2 }
+		state == 2 && tolower($1) == ".ends" { state = 3; next }
+		{ print }
+		END { if (state == 1 || state == 2) exit 1 }
+	' "$NETLIST_PEX" > "$NETLIST_PEX.tmp"; then
+		echo "[ERROR] -s 0 found the .subckt line of <$CELL_NAME_PEX> in <$NETLIST_PEX> but no .ends, the netlist keeps its wrapper."
+		rm -f "$NETLIST_PEX.tmp"
+		exit $ERR_GENERAL
+	fi
+	mv "$NETLIST_PEX.tmp" "$NETLIST_PEX"
 fi
 
 # cleanup
