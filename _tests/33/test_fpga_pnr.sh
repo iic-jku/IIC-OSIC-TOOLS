@@ -3,9 +3,9 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test the FPGA place-and-route flows: synthesize the same blinky for the two
-# supported FPGA families (Lattice iCE40 and Lattice ECP5) and check that a
-# bitstream comes out of each.
+# Test the FPGA place-and-route flows: synthesize the same blinky for the
+# supported FPGA families (Lattice iCE40, Lattice ECP5, Cologne Chip GateMate
+# and Gowin) and check that a bitstream comes out of each.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -58,6 +58,26 @@ run_step ecp5-synth ecp5.json \
         --json "$WORKDIR/ecp5.json" --lpf "$DIR/blinky.lpf" --textcfg "$WORKDIR/ecp5.config" \
  && run_step ecp5-pack ecp5.bit \
     ecppack "$WORKDIR/ecp5.config" "$WORKDIR/ecp5.bit" --compress
+
+# Cologne Chip GateMate: yosys -> nextpnr-himbaechel -> gmpack
+# ------------------------------------------------------------
+run_step gatemate-synth gatemate.json \
+    yosys -p "synth_gatemate -top blinky -luttree -nomx8; write_json $WORKDIR/gatemate.json" "$DIR/blinky.v" \
+ && run_step gatemate-pnr gatemate.config \
+    nextpnr-himbaechel --device CCGM1A1 --json "$WORKDIR/gatemate.json" \
+        --vopt ccf="$DIR/blinky.ccf" --vopt out="$WORKDIR/gatemate.config" \
+ && run_step gatemate-pack gatemate.bit \
+    gmpack "$WORKDIR/gatemate.config" "$WORKDIR/gatemate.bit"
+
+# Gowin: yosys -> nextpnr-himbaechel -> gowin_pack
+# ------------------------------------------------
+run_step gowin-synth gowin.json \
+    yosys -p "synth_gowin -top blinky -family gw1n; write_json $WORKDIR/gowin.json" "$DIR/blinky.v" \
+ && run_step gowin-pnr gowin_pnr.json \
+    nextpnr-himbaechel --device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C \
+        --json "$WORKDIR/gowin.json" --vopt cst="$DIR/blinky.cst" --write "$WORKDIR/gowin_pnr.json" \
+ && run_step gowin-pack gowin.fs \
+    gowin_pack -d GW1N-9C -o "$WORKDIR/gowin.fs" "$WORKDIR/gowin_pnr.json"
 
 if [ $ERROR -eq 1 ]; then
     echo "[ERROR] Test <FPGA place-and-route flows> FAILED."

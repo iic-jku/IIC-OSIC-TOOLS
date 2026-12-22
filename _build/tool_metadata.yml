@@ -1,3 +1,6 @@
+- name: apicula
+  repo: https://github.com/YosysHQ/apicula.git
+  commit: '0.36'
 - name: asap7_for_klayout
   repo: https://github.com/laurentc2/ASAP7_for_KLayout.git
   commit: ef77f080381cab3993428492a3dcb41044c3f518
@@ -119,6 +122,9 @@
 - name: palace
   repo: https://github.com/awslabs/palace.git
   commit: a045bd98d69ff4b23d9d21b902ce817474bdbef7
+- name: prjpeppercorn
+  repo: https://github.com/YosysHQ/prjpeppercorn.git
+  commit: 94b7d3f8b92e49ff820b752d6cb90ad8e426ccc5
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 8e1feb3a8f8740962c409f85dc2e90bc2b178306
