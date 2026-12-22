@@ -251,12 +251,16 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [amaranth](https://github.com/amaranth-lang/amaranth) a Python-based HDL tool chain
 - [apicula](https://github.com/YosysHQ/apicula) bitstream tools for Gowin FPGAs, providing `gowin_pack`
 - [asap7](https://github.com/The-OpenROAD-Project/asap7) ASU and Arm Research 7 nm FinFET predictive PDK (not manufacturable) with the 7.5-track standard cells `asap7sc7p5t`
+- [bitwuzla](https://github.com/bitwuzla/bitwuzla) SMT solver for bit-vectors, floating-point numbers and arrays, for `sby` (engine `smtbmc bitwuzla`)
+- [btor2tools](https://github.com/hwmcc/btor2tools) simulator `btorsim` for BTOR2 models, writes the traces of the `sby` engine `btor`
 - [cace](https://github.com/efabless/cace) a Python-based circuit automatic characterization engine
 - [charlib](https://github.com/stineje/CharLib) a characterization library for standard cells
 - [checkrtl](https://github.com/chipsalliance/uhdm2rtlil/tree/main/src/plugins/checkrtl) `yosys` plugin for structural RTL checks (drivers, loops, latches, clock and reset domain crossings, DFT), run as `yosys -m checkrtl`
 - [chipify](https://github.com/santihofi/chipify) GUI and CLI wrapper for mismatch simulation, parameter sweeps, and yield analysis with `xschem` and `ngspice`
 - [ciel](https://github.com/fossi-foundation/ciel) version manager (and builder) for open-source PDKs
 - [cocotb](https://github.com/cocotb/cocotb) simulation library for writing VHDL and Verilog test benches in Python
+- [cocotb-coverage](https://github.com/mciepluc/cocotb-coverage) functional coverage and constrained random verification for `cocotb`
+- [cocotbext-axi](https://github.com/alexforencich/cocotbext-axi) AXI, AXI-Lite, AXI-Stream and APB models for `cocotb`
 - [covered](https://github.com/hpretl/verilog-covered) Verilog code coverage
 - [cvc](https://github.com/d-m-bailey/cvc) circuit validity checker (ERC)
 - [door](https://github.com/IHP-GmbH/Door) Design Open Object Repository (formerly LibMan), design library manager to manage cells and views, also started as `libman`
@@ -320,6 +324,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [qflow](https://github.com/RTimothyEdwards/qflow) collection of useful conversion tools
 - [qucs-s](https://github.com/ra3xdh/qucs_s) simulation environment with RF emphasis
 - [rggen](https://github.com/rggen/rggen) Code generation tool for control and status registers
+- [rIC3](https://github.com/gipsyh/rIC3) hardware model checker for `sby` (engines `aiger rIC3` and `btor rIC3`)
 - [risc-v toolchain](https://github.com/riscv/riscv-gnu-toolchain) GNU compiler toolchain for RISC-V cores
 - [riscv-pk](https://github.com/riscv-software-src/riscv-pk) RISC-V proxy kernel and bootloader
 - [romgen](https://github.com/iic-jku/romgen) generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane
@@ -347,6 +352,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [xschem](https://github.com/StefanSchippers/xschem) schematic editor
 - [xyce](https://github.com/Xyce/Xyce) fast parallel SPICE simulator
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
+- [z3](https://github.com/Z3Prover/z3) SMT solver, for `sby` (engine `smtbmc z3`)
 - RF toolkit with [FastHenry2](https://github.com/ediloren/FastHenry2), [FasterCap](https://github.com/iic-jku/FasterCap), [openEMS](https://github.com/thliebig/openEMS), and [scikit-rf](https://github.com/scikit-rf/scikit-rf).
 
 The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter writes simulation scripts, GDS geometry and excitation maps for the bundled KQCircuits toolkit. The Elmer solver executables are not installed.

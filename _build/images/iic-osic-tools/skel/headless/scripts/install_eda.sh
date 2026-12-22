@@ -64,7 +64,9 @@ pip3 install $PIP_FLAGS \
 	chipify==0.2.3 \
 	ciel==3.3.0 \
 	cocotb==2.1.0 \
+	cocotb-coverage==2.0 \
 	cocotbext-ams==0.1.0 \
+	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
 	fusesoc==2.4.7 \
 	gds2palace==0.17.1 \

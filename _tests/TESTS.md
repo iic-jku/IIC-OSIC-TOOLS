@@ -131,3 +131,5 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 86       | `sak-ihp-info-json.py` writes the die size, top cell, PDK commit and process of a chip into `info.json`, and refuses a layout without prBoundary, with shapes outside it or without a closed seal ring 32.2 um inside it, and placeholders, credentials and malformed options |
 | 87       | Container entrypoint on a shared network (enroot): two VNC sessions with their own display and ports, localhost-only listeners, the JupyterLab token, commands without `--skip` and the error for an unwritable home |
 | 88       | `romgen` builds a 64 x 8 ROM for `ihp-sg13g2` and `ihp-sg13cmos5l` with DRC, LVS, timing characterization and content check, and the content check of the finished layout rejects a changed binary file |
+| 89       | `sby` proves a correct property and finds the counterexample of a wrong one, with a VCD trace, with yices, bitwuzla and z3 (engine `smtbmc`) and rIC3 (engines `aiger` and `btor`) |
+| 90       | `cocotbext-axi` (AXI-Lite master and RAM) and `cocotb-coverage` (constrained random data and a cover point) in a `cocotb` test with Icarus Verilog |
