@@ -458,7 +458,7 @@ if [ "$ENGINE" = "kpex" ]; then
 	rm -f "$NETLIST_PEX" "$NETLIST_PEX.tmp"
 
 	# --blackbox y keeps MIM and MOM capacitors as devices with their SPICE models, without it kpex replaces them by their extracted plates
-	set -- kpex extract --log-level info --pdk "$PDK" --cell "$CELL_NAME" --gds "$CELL_LAY" \
+	set -- kpex extract --log-level info --pdk "$PDK" --cell "$CELL_NAME" --layout "$CELL_LAY" \
 		--2.5D --mode "$KPEX_MODE" --blackbox y --out-dir "$KPEX_DIR" --out-netlist "$NETLIST_PEX.tmp"
 	[ "$EXT_MODE" -eq 3 ] && set -- "$@" --reduce "$KPEX_REDUCE"
 	[ -n "$KPEX_SCHEMATIC" ] && set -- "$@" --schematic "$KPEX_SCHEMATIC"
