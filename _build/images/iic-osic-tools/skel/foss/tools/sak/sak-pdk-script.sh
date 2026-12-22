@@ -60,8 +60,6 @@ else
 			gf180mcuD) export GF_PDK_OPTION="D" ;;
 			# digital-only PDK without SPICE models
 			ics55) unset SPICE_USERINIT_DIR ;;
-			# no ngspice init file, the models are in libs.tech/spice/models
-			TR-1um) unset SPICE_USERINIT_DIR ;;
 		esac
 	else
 		echo "[ERROR] PDK directory $PDK_ROOT/$1 not found!"

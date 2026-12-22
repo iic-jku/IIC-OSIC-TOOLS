@@ -33,7 +33,7 @@ ARG ICS55_OPENPDK_REPO_COMMIT="5eb236951a973ad68903c731d73a58376a019dcf"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_ics55.sh
 ARG TR1UM_PDK_REPO_URL="https://github.com/OpenSUSI/TR-1um.git"
-ARG TR1UM_PDK_REPO_COMMIT="8b6256e69ba39d26ac042ab1aa810c9955b7ce84"
+ARG TR1UM_PDK_REPO_COMMIT="79d27a16af76cb7105583babac93e848db430d0b"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_tr1um.sh
 # Set by docker-bake.hcl, declared here so a new value rebuilds only the IHP layers

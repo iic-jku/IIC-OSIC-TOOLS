@@ -1154,8 +1154,8 @@ elif [ "$RUN_KLAYOUT" -eq 1 ]; then
 		find "$_dir" -maxdepth 1 -name '*.lyrdb' 2>/dev/null | grep -q . || _failed=1
 		case "$_part" in
 			gf180|maximal|ics55|asap7)	tail -n 1 "$_log" 2>/dev/null | grep -q "exit status: 0$" || _failed=1 ;;
-			# klayout -b exits with 0 when the TR-1um deck stops with an error, so the log is checked as well
-			tr1um)	{ tail -n 1 "$_log" 2>/dev/null | grep -q "exit status: 0$" && ! grep -q "^ERROR:" "$_log"; } || _failed=1 ;;
+			# the TR-1um deck exits 1 for violations and for an error alike, but prints its verdict only after all rules ran
+			tr1um)	{ grep -q -E "^DRC (PASSED|FAILED):" "$_log" 2>/dev/null && ! grep -q "^ERROR:" "$_log"; } || _failed=1 ;;
 			*)		grep -q -E "Traceback|generated an exception" "$_log" 2>/dev/null && _failed=1 ;;
 		esac
 		if [ "$_failed" -eq 1 ]; then

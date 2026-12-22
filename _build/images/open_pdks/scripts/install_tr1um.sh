@@ -20,7 +20,7 @@ PDK="TR-1um"
 PDK_DIR="$PDK_ROOT/$PDK"
 
 TR1UM_PDK_REPO_URL="${TR1UM_PDK_REPO_URL:-https://github.com/OpenSUSI/TR-1um.git}"
-TR1UM_PDK_REPO_COMMIT="${TR1UM_PDK_REPO_COMMIT:-8b6256e69ba39d26ac042ab1aa810c9955b7ce84}"
+TR1UM_PDK_REPO_COMMIT="${TR1UM_PDK_REPO_COMMIT:-79d27a16af76cb7105583babac93e848db430d0b}"
 
 WORK_DIR=$(mktemp -d)
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -59,11 +59,12 @@ fi
 # A path the upstream layout moves fails here instead of in the user's session.
 echo "[INFO] Checking the installed views."
 MISSING=0
-for f in libs.tech/xschem/xschemrc libs.tech/spice/models/ip62_models \
+for f in libs.tech/xschem/xschemrc \
+	libs.tech/ngspice/.spiceinit libs.tech/ngspice/models/ip62_models \
 	libs.tech/klayout/tech/TR-1um.lyt libs.tech/klayout/tech/TR-1um.lyp \
 	libs.tech/klayout/tech/pymacros/TR-1um_libraries.lym \
 	libs.tech/klayout/tech/drc/run.drc libs.tech/klayout/tech/lvs/run.lvs \
-	libs.tech/klayout/libraries/tr1um_os_sc_11t.gds \
+	libs.tech/klayout/tr1um-libraries/tr1um_os_sc_11t.gds \
 	libs.ref/tr1um_os_sc_11t/lef/tr1um_os_sc_11t.lef \
 	libs.ref/tr1um_os_sc_11t/gds/tr1um_os_sc_11t.gds; do
 	if [ ! -e "$PDK_DIR/$f" ]; then

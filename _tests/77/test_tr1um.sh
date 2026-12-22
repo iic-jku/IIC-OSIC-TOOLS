@@ -31,10 +31,13 @@ source sak-pdk-script.sh TR-1um > /dev/null
 [ "$PDK" = "TR-1um" ] || fail "sak-pdk did not select TR-1um."
 [ "$STD_CELL_LIBRARY" = "tr1um_os_sc_11t" ] || fail "STD_CELL_LIBRARY is '$STD_CELL_LIBRARY'."
 
-# xschem netlist of the inverter testbench with the PDK xschemrc, then ngspice
+[ -f "$SPICE_USERINIT_DIR/.spiceinit" ] || fail "SPICE_USERINIT_DIR '$SPICE_USERINIT_DIR' has no .spiceinit."
+
+# xschem netlist of the inverter testbench with the PDK xschemrc, then ngspice.
+# The xschemrc sets local_netlist_dir 1, which overrides -o.
 cp "$DIR/inv_tb.sch" "$WORKDIR/"
 cd "$WORKDIR" || exit 1
-xschem --rcfile "$PDKPATH/libs.tech/xschem/xschemrc" -q -x -n -s -o "$WORKDIR" -N inv_tb.spice inv_tb.sch > xschem.log 2>&1
+xschem --rcfile "$PDKPATH/libs.tech/xschem/xschemrc" --tcl "set local_netlist_dir 0" -q -x -n -s -o "$WORKDIR" -N inv_tb.spice inv_tb.sch > xschem.log 2>&1
 if [ ! -s inv_tb.spice ]; then
     fail "xschem did not write the netlist."
 else
@@ -129,6 +132,11 @@ cp "$CELL.cdl" "bad/$CELL.cdl"
 json_get bad/drc.json "' '.join(r['rule'] for rep in d['reports'] for r in rep['rules'])" | grep -q "M1.W1" || \
     fail "sak-drc.sh does not report M1.W1 for the narrow M1 strip."
 [ "$(json_get lvs.json "d['match']")" = "True" ] || fail "sak-lvs.sh does not match NAND2 to its netlist."
+# LVS from the xschem schematic, which sak-lvs.sh has to netlist first
+mkdir -p sch
+cp "$LIB/xschem/$CELL.sch" sch/
+sak-lvs.sh -k --json -w "$WORKDIR/sak/sch" -s "sch/$CELL.sch" -l "$CELL.gds" -c "$CELL" > sch/lvs.json 2> sch/lvs.log
+[ "$(json_get sch/lvs.json "d['match']")" = "True" ] || fail "sak-lvs.sh does not match NAND2 to its schematic."
 mkdir -p wrong
 cp ../nand2_wrong.spice "wrong/$CELL.cdl"
 sak-lvs.sh -k --json -w "$WORKDIR/sak/wrong" -s "wrong/$CELL.cdl" -l "$CELL.gds" -c "$CELL" > wrong/lvs.json 2> wrong/lvs.log
