@@ -478,6 +478,26 @@ mutate mm_ok "$SPICE" "$W/classes/mm_ok.spice" '/^X/s/$/ mm_ok=1/' &&
     check "cmos5l: -m SPICE with mm_ok=1"  0 "$SAK" -m -s "$W/classes/mm_ok.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W/classes"
 lvs_schematic "cmos5l" 's/^w=0.74u$/w=1.48u/'
 
+# cap_cmomf: Magic extracts the cell of a MoM capacitor from its "device" property, so the flat mode has to keep that cell.
+# mom holds it in the top cell, momh two levels down in mommid.
+for c in mom momh; do
+    check "cmos5l: -m MoM capacitor $c.mag"       0 "$SAK" -m -s "$D/$c.spice" -l "$D/$c.mag" -c "$c" -w "$W/mom"
+    check "cmos5l: $c keeps the cap_cmomf"        0 grep -q '^X0 .* cap_cmomf ' "$W/mom/$c.magic.lvs/$c.ext.spc"
+done
+check "cmos5l: momh flattens mommid"          0 bash -c "! grep -qi '^\.subckt mommid ' '$W/mom/momh.magic.lvs/momh.ext.spc'"
+mkdir -p "$W/mom/wide"
+mutate w "$D/mom.spice" "$W/mom/wide/mom.spice" 's/w=5e-6/w=10e-6/' &&
+    check "cmos5l: -m MoM capacitor of twice the width" 1 "$SAK" -m -s "$W/mom/wide/mom.spice" -l "$D/mom.mag" -c mom -w "$W/mom/wide"
+check "cmos5l: twice the width is a property error" 0 bash -c "grep -q '^Final result: Circuits match uniquely\\.\$' '$W/mom/wide/mom.magic.lvs/mom.lvs.out' && grep -q '^Property errors were found\\.' '$W/mom/wide/mom.magic.lvs/mom.lvs.out'"
+check "cmos5l: -m -H MoM capacitor mom.mag"     0 "$SAK" -m -H -s "$D/mom.spice" -l "$D/mom.mag" -c mom -w "$W/mom/H"
+# read-only files, as a PDK library cell or a .mag that another Magic has locked: Magic takes no property on such a cell until it is made writeable
+mkdir -p "$W/mom/ro"
+cp "$D"/mom.mag "$D"/cap_cmomf_UHRM2R.mag "$W/mom/ro/" && chmod a-w "$W/mom/ro"/*.mag
+check "cmos5l: -m MoM capacitor, read-only .mag" 0 "$SAK" -m -s "$D/mom.spice" -l "$W/mom/ro/mom.mag" -c mom -w "$W/mom/ro/run"
+# the capacitor cell itself as the top cell is flattened as before, so the layout netlist has no device and the run gives a verdict
+printf '.subckt cap_cmomf_UHRM2R c1 c2\nXC1 c1 c2 cap_cmomf w=5e-6 l=5e-6 mmin=1 mmax=4 subblock=0 m=1 mm_ok=1\n.ends\n' > "$W/mom/cap.spice"
+check "cmos5l: -m capacitor cell as the top cell" 1 "$SAK" -m -s "$W/mom/cap.spice" -l "$D/cap_cmomf_UHRM2R.mag" -c cap_cmomf_UHRM2R -w "$W/mom/top"
+
 # ============================================================================
 # gf180mcuD
 # ============================================================================
@@ -501,6 +521,10 @@ SED_SPICE=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s
 SED_CDL=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s/$/ m=2/' [model]='s/nfet_05v0/nfet_03v3/')
 lvs_error_classes "gf180" "w"
 lvs_schematic "gf180" 's/^W=0.82u$/W=1.64u/'
+
+# npn_05p00x05p00 is a library cell with the property "device primitive" that labels its four pins twelve times. The flat mode extracts it from its layers.
+check "gf180: -m npn library cell npnt.mag"      0 "$SAK" -m -s "$D/npnt.spice" -l "$D/npnt.mag" -c npnt -w "$W/npn"
+check "gf180: npn stays a four-pin device"       0 bash -c "grep -q '^X0 C B E S npn_05p00x05p00\$' '$W/npn/npnt.magic.lvs/npnt.ext.spc' && [ \$(grep -c 'npn_05p00x05p00' '$W/npn/npnt.magic.lvs/npnt.ext.spc') -eq 1 ]"
 
 # an NMOS with 4 fingers: one device with nf=4 in the schematic, four parallel devices in the layout, which the KLayout
 # deck folds into one only with combine=true. With the width doubled both engines still have to fail.

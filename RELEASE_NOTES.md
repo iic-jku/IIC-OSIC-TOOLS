@@ -27,6 +27,8 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to the VNC server of its own session
 * [Fix] `sak-run-summary.py` reports a LibreLane run as not finished (exit 1) when it was stopped with `--to` or `--reproducible`, or its last `--last-run` session did not reach its end, instead of as finished or as an unsupported LibreLane version (issue #558)
+* [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` keep a cell whose `device` property names a device type, such as `cap_cmomf` of `ihp-sg13cmos5l` drawn in Magic, when they flatten the layout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling. The PEX netlist now has the device, but no capacitance from its plates to the substrate. Full RC (`sak-pex.sh -m 3`) of such a cell needs the fix of RTimothyEdwards/magic#612, Magic 8.3.718 and older crash on it
+* [Fix] `sak-pex.sh -s 0` also removes the `+` lines that continue the port list of the stripped `.subckt` line
 * [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`) and 91 (`davinci`)
 
 ## 2026.12
