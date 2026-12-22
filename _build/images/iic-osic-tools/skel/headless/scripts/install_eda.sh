@@ -87,6 +87,7 @@ pip3 install $PIP_FLAGS \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
 	qutip==5.4.0 \
+	romgen==0.1.0 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
 	setupEM==0.27.0 \

@@ -319,6 +319,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [rggen](https://github.com/rggen/rggen) Code generation tool for control and status registers
 - [risc-v toolchain](https://github.com/riscv/riscv-gnu-toolchain) GNU compiler toolchain for RISC-V cores
 - [riscv-pk](https://github.com/riscv-software-src/riscv-pk) RISC-V proxy kernel and bootloader
+- [romgen](https://github.com/iic-jku/romgen) generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane
 - [schemdraw](https://github.com/cdelker/schemdraw) Python package for drawing electrical schematics
 - [siliconcompiler](https://github.com/siliconcompiler/siliconcompiler) modular build system for hardware
 - [sky130](https://github.com/google/skywater-pdk) SkyWater Technologies 130 nm CMOS PDK
