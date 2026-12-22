@@ -31,7 +31,8 @@ RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
 DEBUG=${DEBUG:-0}
 
-ERROR=0
+# not named ERROR, which sak-pdk-script.sh sets to 0
+FAILED=0
 WORKDIR=${RUNS_DIR}/${RAND}/36
 
 mkdir -p "$WORKDIR"
@@ -53,7 +54,7 @@ compare() {
         [ "$DEBUG" = 1 ] && echo "[INFO] $pdk $what: VACASK $got, ngspice $ref"
     else
         echo "[ERROR] $pdk $what: VACASK '$got', ngspice '$ref'"
-        ERROR=1
+        FAILED=1
     fi
 }
 
@@ -87,13 +88,13 @@ EOF
             if ! vacask --no-output --extra-tomlfile "$VACASKRC" section.sim > section.log 2>&1; then
                 echo "[ERROR] $pdk: $(basename "$corner") section $section does not load in VACASK:"
                 grep -A3 -E "error|not found|redefinition" section.log | head -6
-                ERROR=1
+                FAILED=1
             fi
         done
     done
     if [ "$SECTIONS" -eq 0 ]; then
         echo "[ERROR] $pdk: no corner sections found in $MODELS"
-        ERROR=1
+        FAILED=1
     elif [ "$DEBUG" = 1 ]; then
         echo "[INFO] $pdk: $SECTIONS corner sections checked."
     fi
@@ -105,7 +106,7 @@ EOF
     for corner in cornerDIO.lib cornerMOSCAP.lib; do
         if ! grep -q "\"$corner\"" menu.inc; then
             echo "[ERROR] $pdk: $corner is missing from the xschem VACASK menu."
-            ERROR=1
+            FAILED=1
         fi
     done
     cat > menu.sim << EOF
@@ -123,7 +124,7 @@ EOF
     if ! vacask --no-output --extra-tomlfile "$VACASKRC" menu.sim > menu.log 2>&1; then
         echo "[ERROR] $pdk: the xschem VACASK models symbol does not load in VACASK:"
         grep -A3 -E "error|not found|redefinition" menu.log | head -6
-        ERROR=1
+        FAILED=1
     fi
 
     # 3. The n-type MOS capacitor has the same capacitance in VACASK and ngspice.
@@ -290,7 +291,7 @@ EOF
     done
 done
 
-if [ $ERROR -eq 1 ]; then
+if [ $FAILED -eq 1 ]; then
     echo "[ERROR] Test <VACASK model conversion of the IHP PDKs> FAILED."
     exit 1
 else
