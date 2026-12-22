@@ -70,6 +70,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
     # entries appended below extend (rather than shadow) the system modules.
     PYTHONPATH=$(python3 -c "import sys; print(':'.join(x for x in sys.path if x))") && export PYTHONPATH
+    _path_add_tool_python "davinci"
     _path_add_tool_python "fpga"
     _path_add_tool_python "ngspyce"
     _path_add_tool_python "openems"

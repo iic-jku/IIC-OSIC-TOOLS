@@ -31,6 +31,13 @@
 - name: cvc_rv
   repo: https://github.com/d-m-bailey/cvc.git
   commit: 23c3867bb9c227ec395e2812b318379ffb9a0df9
+- name: davinci
+  repo: https://github.com/IHP-GmbH/davinci.git
+  commit: 44d3522aa81fe6e58f5b80a3d3f7ee58cb10bd7c
+- name: davinci-ihp
+  repo: https://github.com/iic-jku/davinci_IHP_PDK.git
+  commit: 63207c4100f76b71801135dc40f866d0d0778246
+  branch: sg13cmos5l
 - name: door
   repo: https://github.com/IHP-GmbH/Door.git
   commit: 93a2f6dbdf5926fabb680d9cca2e60a46e3dd556

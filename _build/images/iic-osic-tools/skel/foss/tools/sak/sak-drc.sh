@@ -18,16 +18,17 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
+# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
 #        -m  Run Magic DRC (default)
 #        -k  Run KLayout DRC
 #        -b  Run Magic and KLayout DRC
 #        -g  Run gdscheck DRC
+#        -i  Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)
 #        -c  Clean output files before running
-#        -l  KLayout/gdscheck DRC level: precheck|macro|regular (default: macro)
+#        -l  KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro)
 #        -s  gdscheck suite, e.g. density or antenna (default: derived from -l)
 #        -D  gdscheck rule decks instead of a suite, comma-separated, e.g. activ,gatpoly
-#        -j  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck with <n> threads (default: one per CPU)
+#        -j  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck or DaVinci on <n> CPUs (default: all)
 #        -f  Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns.
 #            A pattern that matches the top cell is refused: Magic would flatten it away and check an empty cell.
 #            So is <none>, which Magic reads as clearing the patterns before it.
@@ -132,21 +133,23 @@ json_result() {
 
 if [ $# -eq 0 ]; then
 	echo
-	echo "DRC script for Magic, KLayout, and gdscheck (ICD@JKU)"
+	echo "DRC script for Magic, KLayout, gdscheck, and DaVinci (ICD@JKU)"
 	echo
-	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
+	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
 	echo
 	echo "       -m Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
 	echo "       -k Run KLayout DRC"
 	echo "       -b Run Magic and KLayout DRC"
 	echo "       -g Run gdscheck DRC"
+	echo "       -i Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)"
 	echo "       -c Clean output files before running"
-	echo "       -l KLayout/gdscheck DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level"
+	echo "       -l KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level"
 	echo "          precheck: core FEOL and BEOL rules only"
 	echo "          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna"
 	echo "          regular: all checks"
 	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite"
 	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
+	echo "          DaVinci: like KLayout, but regular lacks some of the extra rules on ihp-sg13g2 and all of them on ihp-sg13cmos5l"
 	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
 	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
@@ -155,6 +158,7 @@ if [ $# -eq 0 ]; then
 	echo "          values above 4 only pay off for large layouts (e.g. 8 to 16 for a chip on a server),"
 	echo "          every KLayout process needs about 0.5 GiB RAM plus the layout"
 	echo "          gdscheck runs as one process with <n> threads, without -j with one thread per CPU"
+	echo "          DaVinci runs on <n> CPUs, without -j on all of them"
 	echo "       -f Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns"
 	echo "          a pattern that matches the top cell is refused, Magic would check an empty cell, and so is <none>"
 	echo "       -p Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl)"
@@ -175,6 +179,7 @@ RESDIR=$PWD
 RUN_MAGIC=1
 RUN_KLAYOUT=0
 RUN_GDSCHECK=0
+RUN_DAVINCI=0
 RUN_CLEAN=0
 FLATGLOB=""
 PDK_FLATGLOB=0
@@ -187,31 +192,42 @@ JOBS_SET=0
 # check flags
 # -----------
 
-while getopts "mkbgcl:s:D:j:f:pw:d" flag; do
+while getopts "mkbgicl:s:D:j:f:pw:d" flag; do
 	case $flag in
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set."
 			RUN_MAGIC=1
 			RUN_KLAYOUT=0
 			RUN_GDSCHECK=0
+			RUN_DAVINCI=0
 			;;
 		k)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -k is set."
 			RUN_MAGIC=0
 			RUN_KLAYOUT=1
 			RUN_GDSCHECK=0
+			RUN_DAVINCI=0
 			;;
 		b)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -b is set."
 			RUN_MAGIC=1
 			RUN_KLAYOUT=1
 			RUN_GDSCHECK=0
+			RUN_DAVINCI=0
 			;;
 		g)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -g is set."
 			RUN_MAGIC=0
 			RUN_KLAYOUT=0
 			RUN_GDSCHECK=1
+			RUN_DAVINCI=0
+			;;
+		i)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -i is set."
+			RUN_MAGIC=0
+			RUN_KLAYOUT=0
+			RUN_GDSCHECK=0
+			RUN_DAVINCI=1
 			;;
 		c)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -c is set."
@@ -259,13 +275,13 @@ while getopts "mkbgcl:s:D:j:f:pw:d" flag; do
 done
 shift $((OPTIND-1))
 
-# check that the KLayout/gdscheck DRC level is valid
-# --------------------------------------------------
+# check that the KLayout/gdscheck/DaVinci DRC level is valid
+# ----------------------------------------------------------
 
 case "$DRC_LEVEL" in
 	precheck|macro|regular) ;;
 	*)
-		echo "[ERROR] Unknown KLayout/gdscheck DRC level <$DRC_LEVEL> (expected precheck, macro, or regular)!"
+		echo "[ERROR] Unknown KLayout/gdscheck/DaVinci DRC level <$DRC_LEVEL> (expected precheck, macro, or regular)!"
 		exit $ERR_NO_PARAM ;;
 esac
 
@@ -402,6 +418,13 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	esac
 fi
 
+if [ "$RUN_DAVINCI" -eq 1 ]; then
+	if [ ! -x "$(command -v davinci-drc-ihp)" ]; then
+		echo "[ERROR] DaVinci (davinci-drc-ihp) could not be found!"
+		exit $ERR_CMD_NOT_FOUND
+	fi
+fi
+
 # ics55, asap7 and TR-1um have no Magic technology, so Magic DRC is dropped when KLayout DRC also runs and is an error otherwise.
 # ----------------------------------------------------------------------------------------------
 
@@ -476,6 +499,25 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 		fi
 		GDSCHECK_DECKS=$(echo "$GDSCHECK_DECKS" | awk '{printf "%s%s", sep, $1; sep=","}')
 	fi
+fi
+
+# DaVinci DRC (-i) has a rule deck for the two IHP PDKs and needs a GDS layout. -i runs DaVinci alone, so every unmet case errors out.
+# ----------------------------------------------------------------------------------------------
+
+if [ "$RUN_DAVINCI" -eq 1 ]; then
+	case "$PDK" in
+		ihp-sg13g2|ihp-sg13cmos5l) ;;
+		*)
+			echo "[ERROR] DaVinci DRC for $PDK not yet supported!"
+			exit $ERR_PDK_NOT_SUPPORTED
+			;;
+	esac
+	case "$CELL_LAY" in
+		*.mag|*.mag.gz)
+			echo "[ERROR] DaVinci DRC needs a GDS layout (got <$CELL_LAY>)!"
+			exit $ERR_UNKNOWN_FILE
+			;;
+	esac
 fi
 
 # define useful variables
@@ -565,6 +607,8 @@ EXT_SCRIPT="$MAGIC_RUNDIR/drc_$CELL_NAME.tcl"
 KLAYOUT_RUNDIR="$RESDIR/${CELL_NAME}.klayout.drc"
 # run dir holding the gdscheck DRC report (.lyrdb) and log
 GDSCHECK_RUNDIR="$RESDIR/${CELL_NAME}.gdscheck.drc"
+# run dir holding the DaVinci DRC report(s) (.lyrdb) and logs
+DAVINCI_RUNDIR="$RESDIR/${CELL_NAME}.davinci.drc"
 # GDS only: magic writes this marker if the GDS top cell is not named like the loaded cell. It is checked after the run.
 CELL_MISMATCH_MARKER="$MAGIC_RUNDIR/drc_$CELL_NAME.cellmismatch"
 [ ! -d "$RESDIR" ] && mkdir -p "$RESDIR"
@@ -578,9 +622,10 @@ if [ "$RUN_CLEAN" -eq 1 ]; then
 	rm -rf -- "$RESDIR"/*.magic.drc
 	rm -rf -- "$RESDIR"/*.klayout.drc
 	rm -rf -- "$RESDIR"/*.gdscheck.drc
+	rm -rf -- "$RESDIR"/*.davinci.drc
 fi
 
-# decompress gzipped layout views, magic cannot read them directly (gdscheck detects gzip itself, so a gdscheck-only run skips this)
+# decompress gzipped layout views, magic cannot read them directly (gdscheck and DaVinci read gzip themselves, so their runs skip this)
 # ----------------------------------------------------------------
 
 GZ_TMP=""
@@ -1004,6 +1049,59 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	GDSCHECK_PID=$!
 fi
 
+# ============================================================================
+# DaVinci DRC (rule deck for ihp-sg13g2 and ihp-sg13cmos5l)
+# ============================================================================
+
+if [ "$RUN_DAVINCI" -eq 1 ]; then
+	echo "[INFO] Launching DaVinci DRC..."
+
+	# the same rule groups as the KLayout levels of the ihp PDKs
+	# precheck: minimal foundry precheck rule set, drops density, off-grid, angle, and recommended rules
+	# macro: skips chip-level density
+	# regular: all checks plus antenna and the extra rules (--maximal). The deck has most of the extra rules of KLayout for ihp-sg13g2 and none for ihp-sg13cmos5l
+	case "$DRC_LEVEL" in
+		precheck)	DAVINCI_FLAGS="--minimum_drc --no_density --no_recommended" ;;
+		macro)		DAVINCI_FLAGS="--no_density" ;;
+		regular)
+			DAVINCI_FLAGS="--antenna"
+			[ "$PDK" = "ihp-sg13g2" ] && DAVINCI_FLAGS="$DAVINCI_FLAGS --maximal"
+			;;
+	esac
+
+	# the run dir is wiped so its contents only reflect this run
+	rm -rf "$DAVINCI_RUNDIR"
+	mkdir -p "$DAVINCI_RUNDIR"
+
+	# the rule values of the installed PDK, which its KLayout deck uses as well. Without the file the deck takes its own copy.
+	_proc=${PDK#ihp-}
+	set -- --process="$_proc"
+	_values="$PDKPATH/libs.tech/klayout/python/${_proc}_pycell_lib/${_proc}_tech_mod.json"
+	[ -f "$_values" ] && set -- "$@" --drc_json="$_values"
+
+	# the deck plans its processes and threads from the CPUs it may use and ignores --max_threads, so -j limits those CPUs. They are picked at random to keep parallel runs apart.
+	DAVINCI_CPUS=0
+	[ "$JOBS_SET" -eq 1 ] && DAVINCI_CPUS=$JOBS
+	# --device=cpu: the reports are the same on a GPU, but only the CPU is tested in this image
+	# shellcheck disable=SC2086
+	python3 -c '
+import os, random, sys
+n = int(sys.argv[1])
+cpus = sorted(os.sched_getaffinity(0))
+if 0 < n < len(cpus):
+    os.sched_setaffinity(0, random.sample(cpus, n))
+os.execvp(sys.argv[2], sys.argv[2:])
+' "$DAVINCI_CPUS" davinci-drc-ihp \
+		"$@" \
+		--path="$CELL_LAY" \
+		--topcell="$CELL_NAME" \
+		--run_dir="$DAVINCI_RUNDIR" \
+		--device=cpu \
+		$DAVINCI_FLAGS \
+		> "$DAVINCI_RUNDIR/$CELL_NAME.drc.log" 2>&1 &
+	DAVINCI_PID=$!
+fi
+
 # wait for all runs to finish
 # ---------------------------
 
@@ -1011,6 +1109,10 @@ fi
 if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	wait "$GDSCHECK_PID"
 	GDSCHECK_RC=$?
+fi
+if [ "$RUN_DAVINCI" -eq 1 ]; then
+	wait "$DAVINCI_PID"
+	DAVINCI_RC=$?
 fi
 wait
 echo "---"
@@ -1207,6 +1309,24 @@ $GDSCHECK_RPT"
 			exit $ERR_NO_OUTPUT
 			;;
 	esac
+fi
+
+if [ "$RUN_DAVINCI" -eq 1 ]; then
+	# the deck exits 0 clean and 1 for violations, but also 1 for an input or setup error, so only its verdict line in the log tells the two apart. Any other code is a failed run.
+	DAVINCI_LOG="$DAVINCI_RUNDIR/$CELL_NAME.drc.log"
+	# DaVinci writes several items per line, so count the matches and not the lines
+	DRC_ERRORS=$(find "$DAVINCI_RUNDIR" -name '*.lyrdb' -exec cat {} + 2>/dev/null | grep -o "<item>" | wc -l)
+	if [ "$DAVINCI_RC" -eq 0 ] && [ "$DRC_ERRORS" -eq 0 ] && grep -q "Davinci DRC Check Passed" "$DAVINCI_LOG"; then
+		echo "[INFO] DaVinci DRC is clean!"
+	elif [ "$DAVINCI_RC" -eq 1 ] && [ "$DRC_ERRORS" -ne 0 ] && grep -q "Davinci DRC Check Failed: Violations" "$DAVINCI_LOG"; then
+		echo "[INFO] DaVinci $DRC_ERRORS DRC errors found! Check <$DAVINCI_RUNDIR>!"
+		DRC_CLEAN=0
+	else
+		echo "[ERROR] DaVinci DRC run failed (exit code $DAVINCI_RC), see <$DAVINCI_LOG>!"
+		exit $ERR_NO_OUTPUT
+	fi
+	JSON_REPORTS="$JSON_REPORTS
+$(find "$DAVINCI_RUNDIR" -name '*.lyrdb' | sort)"
 fi
 
 [ "$JSON" -eq 1 ] && json_result "$CELL_LAY_GIVEN"
