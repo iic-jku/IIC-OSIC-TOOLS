@@ -133,3 +133,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 88       | `romgen` builds a 64 x 8 ROM for `ihp-sg13g2` and `ihp-sg13cmos5l` with DRC, LVS, timing characterization and content check, and the content check of the finished layout rejects a changed binary file |
 | 89       | `sby` proves a correct property and finds the counterexample of a wrong one, with a VCD trace, with yices, bitwuzla and z3 (engine `smtbmc`) and rIC3 (engines `aiger` and `btor`) |
 | 90       | `cocotbext-axi` (AXI-Lite master and RAM) and `cocotb-coverage` (constrained random data and a cover point) in a `cocotb` test with Icarus Verilog |
+| 91       | DaVinci DRC (`sak-drc.sh -i`) finds the same violated rules as KLayout for `ihp-sg13g2` and `ihp-sg13cmos5l`, honors `-j`, and refuses a wrong top cell, a broken layout and other PDKs |

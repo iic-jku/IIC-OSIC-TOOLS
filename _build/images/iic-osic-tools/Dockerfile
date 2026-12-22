@@ -9,6 +9,7 @@ ARG BASE_IMAGE=registry.iic.jku.at:5000/iic-osic-tools:base
 ARG TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN="registry.iic.jku.at:5000/iic-osic-tools:tool-checkrtl-yosys-plugin-latest"
 ARG TOOL_IMAGE_COVERED="registry.iic.jku.at:5000/iic-osic-tools:tool-covered-latest"
 ARG TOOL_IMAGE_CVC_RV="registry.iic.jku.at:5000/iic-osic-tools:tool-cvc_rv-latest"
+ARG TOOL_IMAGE_DAVINCI="registry.iic.jku.at:5000/iic-osic-tools:tool-davinci-latest"
 ARG TOOL_IMAGE_DOOR="registry.iic.jku.at:5000/iic-osic-tools:tool-door-latest"
 ARG TOOL_IMAGE_FPGA="registry.iic.jku.at:5000/iic-osic-tools:tool-fpga-latest"
 ARG TOOL_IMAGE_GAW3_XSCHEM="registry.iic.jku.at:5000/iic-osic-tools:tool-gaw3-xschem-latest"
@@ -63,6 +64,7 @@ ARG TOOL_IMAGE_YOSYS="registry.iic.jku.at:5000/iic-osic-tools:tool-yosys-latest"
 FROM ${TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN} AS checkrtl-yosys-plugin
 FROM ${TOOL_IMAGE_COVERED} AS covered
 FROM ${TOOL_IMAGE_CVC_RV} AS cvc_rv
+FROM ${TOOL_IMAGE_DAVINCI} AS davinci
 FROM ${TOOL_IMAGE_DOOR} AS door
 FROM ${TOOL_IMAGE_FPGA} AS fpga
 FROM ${TOOL_IMAGE_GAW3_XSCHEM} AS gaw3-xschem
@@ -125,6 +127,7 @@ ENV IIC_OSIC_TOOLS_VERSION=${CONTAINER_TAG}
 COPY --link --from=checkrtl-yosys-plugin        ${TOOLS}/checkrtl-yosys-plugin  ${TOOLS}/checkrtl-yosys-plugin/
 COPY --link --from=covered                      ${TOOLS}/covered                ${TOOLS}/covered/
 COPY --link --from=cvc_rv                       ${TOOLS}/cvc_rv                 ${TOOLS}/cvc_rv/
+COPY --link --from=davinci                      ${TOOLS}/davinci                ${TOOLS}/davinci/
 COPY --link --from=door                         ${TOOLS}/door                   ${TOOLS}/door/
 COPY --link --from=fpga                         ${TOOLS}/fpga                   ${TOOLS}/fpga/
 COPY --link --from=gaw3-xschem                  ${TOOLS}/gaw3-xschem            ${TOOLS}/gaw3-xschem/

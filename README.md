@@ -263,6 +263,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [cocotbext-axi](https://github.com/alexforencich/cocotbext-axi) AXI, AXI-Lite, AXI-Stream and APB models for `cocotb`
 - [covered](https://github.com/hpretl/verilog-covered) Verilog code coverage
 - [cvc](https://github.com/d-m-bailey/cvc) circuit validity checker (ERC)
+- [davinci](https://github.com/IHP-GmbH/davinci) fast DRC engine of IHP with a [rule deck](https://github.com/IHP-GmbH/davinci_IHP_PDK) for `ihp-sg13g2` and `ihp-sg13cmos5l` (run `sak-drc.sh -i` or `davinci-drc-ihp`), with a KLayout report database as output
 - [door](https://github.com/IHP-GmbH/Door) Design Open Object Repository (formerly LibMan), design library manager to manage cells and views, also started as `libman`
 - [edalize](https://github.com/olofk/edalize) Python abstraction library for EDA tools
 - [fusesoc](https://github.com/olofk/fusesoc) package manager and build tools for SoC

@@ -182,6 +182,20 @@ target "cvc_rv" {
   cache-to   = cache_to("cvc_rv")
 }
 
+target "davinci" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/davinci/Dockerfile"
+  tags       = [img("tool-davinci-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("davinci")
+  cache-to   = cache_to("davinci")
+}
+
 target "door" {
   inherits   = ["base-tool"]
   dockerfile = "images/door/Dockerfile"
@@ -926,6 +940,7 @@ target "image-full" {
     "ctx-checkrtl-yosys-plugin" = tooldep("checkrtl-yosys-plugin")
     "ctx-covered"              = tooldep("covered")
     "ctx-cvc_rv"               = tooldep("cvc_rv")
+    "ctx-davinci"              = tooldep("davinci")
     "ctx-door"                 = tooldep("door")
     "ctx-fpga"                 = tooldep("fpga")
     "ctx-gaw3-xschem"          = tooldep("gaw3-xschem")
@@ -982,6 +997,7 @@ target "image-full" {
     TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN = "ctx-checkrtl-yosys-plugin"
     TOOL_IMAGE_COVERED             = "ctx-covered"
     TOOL_IMAGE_CVC_RV              = "ctx-cvc_rv"
+    TOOL_IMAGE_DAVINCI             = "ctx-davinci"
     TOOL_IMAGE_DOOR                = "ctx-door"
     TOOL_IMAGE_FPGA                = "ctx-fpga"
     TOOL_IMAGE_GAW3_XSCHEM         = "ctx-gaw3-xschem"
@@ -1055,6 +1071,7 @@ group "tools" {
     "checkrtl-yosys-plugin",
     "covered",
     "cvc_rv",
+    "davinci",
     "door",
     "fpga",
     "gaw3-xschem",
@@ -1117,6 +1134,7 @@ group "tools-level-1" {
   targets = [
     "covered",
     "cvc_rv",
+    "davinci",
     "door",
     "fpga",
     "gaw3-xschem",
