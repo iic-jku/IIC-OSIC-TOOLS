@@ -149,7 +149,8 @@ if [ $# -eq 0 ]; then
 	echo "          regular: all checks"
 	echo "          gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite"
 	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
-	echo "          DaVinci: like KLayout, but regular lacks some of the extra rules on ihp-sg13g2 and all of them on ihp-sg13cmos5l"
+	echo "          DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout"
+	echo "          (davinci-drc-ihp --maximal runs them)"
 	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
 	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
@@ -158,7 +159,7 @@ if [ $# -eq 0 ]; then
 	echo "          values above 4 only pay off for large layouts (e.g. 8 to 16 for a chip on a server),"
 	echo "          every KLayout process needs about 0.5 GiB RAM plus the layout"
 	echo "          gdscheck runs as one process with <n> threads, without -j with one thread per CPU"
-	echo "          DaVinci runs on <n> CPUs, without -j on all of them"
+	echo "          DaVinci runs on <n> CPUs picked at random, so parallel runs can share some, without -j on all of them"
 	echo "       -f Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns"
 	echo "          a pattern that matches the top cell is refused, Magic would check an empty cell, and so is <none>"
 	echo "       -p Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl)"
@@ -1057,16 +1058,13 @@ if [ "$RUN_DAVINCI" -eq 1 ]; then
 	echo "[INFO] Launching DaVinci DRC..."
 
 	# the same rule groups as the KLayout levels of the ihp PDKs
-	# precheck: minimal foundry precheck rule set, drops density, off-grid, angle, and recommended rules
+	# precheck: minimal foundry precheck rule set, drops density, off-grid, angle, and recommended rules like the KLayout level, so the deck warns that its minimum run is incomplete
 	# macro: skips chip-level density
-	# regular: all checks plus antenna and the extra rules (--maximal). The deck has most of the extra rules of KLayout for ihp-sg13g2 and none for ihp-sg13cmos5l
+	# regular: all checks plus antenna, without the extra rules of the deck (--maximal): it does not compare them with KLayout, and they flag layouts KLayout passes, e.g. Cnt.b1 at the corners of single-row contact rings
 	case "$DRC_LEVEL" in
 		precheck)	DAVINCI_FLAGS="--minimum_drc --no_density --no_recommended" ;;
 		macro)		DAVINCI_FLAGS="--no_density" ;;
-		regular)
-			DAVINCI_FLAGS="--antenna"
-			[ "$PDK" = "ihp-sg13g2" ] && DAVINCI_FLAGS="$DAVINCI_FLAGS --maximal"
-			;;
+		regular)	DAVINCI_FLAGS="--antenna" ;;
 	esac
 
 	# the run dir is wiped so its contents only reflect this run
@@ -1079,7 +1077,7 @@ if [ "$RUN_DAVINCI" -eq 1 ]; then
 	_values="$PDKPATH/libs.tech/klayout/python/${_proc}_pycell_lib/${_proc}_tech_mod.json"
 	[ -f "$_values" ] && set -- "$@" --drc_json="$_values"
 
-	# the deck plans its processes and threads from the CPUs it may use and ignores --max_threads, so -j limits those CPUs. They are picked at random to keep parallel runs apart.
+	# the deck plans its processes and threads from the CPUs it may use and ignores --max_threads, so -j limits those CPUs. They are picked at random, so parallel runs share fewer of them, but they can still overlap.
 	DAVINCI_CPUS=0
 	[ "$JOBS_SET" -eq 1 ] && DAVINCI_CPUS=$JOBS
 	# --device=cpu: the reports are the same on a GPU, but only the CPU is tested in this image
