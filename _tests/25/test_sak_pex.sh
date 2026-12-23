@@ -200,9 +200,9 @@ check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -w "
 check "guard: magic not in PATH"           5 env PATH=/usr/bin:/bin "$SAK" -w "$W" "$D/$CELL.gds"
 
 # long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
-SHORT=$(env PDK= "$SAK" -d -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
-LONG=$(env PDK= "$SAK" --debug --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
-LONG_EQ=$(env PDK= "$SAK" --debug --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
+SHORT=$(env PDK= "$SAK" -d -k -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug -k --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug -k --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
 check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
 check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
 SHORT=$(env PDK= "$SAK" -d -c 0.1 -t 5000 -r 500 -y 2 x 2>&1)
