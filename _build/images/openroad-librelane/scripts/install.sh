@@ -41,6 +41,10 @@ cd "${OPENROAD_LIBRELANE_NAME}" || exit 1
 git checkout "${OPENROAD_LIBRELANE_REPO_COMMIT}"
 git submodule update --init --recursive --filter=blob:none
 
+# Keep the end point of rerouted wires with a non-default rule. Backport of
+# The-OpenROAD-Project/OpenROAD#12106, drop once the pinned tag contains it.
+git apply /images/openroad-librelane/patches/drt-variable-wire-end.patch
+
 # FindSWIG tries the name swig4.0 before swig and would pick /usr/bin/swig4.0
 cmake -B build \
     -DCMAKE_INSTALL_PREFIX="${TOOLS}/${OPENROAD_LIBRELANE_NAME}" \

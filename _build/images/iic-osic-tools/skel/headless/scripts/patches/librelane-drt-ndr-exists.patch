@@ -8,9 +8,8 @@ with
 
     [ODB-1005] NonDefaultRule NDR_analog already exists
 
-Keep a rule that is already in the block. Tests 20 and 32 fail without this.
-Test 28 gets past this error too, but then fails LVS: the detailed router drops
-wire segments of two nets when it reroutes the chip after the diode insertion.
+Keep a rule that is already in the block. Tests 20, 28 and 32 fail without
+this.
 
 Reported as librelane/librelane#1111. Against librelane 3.1.0rc2. Drop this once
 the pinned librelane has the fix.
