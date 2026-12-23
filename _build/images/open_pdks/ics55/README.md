@@ -38,7 +38,7 @@ cat design.cdl $PDKPATH/libs.ref/ICsprout55_SC9T_BASIC_SVT/cdl/ICsprout55_9TSVT_
 klayout -b -r $PDKPATH/libs.tech/klayout/lvs/ics55.lvs -rd input=design.gds -rd schematic=design_full.cdl -rd topcell=design
 ```
 
-`sak-lvs -k -s design_full.cdl -l design.gds -c design` runs the same deck. OpenROAD writes the CDL of a LibreLane result with `write_cdl -masters <cell CDL> design.cdl` after `read_db final/odb/design.odb`.
+`sak-lvs --engine klayout --schematic design_full.cdl --layout design.gds --cell design` runs the same deck. OpenROAD writes the CDL of a LibreLane result with `write_cdl -masters <cell CDL> design.cdl` after `read_db final/odb/design.odb`.
 
 ## KLayout DRC
 
@@ -46,7 +46,7 @@ klayout -b -r $PDKPATH/libs.tech/klayout/lvs/ics55.lvs -rd input=design.gds -rd 
 klayout -b -r $PDKPATH/libs.tech/klayout/drc/ics55.drc -rd input=design.gds -rd topcell=design -rd report=drc.lyrdb
 ```
 
-`sak-drc -k` runs the same deck. `-rd DENSITY_RULES=NO -rd CHIPEDGE_CHECK=NO` turns off the full-chip rules for a block, as `sak-drc -l macro` (the default) and the LibreLane configuration do. `-rd threads=N` sets the KLayout threads. The antenna rules are in the separate deck `ics55_antenna.drc`, which takes the same options and is not run by `sak-drc` or LibreLane.
+`sak-drc --engine klayout` runs the same deck. `-rd DENSITY_RULES=NO -rd CHIPEDGE_CHECK=NO` turns off the full-chip rules for a block, as `sak-drc --level macro` (the default) and the LibreLane configuration do. `-rd threads=N` sets the KLayout threads. The antenna rules are in the separate deck `ics55_antenna.drc`, which takes the same options and is not run by `sak-drc` or LibreLane.
 
 The deck reports violations on a routed LibreLane block, because the vendor tech LEF the router reads does not hold every rule of the Calibre deck. On the counter of test 59 these are the spacing rules `V1_S_3` (V1 to V1 of different nets), `M2_S_5` and `MET1_S_5` (dense line ends) and `V4_S_2` (via arrays).
 
