@@ -1,0 +1,39 @@
+magic
+tech ihp-sg13cmos5l
+timestamp 1797980659
+<< checkpaint >>
+rect -766 1501 1266 1515
+rect -16025 1261 -13831 1418
+rect -1001 1261 1501 1501
+rect -16025 -761 1501 1261
+rect -16025 -1029 -13831 -761
+rect -1001 -1001 1501 -761
+<< via1 >>
+rect -14913 151 -14893 227
+<< metal2 >>
+rect -14913 227 -14893 232
+rect -14913 146 -14893 151
+<< via2 >>
+rect -14913 151 -14893 227
+<< metal3 >>
+rect -14913 227 -14893 232
+rect -14913 146 -14893 151
+<< via3 >>
+rect -14913 151 -14893 227
+<< metal4 >>
+rect 235 484 265 514
+rect -14913 240 11 260
+rect -14913 227 -14893 240
+rect -14913 146 -14893 151
+use cap_cmomf_UHRM2R  xc1
+timestamp 1797939715
+transform 1 0 0 0 1 0
+box 0 0 500 500
+use sg13cmos5l_inv_1  xinv
+timestamp 1613069373
+transform 1 0 -15000 0 1 0
+box -24 -28 168 417
+<< labels >>
+rlabel metal4 235 484 265 514 0 MINUS
+port 1 nsew
+<< end >>

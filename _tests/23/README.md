@@ -72,7 +72,7 @@ PDKs (`libs.ref/<stdcell-lib>/{gds,cdl,spice}`):
 - `antennanp_r90.gds` (ihp-sg13g2): `sg13g2_antennanp` turned by 90 degrees and flattened. Its netlist is written at runtime from `sg13g2_antennanp.spice`
 - `rdiv.gds` (gf180mcuD): two `rm1` metal resistors of 1 x 0.23 um in series on one Metal1 strip, with the labels `R0`, `MID` and `R1`, written by `make_layouts.py`, and its netlist `rdiv.cdl`
 - `nf4.gds`, `nf4.sch` (gf180mcuD): an `nfet_03v3` with 4 fingers (`W=1.68u`, `L=0.70u`), drawn with the `nfet` PCell of the `gf180mcu` KLayout library, its sources, drains and gates strapped in Metal1 and Metal2 and its bulk tie strapped to the source. The layout is the cell `gf180_nfet_03v3_nf4` of [open-pdks-regression-tests](https://github.com/iic-jku/open-pdks-regression-tests) with the top cell renamed to `nf4`
-- `mom.mag`, `momh.mag` with `mommid.mag`, `momwire.mag` and `cap_cmomf_UHRM2R.mag` (ihp-sg13cmos5l), `npnt.mag` (gf180mcuD): written by `make_mag_layouts.tcl`, which its header explains, with the netlists `mom.spice`, `momh.spice` and `npnt.spice` written by hand
+- `mom.mag`, `momh.mag` with `mommid.mag`, `momwire.mag` and `cap_cmomf_UHRM2R.mag` (ihp-sg13cmos5l), `npnt.mag` (gf180mcuD): written by `make_mag_layouts.tcl`, which its header explains, with the netlists `mom.spice`, `momh.spice` and `npnt.spice` written by hand. The script also writes `invmom.mag` and `sg13cmos5l_inv_1.mag`, which only test 25 uses
 
 `make_layouts.py` writes `inv.gds` and the `invchain*.gds` files from the `<cell>.gds` files, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
 
