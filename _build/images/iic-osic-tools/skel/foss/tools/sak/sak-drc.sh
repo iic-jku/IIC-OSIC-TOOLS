@@ -18,7 +18,7 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
+# Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
 #        -m  Run Magic DRC (default)
 #        -k  Run KLayout DRC
 #        -b  Run Magic and KLayout DRC
@@ -26,6 +26,7 @@
 #        -i  Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)
 #        -c  Clean output files before running
 #        -l  KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro)
+#        -R  Leave out the recommended rules, which KLayout and DaVinci run on the IHP PDKs at macro and regular (Magic still checks its own)
 #        -s  gdscheck suite, e.g. density or antenna (default: derived from -l)
 #        -D  gdscheck rule decks instead of a suite, comma-separated, e.g. activ,gatpoly
 #        -j  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck or DaVinci on <n> CPUs (default: all)
@@ -135,7 +136,7 @@ if [ $# -eq 0 ]; then
 	echo
 	echo "DRC script for Magic, KLayout, gdscheck, and DaVinci (ICD@JKU)"
 	echo
-	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
+	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
 	echo
 	echo "       -m Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
 	echo "       -k Run KLayout DRC"
@@ -151,6 +152,10 @@ if [ $# -eq 0 ]; then
 	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
 	echo "          DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout"
 	echo "          (davinci-drc-ihp --maximal runs them)"
+	echo "       -R Leave out the recommended rules, which are advisory (e.g. Pad.fR and Pad.d1R of the IHP PDKs)"
+	echo "          KLayout and DaVinci run them on ihp-sg13g2 and ihp-sg13cmos5l at macro and regular, precheck always leaves them out"
+	echo "          -R changes nothing for the other KLayout decks and the gdscheck level suites (gdscheck -s recommended runs them),"
+	echo "          and it does not reach Magic, whose full style checks Pad.aR and Pad.bR of the IHP PDKs"
 	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
 	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
@@ -185,6 +190,7 @@ RUN_CLEAN=0
 FLATGLOB=""
 PDK_FLATGLOB=0
 DRC_LEVEL="macro"
+NO_RECOMMENDED=0
 GDSCHECK_SUITE=""
 GDSCHECK_DECKS=""
 JOBS=""
@@ -193,7 +199,7 @@ JOBS_SET=0
 # check flags
 # -----------
 
-while getopts "mkbgicl:s:D:j:f:pw:d" flag; do
+while getopts "mkbgicl:Rs:D:j:f:pw:d" flag; do
 	case $flag in
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set."
@@ -237,6 +243,10 @@ while getopts "mkbgicl:s:D:j:f:pw:d" flag; do
 		l)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -l is set to <$OPTARG>."
 			DRC_LEVEL="$OPTARG"
+			;;
+		R)
+			[ $DEBUG -eq 1 ] && echo "[INFO] flag -R is set."
+			NO_RECOMMENDED=1
 			;;
 		s)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -s is set to <$OPTARG>."
@@ -651,6 +661,7 @@ fi
 
 echo "[INFO] Running DRC of <$CELL_LAY>."
 echo "[INFO] Results are put into <$RESDIR>."
+[ "$NO_RECOMMENDED" -eq 1 ] && echo "[INFO] -R leaves out the recommended rules of the KLayout and DaVinci decks."
 
 # ============================================================================
 # Magic DRC
@@ -658,6 +669,7 @@ echo "[INFO] Results are put into <$RESDIR>."
 
 if [ "$RUN_MAGIC" -eq 1 ]; then
 	echo "[INFO] Launching Magic DRC..."
+	[ "$NO_RECOMMENDED" -eq 1 ] && echo "[WARNING] -R does not reach Magic, which checks the recommended rules of its tech file (e.g. Pad.aR and Pad.bR of the IHP PDKs)."
 
 	# the run dir is wiped so its contents only reflect this run
 	rm -rf "$MAGIC_RUNDIR"
@@ -824,7 +836,7 @@ ihp_part() {
 				-rd log="$_dir/$CELL_NAME.maximal.log" \
 				-rd threads=1 \
 				-rd run_mode=deep \
-				-rd no_recommended=false \
+				-rd no_recommended="$IHP_NO_RECOMMENDED" \
 				-rd no_offgrid=false \
 				-r "$IHP_MAXIMAL" \
 				> "$_dir/$CELL_NAME.drc.log" 2>&1
@@ -835,6 +847,7 @@ ihp_part() {
 		antenna)	set -- --antenna_only --mp=1 --density_thr=1 ;;
 		all)		set -- $DRC_FLAGS --mp="$IHP_MP" --density_thr="$IHP_THR" ;;
 	esac
+	[ "$IHP_NO_RECOMMENDED" = "true" ] && set -- "$@" --no_recommended
 	python3 "$PDKPATH/libs.tech/klayout/tech/drc/run_drc.py" \
 		--path="$CELL_LAY" \
 		--topcell="$CELL_NAME" \
@@ -931,6 +944,9 @@ if [ "$RUN_KLAYOUT" -eq 1 ]; then
 			macro)		DRC_FLAGS="--no_density --disable_extra_rules" ;;
 			regular)	DRC_FLAGS="--antenna" ;;
 		esac
+		# -R leaves out the recommended rules at macro and regular as well, ihp_part passes it to every part
+		IHP_NO_RECOMMENDED=false
+		[ "$NO_RECOMMENDED" -eq 1 ] && [ "$DRC_LEVEL" != "precheck" ] && IHP_NO_RECOMMENDED=true
 		rm -rf "$KLAYOUT_RUNDIR"
 		mkdir -p "$KLAYOUT_RUNDIR"
 		# the extra-rules deck of this PDK (sg13g2_maximal.drc, sg13cmos5l_maximal.drc)
@@ -1005,6 +1021,7 @@ if [ "$RUN_GDSCHECK" -eq 1 ]; then
 	# precheck: the PDK's precheck suite. IHP's is the published open-source subset and includes the density/fill rules unlike the KLayout precheck level, sky130A's matches that level
 	# macro: core suite, all geometric rules minus density/fill and antenna
 	# regular: main suite, every per-layer deck including density and antenna
+	# none of them holds the recommended rules, gdscheck keeps those in the suite recommended, so -R changes nothing here
 	if [ -z "$GDSCHECK_SUITE" ] && [ -z "$GDSCHECK_DECKS" ]; then
 		case "$DRC_LEVEL" in
 			precheck)	GDSCHECK_SUITE="precheck" ;;
@@ -1066,6 +1083,8 @@ if [ "$RUN_DAVINCI" -eq 1 ]; then
 		macro)		DAVINCI_FLAGS="--no_density" ;;
 		regular)	DAVINCI_FLAGS="--antenna" ;;
 	esac
+	# -R leaves out the recommended rules at macro and regular as well
+	[ "$NO_RECOMMENDED" -eq 1 ] && [ "$DRC_LEVEL" != "precheck" ] && DAVINCI_FLAGS="$DAVINCI_FLAGS --no_recommended"
 
 	# the run dir is wiped so its contents only reflect this run
 	rm -rf "$DAVINCI_RUNDIR"
