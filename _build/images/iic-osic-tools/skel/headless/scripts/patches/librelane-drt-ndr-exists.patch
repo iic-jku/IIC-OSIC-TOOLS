@@ -1,0 +1,31 @@
+Subject: [PATCH] scripts: create a non-default rule only once
+
+Since librelane/librelane#1085 (reworked antenna repair, in 3.1.0rc2) two
+steps call drt_ndr: OpenROAD.DetailedRouting, which saves the rules of
+NON_DEFAULT_RULES in the ODB, and OpenROAD.DRTAntennaRepair, which reads that
+ODB and creates them again. Every design that sets NON_DEFAULT_RULES then stops
+with
+
+    [ODB-1005] NonDefaultRule NDR_analog already exists
+
+Keep a rule that is already in the block. Tests 20 and 32 fail without this.
+Test 28 gets past this error too, but then fails LVS: the detailed router drops
+wire segments of two nets when it reroutes the chip after the diode insertion.
+
+Reported as librelane/librelane#1111. Against librelane 3.1.0rc2. Drop this once
+the pinned librelane has the fix.
+---
+--- librelane/scripts/openroad/common/drt.tcl
++++ librelane/scripts/openroad/common/drt.tcl
+@@ -36,6 +36,11 @@
+     # Create NDRs
+     if { [info exists ::env(NON_DEFAULT_RULES)] } {
+         dict for {ndr_name values} $::env(NON_DEFAULT_RULES) {
++            # An earlier step already saved the rule in the ODB
++            if { [$::block findNonDefaultRule $ndr_name] ne "NULL" } {
++                puts "\[INFO\] NDR '$ndr_name' already exists, keeping it."
++                continue
++            }
+             puts "Creating NDR for $ndr_name:"
+             dict with values {
+                 puts "  width: $width"
