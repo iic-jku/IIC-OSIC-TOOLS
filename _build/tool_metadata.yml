@@ -212,7 +212,8 @@
   commit: eab56ebad351650b4050fcde85cda9919844ed58
 - name: xezim
   repo: https://github.com/aionhw/xezim.git
-  commit: 0.11.8
+  commit: 0.11.7
+  hold: 0.11.8 does not wake an always_ff block on a cocotb write (aionhw/xezim#2265, test 68), lift with the first release that contains 5ea3b423
 - name: xschem
   repo: https://github.com/StefanSchippers/xschem.git
   commit: e21a076c3f2de0c9360264219c7241e476522c87
