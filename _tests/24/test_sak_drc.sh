@@ -287,18 +287,32 @@ check "guard: klayout not in PATH"         4 env PATH=/usr/bin:/bin "$SAK" -k -w
 check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w "$W" "$D/$CELL.gds"
 
 # long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
-SHORT=$(env PDK= "$SAK" -d -m -k -g -i -b -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
-LONG=$(env PDK= "$SAK" --debug --engine magic --engine klayout --engine gdscheck --engine davinci --engine klayout,magic --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
-LONG_EQ=$(env PDK= "$SAK" --debug --engine=magic --engine=klayout --engine=gdscheck --engine=davinci --engine=klayout,magic --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
+SHORT=$(env PDK= "$SAK" -d -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
 check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
 check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
 check "long options: mixed DRC run"        0 "$SAK" -c --engine=klayout --level precheck -w "$W" "$D/$CELL.gds"
+# --engine has no letter of its own. With the tools missing in PATH, the message names the first tool of the selected engine, which must be the one of the engine letter.
+for pair in -m:magic -k:klayout -g:gdscheck -i:davinci; do
+    SHORT=$(env PATH=/usr/bin:/bin "$SAK" "${pair%%:*}" -w "$W" "$D/$CELL.gds" 2>&1)
+    LONG=$(env PATH=/usr/bin:/bin "$SAK" --engine "${pair#*:}" -w "$W" "$D/$CELL.gds" 2>&1)
+    check "long options: --engine ${pair#*:} is ${pair%%:*}" 0 [ "$SHORT" = "$LONG" ]
+done
+# both engines: with stand-ins for the tools of Magic, KLayout is the missing one
+mkdir -p "$W/fake"
+for tool in magic; do printf '#!/bin/sh\nexit 0\n' > "$W/fake/$tool"; chmod +x "$W/fake/$tool"; done
+for engine in magic,klayout klayout,magic; do
+    check "long options: --engine $engine needs KLayout too" 0 bash -c "env PATH='$W/fake':/usr/bin:/bin '$SAK' --engine $engine -w '$W' '$D/$CELL.gds' 2>&1 | grep -qi klayout"
+done
 check "long options: --help"                    0 "$SAK" --help
 check "guard: unknown long option"         3 "$SAK" --no-such-option x
 check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
 check "guard: long option without value"   3 "$SAK" --workdir
 check "guard: value for a long flag"       3 "$SAK" --debug=1 x
 check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: letter then a dash"           3 "$SAK" -d-debug x
+check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
 
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit

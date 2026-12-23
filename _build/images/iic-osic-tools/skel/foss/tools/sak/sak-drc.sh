@@ -185,14 +185,12 @@ if [ $# -eq 0 ]; then
 	exit $ERR_NO_PARAM
 fi
 
-# turn the long options into their letters for getopts below
-# ----------------------------------------------------------
+# prepare the long options for getopts below, a new option gets no letter (see sak_options.sh)
+# --------------------------------------------------------------------------------------------
 
-SHORT_OPTS="mkbgicl:Rs:D:j:f:pw:d"
+SHORT_OPTS="mkbgicl:Rs:D:j:f:pw:d-:"
 # shellcheck disable=SC2034
-LONG_OPTS="clean=c level=l no-recommended=R suite=s decks=D jobs=j flatten=f flatten-pdk=p workdir=w debug=d"
-# shellcheck disable=SC2034
-ENGINE_OPTS="magic=m klayout=k magic,klayout=b klayout,magic=b gdscheck=g davinci=i"
+LONG_OPTS="engine: clean=c level=l no-recommended=R suite=s decks=D jobs=j flatten=f flatten-pdk=p workdir=w debug=d"
 # shellcheck source=sak_options.sh
 . "$(dirname "$(realpath "$0")")/sak_options.sh"
 
@@ -220,6 +218,26 @@ JOBS_SET=0
 
 while getopts "$SHORT_OPTS" flag; do
 	case $flag in
+		-)
+			# the long options without a letter
+			[ $DEBUG -eq 1 ] && echo "[INFO] option --$OPTARG is set."
+			case "$OPTARG" in
+				engine=*)
+					RUN_MAGIC=0
+					RUN_KLAYOUT=0
+					RUN_GDSCHECK=0
+					RUN_DAVINCI=0
+					case "${OPTARG#*=}" in
+						magic) RUN_MAGIC=1 ;;
+						klayout) RUN_KLAYOUT=1 ;;
+						magic,klayout|klayout,magic) RUN_MAGIC=1; RUN_KLAYOUT=1 ;;
+						gdscheck) RUN_GDSCHECK=1 ;;
+						davinci) RUN_DAVINCI=1 ;;
+						*) sak_option_error "Unknown engine <${OPTARG#*=}> for --engine (expected magic, klayout, magic,klayout, gdscheck or davinci)" ;;
+					esac
+					;;
+			esac
+			;;
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set."
 			RUN_MAGIC=1
