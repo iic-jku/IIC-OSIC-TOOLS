@@ -21,20 +21,22 @@
 # Usage: sak-pex.sh [-d] [-k] [-m <mode>] [-s <mode>] [-n <subcktname>] [-w <workdir>]
 #                   [-c <cthresh>] [-t <threshold>] [-r <minres>] [-y <mindelay>]
 #                   [-S <schematic>] [-R <reduction>] [-g <net>] [-u] <cellname>
-#        -k  Use the KPEX 2.5D engine instead of Magic
-#        -m  Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)
-#        -s  Subcircuit definition (1 = include [default], 0 = no subcircuit)
-#        -n  Name of PEX subcircuit (default: <cellname>)
-#        -w  Use <workdir> to store result files (default: current dir)
-#        -c  Magic only: capacitance threshold in fF, smaller capacitors are left out of the netlist (default: 0.01 = 10 aF, Magic writes capacitors below 0.001 as 0)
-#        -t  Magic, full-RC only: extresist threshold in mOhm (default: 10000 = 10 Ohm)
-#        -r  Magic, full-RC only: extresist minres in mOhm (default: 1000 = 1 Ohm)
-#        -y  Magic, full-RC only: extresist mindelay in ps (default: 1, 0 = gate by resistance)
-#        -S  kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default: none)
-#        -R  kpex, full-RC only: netlist reduction (none, floating, ticer [default])
-#        -g  kpex only: net the substrate port is tied to (default: VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)
-#        -u  kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default: stop)
-#        -d  Enable debug information
+#        -k, --engine kpex  Use the KPEX 2.5D engine instead of Magic (--engine magic, the default)
+#        -m, --mode <mode>  Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)
+#        -s, --subcircuit <0|1>  Subcircuit definition (1 = include [default], 0 = no subcircuit)
+#        -n, --name <subcktname>  Name of PEX subcircuit (default: <cellname>)
+#        -w, --workdir <workdir>  Use <workdir> to store result files (default: current dir)
+#        -c, --cap-threshold <cthresh>  Magic only: capacitance threshold in fF, smaller capacitors are left out of the netlist (default: 0.01 = 10 aF, Magic writes capacitors below 0.001 as 0)
+#        -t, --res-threshold <threshold>  Magic, full-RC only: extresist threshold in mOhm (default: 10000 = 10 Ohm)
+#        -r, --min-res <minres>  Magic, full-RC only: extresist minres in mOhm (default: 1000 = 1 Ohm)
+#        -y, --min-delay <mindelay>  Magic, full-RC only: extresist mindelay in ps (default: 1, 0 = gate by resistance)
+#        -S, --schematic <schematic>  kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default: none)
+#        -R, --reduce <reduction>  kpex, full-RC only: netlist reduction (none, floating, ticer [default])
+#        -g, --substrate-net <net>  kpex only: net the substrate port is tied to (default: VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)
+#        -u, --keep-unmapped  kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default: stop)
+#        -d, --debug  Enable debug information
+#        --help  Print the usage
+#        A long option takes its value as --name value or --name=value
 #
 #        <cellname> may be a cell name or a layout file (.mag, .mag.gz, .gds, .gds.gz), kpex reads GDS only
 #        NOTE: for a GDS input the top cell must be named like the file, otherwise the script aborts
@@ -52,7 +54,7 @@ ERR_PDK_NOT_SUPPORTED=6
 ERR_UNKNOWN_FILE=7
 ERR_NO_VAR=8
 
-if [ $# -eq 0 ]; then
+usage() {
 	echo
 	echo "PEX script using Magic or the kpex 2.5D engine (ICD@JKU)"
 	echo
@@ -60,26 +62,44 @@ if [ $# -eq 0 ]; then
 	echo "       [-c <cthresh>] [-t <threshold>] [-r <minres>] [-y <mindelay>]"
 	echo "       [-S <schematic>] [-R <reduction>] [-g <net>] [-u] <cellname>"
 	echo
-	echo "       -k Use the KPEX 2.5D engine instead of Magic"
-	echo "       -m Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)"
-	echo "       -s Subcircuit definition in PEX netlist (1 = include subcircuit definition [default], 0 = no subcircuit)"
-	echo "       -n Name of PEX subcircuit (default is <cellname>)"
-	echo "       -w Use <workdir> to store result files (default current dir)"
-	echo "       -c Magic only: capacitance threshold in fF, smaller capacitors are left out of the netlist (default 0.01 = 10 aF, Magic writes capacitors below 0.001 as 0)"
-	echo "       -t Magic, full-RC only: extresist threshold in mOhm (default 10000 = 10 Ohm)"
-	echo "       -r Magic, full-RC only: extresist minres in mOhm (default 1000 = 1 Ohm)"
-	echo "       -y Magic, full-RC only: extresist mindelay in ps (default 1, 0 = gate by resistance instead of delay)"
-	echo "       -S kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default none)"
-	echo "       -R kpex, full-RC only: netlist reduction (none, floating, ticer [default])"
-	echo "       -g kpex only: net the substrate port is tied to (default VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)"
-	echo "       -u kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default stop)"
-	echo "       -d Enable debug information"
+	echo "       -k, --engine kpex: Use the KPEX 2.5D engine instead of Magic (--engine magic, the default)"
+	echo "       -m, --mode <mode>: Select PEX mode (1 = C-decoupled, 2 = C-coupled [default], 3 = full-RC)"
+	echo "       -s, --subcircuit <0|1>: Subcircuit definition in PEX netlist (1 = include subcircuit definition [default], 0 = no subcircuit)"
+	echo "       -n, --name <subcktname>: Name of PEX subcircuit (default is <cellname>)"
+	echo "       -w, --workdir <workdir>: Use <workdir> to store result files (default current dir)"
+	echo "       -c, --cap-threshold <cthresh>: Magic only: capacitance threshold in fF, smaller capacitors are left out of the netlist (default 0.01 = 10 aF, Magic writes capacitors below 0.001 as 0)"
+	echo "       -t, --res-threshold <threshold>: Magic, full-RC only: extresist threshold in mOhm (default 10000 = 10 Ohm)"
+	echo "       -r, --min-res <minres>: Magic, full-RC only: extresist minres in mOhm (default 1000 = 1 Ohm)"
+	echo "       -y, --min-delay <mindelay>: Magic, full-RC only: extresist mindelay in ps (default 1, 0 = gate by resistance instead of delay)"
+	echo "       -S, --schematic <schematic>: kpex only: schematic netlist (SPICE or CDL) that kpex checks its devices and ports against and takes the port order from (default none)"
+	echo "       -R, --reduce <reduction>: kpex, full-RC only: netlist reduction (none, floating, ticer [default])"
+	echo "       -g, --substrate-net <net>: kpex only: net the substrate port is tied to (default VSS, an empty net keeps the substrate port, a given net that is no port stops the run where the default only warns)"
+	echo "       -u, --keep-unmapped: kpex only: keep a device kpex has no model for, with its LVS class name as model (kpex --unmapped-devices keep, default stop)"
+	echo "       -d, --debug: Enable debug information"
+	echo "       --help: Print this text"
+	echo "       A long option takes its value as --name value or --name=value"
 	echo
 	echo "       <cellname> may be a cell name or a layout file (.mag, .mag.gz, .gds, .gds.gz), kpex reads GDS only"
 	echo "       NOTE: for a GDS input the top cell must be named like the file (<cellname>)"
 	echo
+}
+
+if [ $# -eq 0 ]; then
+	usage
 	exit $ERR_NO_PARAM
 fi
+
+# turn the long options into their letters for getopts below
+# ----------------------------------------------------------
+
+# -M is what --engine magic becomes. It has no place in the usage, since Magic is the default.
+SHORT_OPTS="m:s:n:w:c:t:r:y:dkMS:R:g:u"
+# shellcheck disable=SC2034
+LONG_OPTS="mode=m subcircuit=s name=n workdir=w cap-threshold=c res-threshold=t min-res=r min-delay=y schematic=S reduce=R substrate-net=g keep-unmapped=u debug=d"
+# shellcheck disable=SC2034
+ENGINE_OPTS="magic=M kpex=k"
+# shellcheck source=sak_options.sh
+. "$(dirname "$(realpath "$0")")/sak_options.sh"
 
 # set the default behavior
 # ------------------------
@@ -113,11 +133,14 @@ KPEX_ONLY_FLAGS=""
 # check flags
 # -----------
 
-while getopts "m:s:n:w:c:t:r:y:dkS:R:g:u" flag; do
+while getopts "$SHORT_OPTS" flag; do
 	case $flag in
 		k)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -k is set."
 			ENGINE=kpex
+			;;
+		M)
+			ENGINE=magic
 			;;
 		S)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -S is set to <$OPTARG>."

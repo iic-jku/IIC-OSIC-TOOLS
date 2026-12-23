@@ -19,22 +19,24 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Usage: sak-lvs.sh [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <models>] [-N <file>] [-J <nets>]... [-W] [-w <workdir>] [-s <schematic> -l <layout> -c <cellname> | <cellname>]
-#        -m  Run Magic+Netgen LVS (default)
-#        -k  Run KLayout LVS
-#        -b  Run Magic+Netgen and KLayout LVS
-#        -H  Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell (a chip). Under a top cell without ports Netgen matches the pins of the design cell by their connections, so check the design cell too
-#        -F  Magic+Netgen: comma-separated GDS cells that Magic reads flat into their parents
-#        -B  Magic+Netgen with -H: comma-separated cells that Netgen compares by their pins only (black boxes), emptied in both netlists, can be repeated
-#        -D  Magic+Netgen: comma-separated diode models that get their longer side as w in both netlists, can be repeated
-#        -N  Magic+Netgen: a Tcl file that Netgen sources after the PDK setup
-#        -J  KLayout: comma-separated nets that the netlist joins into its first one, can be repeated
-#        -W  KLayout: the layout top cell is a wrapper without labels around the design (a fill wrapper), a missing pad label passes, so check the design cell too
-#        -s  Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)
-#        -l  Use this <layout> view
-#        -c  Name of <topcell>
-#        -w  Use <workdir> to store result files (default: current dir)
-#        -d  Enable debug information
+#        -m, --engine magic  Run Magic+Netgen LVS (default)
+#        -k, --engine klayout  Run KLayout LVS
+#        -b, --engine magic,klayout  Run Magic+Netgen and KLayout LVS
+#        -H, --hierarchical  Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell (a chip). Under a top cell without ports Netgen matches the pins of the design cell by their connections, so check the design cell too
+#        -F, --flatten <cells>  Magic+Netgen: comma-separated GDS cells that Magic reads flat into their parents
+#        -B, --black-box <cells>  Magic+Netgen with -H: comma-separated cells that Netgen compares by their pins only (black boxes), emptied in both netlists, can be repeated
+#        -D, --diode-models <models>  Magic+Netgen: comma-separated diode models that get their longer side as w in both netlists, can be repeated
+#        -N, --netgen-setup <file>  Magic+Netgen: a Tcl file that Netgen sources after the PDK setup
+#        -J, --join-nets <nets>  KLayout: comma-separated nets that the netlist joins into its first one, can be repeated
+#        -W, --wrapper  KLayout: the layout top cell is a wrapper without labels around the design (a fill wrapper), a missing pad label passes, so check the design cell too
+#        -s, --schematic <schematic>  Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)
+#        -l, --layout <layout>  Use this <layout> view
+#        -c, --cell <cellname>  Name of <topcell>
+#        -w, --workdir <workdir>  Use <workdir> to store result files (default: current dir)
+#        -d, --debug  Enable debug information
 #        --json  Print one JSON object with the result on stdout, all messages go to stderr (see sak-report.py)
+#        --help  Print the usage
+#        A long option takes its value as --name value or --name=value
 # ========================================================================
 
 ERR_LVS_MISMATCH=1
@@ -137,7 +139,7 @@ print(json.dumps(o))' "$LVS_NOTES") && _rc=1
 	JSON_DONE=1
 }
 
-if [ $# -eq 0 ]; then
+usage() {
 	echo
 	echo "LVS script for Magic+Netgen and KLayout (ICD@JKU)"
 	echo
@@ -148,39 +150,56 @@ if [ $# -eq 0 ]; then
 	echo "       .mag.gz|.gds|.gds.gz|.klay.gds). When no <cellname> is specified use -s,"
 	echo "       -l, and -c to point to the corresponding files and name the topcell."
 	echo
-	echo "       -m Run Magic+Netgen LVS (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
-	echo "       -k Run KLayout LVS"
-	echo "       -b Run Magic+Netgen and KLayout LVS"
-	echo "       -H Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell."
+	echo "       -m, --engine magic: Run Magic+Netgen LVS (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
+	echo "       -k, --engine klayout: Run KLayout LVS"
+	echo "       -b, --engine magic,klayout: Run Magic+Netgen and KLayout LVS"
+	echo "       -H, --hierarchical: Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell."
 	echo "          Under a top cell without ports (a fill wrapper) Netgen matches the pins of the design cell"
 	echo "          by their connections, so swapped pin names pass there: check the design cell itself too"
-	echo "       -F Magic+Netgen: comma-separated GDS <cells> that Magic reads flat into their parents, for cells"
+	echo "       -F, --flatten <cells>: Magic+Netgen: comma-separated GDS <cells> that Magic reads flat into their parents, for cells"
 	echo "          that take an implant or well from outside (the flat mode alone does not fix those)"
-	echo "       -B Magic+Netgen with -H: comma-separated <cells> that Netgen compares by their pins only, for"
+	echo "       -B, --black-box <cells>: Magic+Netgen with -H: comma-separated <cells> that Netgen compares by their pins only, for"
 	echo "          a cell Magic cannot extract (a black box), repeatable. Their subcircuits are emptied in the"
 	echo "          layout netlist and in a copy of the netlist (not in files it includes), and Netgen runs"
 	echo "          with -blackbox. Against a SPICE netlist or a schematic, a cell that is empty in one netlist"
 	echo "          only fails the run unless -B lists it"
-	echo "       -D Magic+Netgen: comma-separated diode <models> that get their longer side as w in both"
+	echo "       -D, --diode-models <models>: Magic+Netgen: comma-separated diode <models> that get their longer side as w in both"
 	echo "          netlists, since Magic writes w and l of a diode in the order of its orientation, repeatable"
-	echo "       -N Magic+Netgen: a Tcl <file> that Netgen sources after the PDK setup, for extra setup lines."
+	echo "       -N, --netgen-setup <file>: Magic+Netgen: a Tcl <file> that Netgen sources after the PDK setup, for extra setup lines."
 	echo "          An error in the setup fails the run, and -N can be given once"
-	echo "       -J KLayout: comma-separated <nets> that the netlist joins into its first one (repeatable),"
+	echo "       -J, --join-nets <nets>: KLayout: comma-separated <nets> that the netlist joins into its first one (repeatable),"
 	echo "          their port mismatch on the layout net that carries all their labels is accepted"
-	echo "       -W KLayout: the layout top cell is a wrapper without labels around the design, the port"
+	echo "       -W, --wrapper: KLayout: the layout top cell is a wrapper without labels around the design, the port"
 	echo "          mismatches of its unnamed nets and of pad nets named <instance>.<label> are accepted."
 	echo "          The labels of unnamed nets, such as a pad without its label or a supply that runs in the"
 	echo "          wrapper itself, are not compared, so check the design cell itself too"
 	echo "       -H, -F, -B, -D, -N, -J and -W of an engine that -b drops are ignored with a warning"
-	echo "       -s Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)"
-	echo "       -l Use this <layout> view"
-	echo "       -c Name of <topcell>"
-	echo "       -w Use <workdir> to store result files (default current dir)"
-	echo "       -d Enable debug information"
-	echo "       --json Print one JSON object with the result on stdout, all messages go to stderr"
+	echo "       -s, --schematic <schematic>: Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)"
+	echo "       -l, --layout <layout>: Use this <layout> view"
+	echo "       -c, --cell <cellname>: Name of <topcell>"
+	echo "       -w, --workdir <workdir>: Use <workdir> to store result files (default current dir)"
+	echo "       -d, --debug: Enable debug information"
+	echo "       --json: Print one JSON object with the result on stdout, all messages go to stderr"
+	echo "       --help: Print this text"
+	echo "       A long option takes its value as --name value or --name=value"
 	echo
+}
+
+if [ $# -eq 0 ]; then
+	usage
 	exit $ERR_NO_PARAM
 fi
+
+# turn the long options into their letters for getopts below
+# ----------------------------------------------------------
+
+SHORT_OPTS="mkbs:l:w:c:dHF:B:D:N:J:W"
+# shellcheck disable=SC2034
+LONG_OPTS="hierarchical=H flatten=F black-box=B diode-models=D netgen-setup=N join-nets=J wrapper=W schematic=s layout=l cell=c workdir=w debug=d"
+# shellcheck disable=SC2034
+ENGINE_OPTS="magic=m klayout=k magic,klayout=b klayout,magic=b"
+# shellcheck source=sak_options.sh
+. "$(dirname "$(realpath "$0")")/sak_options.sh"
 
 # set the default behavior
 # ------------------------
@@ -204,7 +223,7 @@ NETLIST_FORMAT=""
 # check flags
 # -----------
 
-while getopts "mkbs:l:w:c:dHF:B:D:N:J:W" flag; do
+while getopts "$SHORT_OPTS" flag; do
 	case $flag in
 		B|D)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -$flag is set to <$OPTARG>."

@@ -286,6 +286,21 @@ check "guard: magic not in PATH"           4 env PATH=/usr/bin:/bin "$SAK" -m -w
 check "guard: klayout not in PATH"         4 env PATH=/usr/bin:/bin "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w "$W" "$D/$CELL.gds"
 
+# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+SHORT=$(env PDK= "$SAK" -d -m -k -g -i -b -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --engine magic --engine klayout --engine gdscheck --engine davinci --engine klayout,magic --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --engine=magic --engine=klayout --engine=gdscheck --engine=davinci --engine=klayout,magic --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
+check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
+check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
+check "long options: mixed DRC run"        0 "$SAK" -c --engine=klayout --level precheck -w "$W" "$D/$CELL.gds"
+check "long options: --help"                    0 "$SAK" --help
+check "guard: unknown long option"         3 "$SAK" --no-such-option x
+check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
+check "guard: long option without value"   3 "$SAK" --workdir
+check "guard: value for a long flag"       3 "$SAK" --debug=1 x
+check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
 # code 3 of a run that left rules unchecked for lack of memory, gdscheck 0.1,
 # which exits 0 even on violations, a PDK it has no rules for (it has them for

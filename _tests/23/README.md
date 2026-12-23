@@ -24,6 +24,7 @@
 - verdict: every result Netgen can write after `Final result:` is judged correctly, only `Circuits match uniquely.` without property errors is a pass. Netgen writes `Top level cell failed pin matching.` and `Subcell(s) failed matching.` only in its final result, never with `Circuits match uniquely.`
 - guard checks: every invalid combination (wrong netlist format for an engine, `.mag` for KLayout, Verilog for KLayout, unknown file formats, missing files, missing `-s/-l/-c`, unset PDK variables, unsupported PDK, missing tools, GDS top cell name mismatch) must exit with its documented error code
 - a run without a result (unreadable GDS, netlist without the top cell) must exit with 5
+- long options: every one gives the same flags and values as its letter, also as `--name=value` and mixed with letters, and an unknown or abbreviated one, a missing value, one behind the cell name or an unknown `--engine` exits with 3
 
 Set `SAK_LVS=<path>` to test a not-yet-installed version of the script.
 

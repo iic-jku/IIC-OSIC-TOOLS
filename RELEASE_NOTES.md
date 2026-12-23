@@ -16,6 +16,7 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] solvers for `sby`: `bitwuzla` and `z3` for the engine `smtbmc`, and `rIC3` for the engines `aiger` and `btor`, which had no solver (issue #567)
 * [Adding] the `cocotb` libraries `cocotbext-axi` (AXI, AXI-Lite, AXI-Stream and APB models) and `cocotb-coverage` (functional coverage and constrained random, issue #567)
 * [Adding] [`davinci`](https://github.com/IHP-GmbH/davinci), a DRC engine that is much faster than KLayout on large layouts, with rule decks for `ihp-sg13g2` and `ihp-sg13cmos5l`: run `sak-drc.sh -i` or `davinci-drc-ihp` (issue #566)
+* [Adding] long options for `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh`, e.g. `--engine klayout --level precheck`, next to the single letters, which stay valid (see `--help`)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.0rc2` with the OpenROAD of LibreLane's own fork (`26.4.post5`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry

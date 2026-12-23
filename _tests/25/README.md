@@ -14,6 +14,7 @@
 - a library cell with the property `device primitive` (`npn_05p00x05p00` of gf180mcuD), which the flat mode extracts from its layers as before: it stays one call of the four-pin model
 - `-s 0` on `subtie.gds`, whose port list Magic wraps onto `+` lines: the `+` lines go with the `.subckt` line. `-s 0 -n 2inv` strips the wrapper `x2inv`, which ext2spice writes for a name that does not start with a letter
 - kpex `-u` (`--unmapped-devices keep`) on the sky130A photodiode, which the PDK has no model for: without `-u` the run stops and the error names `-u`, with it the netlist keeps the diode with its LVS class name in `-m 1`, `-m 2` and `-m 3` and the console warns, and on the inverter `-u` only adds itself to the header and warns about nothing
+- long options: every one gives the same flags and values as its letter, also as `--name=value` and mixed with letters, and an unknown or abbreviated one, a missing value, one behind the cell name or an unknown `--engine` exits with 3
 
 Set `SAK_PEX=<path>` to test a not-yet-installed version of the script.
 
