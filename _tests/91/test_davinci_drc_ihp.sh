@@ -3,7 +3,7 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test if DaVinci DRC (sak-drc.sh -i) finds the same violated rules as KLayout for both IHP PDKs, on a clean inverter and on a layout with known errors, if it passes the rule groups of each level, the rule values and -j to the deck, and if it refuses what it cannot check.
+# Test if DaVinci DRC (sak-drc.sh -i) finds the same violated rules as KLayout for both IHP PDKs, on a clean inverter and on a layout with known errors, if it passes the rule groups of each level and of -R, the rule values and -j to the deck, and if it refuses what it cannot check.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -88,6 +88,13 @@ for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
     done
     # an extra rule of the deck (--maximal), which regular leaves out
     ! grep -qF "<name>Cnt.b1</name>" "$P/regular/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: the extra rule Cnt.b1 is checked at level regular."
+    # -R leaves out the recommended rules: rule names ending in R, which a report names also without a finding
+    grep -qF "<name>Pad.fR_M1</name>" "$P/regular/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: the recommended rule Pad.fR_M1 is not checked at level regular."
+    expect "$P-inv-regular-R" 1 -i -l regular -R -w "$P/regular-R" "$INV"
+    ! grep -qE "<name>[^<]*R(_[A-Za-z0-9]+)?</name>" "$P/regular-R/${P}_inv_1.davinci.drc"/*.lyrdb || fail "$PDK_NAME: -R left recommended rules in."
+    # a pad cell that fails only recommended rules, so -R turns the verdict
+    expect "$P-pad" 1 -i -w "$P/pad" "$CELLS/$PDK_NAME/pad_recommended.gds"
+    expect "$P-pad-R" 0 -i -R -w "$P/pad-R" "$CELLS/$PDK_NAME/pad_recommended.gds"
 
     # -j limits the CPUs the deck plans with, and a gzipped layout is read directly
     gzip -c errors.gds > "$P/errors.gds.gz"
@@ -165,6 +172,13 @@ for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
     stub "failed 3 1" "$P-stub-regular" 1 -i -l regular -w "stub/$P" errors.gds
     deck_args "$P-stub-regular" --antenna
     grep -q "DaVinci 3 DRC errors found" "$WORKDIR/$P-stub-regular.log" || fail "$P-stub-regular: 3 markers on one line are not counted as 3."
+    # -R adds --no_recommended, which precheck has anyway
+    stub "passed 0 0" "$P-stub-precheck-R" 0 -i -l precheck -R -w "stub/$P" errors.gds
+    deck_args "$P-stub-precheck-R" --minimum_drc --no_density --no_recommended
+    stub "passed 0 0" "$P-stub-macro-R" 0 -i -l macro -R -w "stub/$P" errors.gds
+    deck_args "$P-stub-macro-R" --no_density --no_recommended
+    stub "passed 0 0" "$P-stub-regular-R" 0 -i -l regular -R -w "stub/$P" errors.gds
+    deck_args "$P-stub-regular-R" --antenna --no_recommended
 done
 
 # a run whose verdict line disagrees with its exit code or its markers, or that has none, is a failed run
