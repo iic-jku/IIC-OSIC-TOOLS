@@ -445,6 +445,21 @@ check "guard: STD_CELL_LIBRARY not set"    4 env STD_CELL_LIBRARY= "$SAK" -m -s 
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 check "guard: magic not in PATH"           8 env PATH=/usr/bin:/bin "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 
+# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+SHORT=$(env PDK= "$SAK" -d -m -k -b -H -F 'a b' -B c1,c2 -D d1 -N x.tcl -J n1,n2 -W -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --engine magic --engine klayout --engine magic,klayout --hierarchical --flatten 'a b' --black-box c1,c2 --diode-models d1 --netgen-setup x.tcl --join-nets n1,n2 --wrapper --schematic "$D/$CELL.spice" --layout "$D/$CELL.gds" --cell "$CELL" --workdir "$W" 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --engine=magic --engine=klayout --engine=magic,klayout --hierarchical --flatten='a b' --black-box=c1,c2 --diode-models=d1 --netgen-setup=x.tcl --join-nets=n1,n2 --wrapper --schematic="$D/$CELL.spice" --layout="$D/$CELL.gds" --cell="$CELL" --workdir="$W" 2>&1); RC_EQ=$?
+check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "4/$LONG" ]
+check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
+check "long options: mixed LVS run"        0 "$SAK" --engine klayout -s "$D/$CELL.cdl" --layout="$D/$CELL.gds" --cell "$CELL" -w "$W"
+check "long options: --help"                    0 "$SAK" --help
+check "guard: unknown long option"         3 "$SAK" --no-such-option x
+check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
+check "guard: long option without value"   3 "$SAK" --workdir
+check "guard: value for a long flag"       3 "$SAK" --debug=1 x
+check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+
 # a run that produces no result has to end with exit 5, not with a verdict
 mkdir -p "$W/abort"
 echo "this is not a GDS file" > "$W/abort/$CELL.gds"

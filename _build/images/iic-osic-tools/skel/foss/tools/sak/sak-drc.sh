@@ -19,26 +19,28 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Usage: sak-drc.sh [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
-#        -m  Run Magic DRC (default)
-#        -k  Run KLayout DRC
-#        -b  Run Magic and KLayout DRC
-#        -g  Run gdscheck DRC
-#        -i  Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)
-#        -c  Clean output files before running
-#        -l  KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro)
-#        -R  Leave out the recommended rules, which KLayout and DaVinci run on the IHP PDKs at macro and regular (Magic still checks its own)
-#        -s  gdscheck suite, e.g. density or antenna (default: derived from -l)
-#        -D  gdscheck rule decks instead of a suite, comma-separated, e.g. activ,gatpoly
-#        -j  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck or DaVinci on <n> CPUs (default: all)
-#        -f  Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns.
+#        -m, --engine magic  Run Magic DRC (default)
+#        -k, --engine klayout  Run KLayout DRC
+#        -b, --engine magic,klayout  Run Magic and KLayout DRC
+#        -g, --engine gdscheck  Run gdscheck DRC
+#        -i, --engine davinci  Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)
+#        -c, --clean  Clean output files before running
+#        -l, --level <level>  KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro)
+#        -R, --no-recommended  Leave out the recommended rules, which KLayout and DaVinci run on the IHP PDKs at macro and regular (Magic still checks its own)
+#        -s, --suite <suite>  gdscheck suite, e.g. density or antenna (default: derived from -l)
+#        -D, --decks <decks>  gdscheck rule decks instead of a suite, comma-separated, e.g. activ,gatpoly
+#        -j, --jobs <n>  Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower), and gdscheck or DaVinci on <n> CPUs (default: all)
+#        -f, --flatten <pattern>  Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns.
 #            A pattern that matches the top cell is refused: Magic would flatten it away and check an empty cell.
 #            So is <none>, which Magic reads as clearing the patterns before it.
-#        -p  Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl),
+#        -p, --flatten-pdk  Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl),
 #            e.g. the IO cells and the SRAM of the IHP PDKs. Any cell with a matching name is flattened, its errors
 #            are still reported in its parent. A listed pattern that matches the top cell is left out.
-#        -w  Use <workdir> to store result files (default: current dir)
-#        -d  Enable debug information
+#        -w, --workdir <workdir>  Use <workdir> to store result files (default: current dir)
+#        -d, --debug  Enable debug information
 #        --json  Print one JSON object with the result on stdout, all messages go to stderr (see sak-report.py)
+#        --help  Print the usage
+#        A long option takes its value as --name value or --name=value
 # ========================================================================
 
 ERR_DRC=1
@@ -132,19 +134,19 @@ json_result() {
 	JSON_DONE=1
 }
 
-if [ $# -eq 0 ]; then
+usage() {
 	echo
 	echo "DRC script for Magic, KLayout, gdscheck, and DaVinci (ICD@JKU)"
 	echo
 	echo "Usage: $0 [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>"
 	echo
-	echo "       -m Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
-	echo "       -k Run KLayout DRC"
-	echo "       -b Run Magic and KLayout DRC"
-	echo "       -g Run gdscheck DRC"
-	echo "       -i Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)"
-	echo "       -c Clean output files before running"
-	echo "       -l KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level"
+	echo "       -m, --engine magic: Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)"
+	echo "       -k, --engine klayout: Run KLayout DRC"
+	echo "       -b, --engine magic,klayout: Run Magic and KLayout DRC"
+	echo "       -g, --engine gdscheck: Run gdscheck DRC"
+	echo "       -i, --engine davinci: Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)"
+	echo "       -c, --clean: Clean output files before running"
+	echo "       -l, --level <level>: KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level"
 	echo "          precheck: core FEOL and BEOL rules only"
 	echo "          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna"
 	echo "          regular: all checks"
@@ -152,30 +154,47 @@ if [ $# -eq 0 ]; then
 	echo "          (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite"
 	echo "          DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout"
 	echo "          (davinci-drc-ihp --maximal runs them)"
-	echo "       -R Leave out the recommended rules, which are advisory (e.g. Pad.fR and Pad.d1R of the IHP PDKs)"
+	echo "       -R, --no-recommended: Leave out the recommended rules, which are advisory (e.g. Pad.fR and Pad.d1R of the IHP PDKs)"
 	echo "          KLayout and DaVinci run them on ihp-sg13g2 and ihp-sg13cmos5l at macro and regular, precheck always leaves them out"
 	echo "          -R changes nothing for the other KLayout decks and the gdscheck level suites (gdscheck -s recommended runs them),"
 	echo "          and it does not reach Magic, whose full style checks Pad.aR and Pad.bR of the IHP PDKs"
-	echo "       -s gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
-	echo "       -D gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
+	echo "       -s, --suite <suite>: gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p \$PDK' lists them)"
+	echo "       -D, --decks <decks>: gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p \$PDK' lists them)"
 	echo "          the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro"
-	echo "       -j Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower)"
+	echo "       -j, --jobs <n>: Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower)"
 	echo "          without -j the sky130 decks all start at once"
 	echo "          values above 4 only pay off for large layouts (e.g. 8 to 16 for a chip on a server),"
 	echo "          every KLayout process needs about 0.5 GiB RAM plus the layout"
 	echo "          gdscheck runs as one process with <n> threads, without -j with one thread per CPU"
 	echo "          DaVinci runs on <n> CPUs picked at random, so parallel runs can share some, without -j on all of them"
-	echo "       -f Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns"
+	echo "       -f, --flatten <pattern>: Flatten the GDS subcells matching <pattern> when Magic reads them (e.g. 'via*'), repeat -f for more patterns"
 	echo "          a pattern that matches the top cell is refused, Magic would check an empty cell, and so is <none>"
-	echo "       -p Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl)"
+	echo "       -p, --flatten-pdk: Also flatten the subcells the PDK lists for reading its macros into Magic (libs.tech/magic/read_*_gds.tcl)"
 	echo "          e.g. the IO cells and the SRAM of the IHP PDKs, any cell with a matching name is flattened (its errors"
 	echo "          are still reported in its parent), and a listed pattern that matches the top cell is left out"
-	echo "       -w Use <workdir> to store result files (default current dir)"
-	echo "       -d Enable debug information"
-	echo "       --json Print one JSON object with the result on stdout, all messages go to stderr"
+	echo "       -w, --workdir <workdir>: Use <workdir> to store result files (default current dir)"
+	echo "       -d, --debug: Enable debug information"
+	echo "       --json: Print one JSON object with the result on stdout, all messages go to stderr"
+	echo "       --help: Print this text"
+	echo "       A long option takes its value as --name value or --name=value"
 	echo
+}
+
+if [ $# -eq 0 ]; then
+	usage
 	exit $ERR_NO_PARAM
 fi
+
+# turn the long options into their letters for getopts below
+# ----------------------------------------------------------
+
+SHORT_OPTS="mkbgicl:Rs:D:j:f:pw:d"
+# shellcheck disable=SC2034
+LONG_OPTS="clean=c level=l no-recommended=R suite=s decks=D jobs=j flatten=f flatten-pdk=p workdir=w debug=d"
+# shellcheck disable=SC2034
+ENGINE_OPTS="magic=m klayout=k magic,klayout=b klayout,magic=b gdscheck=g davinci=i"
+# shellcheck source=sak_options.sh
+. "$(dirname "$(realpath "$0")")/sak_options.sh"
 
 # set the default behavior
 # ------------------------
@@ -199,7 +218,7 @@ JOBS_SET=0
 # check flags
 # -----------
 
-while getopts "mkbgicl:Rs:D:j:f:pw:d" flag; do
+while getopts "$SHORT_OPTS" flag; do
 	case $flag in
 		m)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -m is set."
