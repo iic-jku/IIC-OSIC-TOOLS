@@ -190,14 +190,12 @@ if [ $# -eq 0 ]; then
 	exit $ERR_NO_PARAM
 fi
 
-# turn the long options into their letters for getopts below
-# ----------------------------------------------------------
+# prepare the long options for getopts below, a new option gets no letter (see sak_options.sh)
+# --------------------------------------------------------------------------------------------
 
-SHORT_OPTS="mkbs:l:w:c:dHF:B:D:N:J:W"
+SHORT_OPTS="mkbs:l:w:c:dHF:B:D:N:J:W-:"
 # shellcheck disable=SC2034
-LONG_OPTS="hierarchical=H flatten=F black-box=B diode-models=D netgen-setup=N join-nets=J wrapper=W schematic=s layout=l cell=c workdir=w debug=d"
-# shellcheck disable=SC2034
-ENGINE_OPTS="magic=m klayout=k magic,klayout=b klayout,magic=b"
+LONG_OPTS="engine: hierarchical=H flatten=F black-box=B diode-models=D netgen-setup=N join-nets=J wrapper=W schematic=s layout=l cell=c workdir=w debug=d"
 # shellcheck source=sak_options.sh
 . "$(dirname "$(realpath "$0")")/sak_options.sh"
 
@@ -225,6 +223,22 @@ NETLIST_FORMAT=""
 
 while getopts "$SHORT_OPTS" flag; do
 	case $flag in
+		-)
+			# the long options without a letter
+			[ $DEBUG -eq 1 ] && echo "[INFO] option --$OPTARG is set."
+			case "$OPTARG" in
+				engine=*)
+					RUN_MAGIC=0
+					RUN_KLAYOUT=0
+					case "${OPTARG#*=}" in
+						magic) RUN_MAGIC=1 ;;
+						klayout) RUN_KLAYOUT=1 ;;
+						magic,klayout|klayout,magic) RUN_MAGIC=1; RUN_KLAYOUT=1 ;;
+						*) sak_option_error "Unknown engine <${OPTARG#*=}> for --engine (expected magic, klayout or magic,klayout)" ;;
+					esac
+					;;
+			esac
+			;;
 		B|D)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -$flag is set to <$OPTARG>."
 			case "$OPTARG" in

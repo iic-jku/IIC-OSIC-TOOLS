@@ -89,15 +89,12 @@ if [ $# -eq 0 ]; then
 	exit $ERR_NO_PARAM
 fi
 
-# turn the long options into their letters for getopts below
-# ----------------------------------------------------------
+# prepare the long options for getopts below, a new option gets no letter (see sak_options.sh)
+# --------------------------------------------------------------------------------------------
 
-# -M is what --engine magic becomes. It has no place in the usage, since Magic is the default.
-SHORT_OPTS="m:s:n:w:c:t:r:y:dkMS:R:g:u"
+SHORT_OPTS="m:s:n:w:c:t:r:y:dkS:R:g:u-:"
 # shellcheck disable=SC2034
-LONG_OPTS="mode=m subcircuit=s name=n workdir=w cap-threshold=c res-threshold=t min-res=r min-delay=y schematic=S reduce=R substrate-net=g keep-unmapped=u debug=d"
-# shellcheck disable=SC2034
-ENGINE_OPTS="magic=M kpex=k"
+LONG_OPTS="engine: mode=m subcircuit=s name=n workdir=w cap-threshold=c res-threshold=t min-res=r min-delay=y schematic=S reduce=R substrate-net=g keep-unmapped=u debug=d"
 # shellcheck source=sak_options.sh
 . "$(dirname "$(realpath "$0")")/sak_options.sh"
 
@@ -135,12 +132,21 @@ KPEX_ONLY_FLAGS=""
 
 while getopts "$SHORT_OPTS" flag; do
 	case $flag in
+		-)
+			# the long options without a letter
+			[ $DEBUG -eq 1 ] && echo "[INFO] option --$OPTARG is set."
+			case "$OPTARG" in
+				engine=*)
+					case "${OPTARG#*=}" in
+						magic|kpex) ENGINE=${OPTARG#*=} ;;
+						*) sak_option_error "Unknown engine <${OPTARG#*=}> for --engine (expected magic or kpex)" ;;
+					esac
+					;;
+			esac
+			;;
 		k)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -k is set."
 			ENGINE=kpex
-			;;
-		M)
-			ENGINE=magic
 			;;
 		S)
 			[ $DEBUG -eq 1 ] && echo "[INFO] flag -S is set to <$OPTARG>."

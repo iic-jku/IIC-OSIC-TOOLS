@@ -200,9 +200,9 @@ check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -w "
 check "guard: magic not in PATH"           5 env PATH=/usr/bin:/bin "$SAK" -w "$W" "$D/$CELL.gds"
 
 # long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
-SHORT=$(env PDK= "$SAK" -d -k -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
-LONG=$(env PDK= "$SAK" --debug --engine kpex --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
-LONG_EQ=$(env PDK= "$SAK" --debug --engine=kpex --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
+SHORT=$(env PDK= "$SAK" -d -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
 check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
 check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
 SHORT=$(env PDK= "$SAK" -d -c 0.1 -t 5000 -r 500 -y 2 x 2>&1)
@@ -210,6 +210,8 @@ LONG=$(env PDK= "$SAK" --debug --cap-threshold 0.1 --res-threshold=5000 --min-re
 check "long options: Magic thresholds"          0 [ "$SHORT" = "$LONG" ]
 check "long options: mixed PEX run"             0 "$SAK" --mode 1 --name=long_pex -w "$W/long" "$D/$CELL.gds"
 check "long options: subcircuit renamed"        0 grep -qi '^\.subckt long_pex ' "$W/long/$CELL.pex.spice"
+check "long options: --engine kpex runs kpex"   5 env PATH=/usr/bin:/bin "$SAK" --engine kpex -w "$W/long" "$D/$CELL.gds"
+check "long options: --engine kpex takes -R"    5 env PATH=/usr/bin:/bin "$SAK" --engine=kpex -R none -w "$W/long" "$D/$CELL.gds"
 check "long options: last engine wins"          0 "$SAK" -k --engine magic --cap-threshold 0.1 -w "$W/long" "$D/$CELL.gds"
 check "long options: --help"                    0 "$SAK" --help
 check "guard: unknown long option"         3 "$SAK" --no-such-option x
@@ -217,6 +219,8 @@ check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
 check "guard: long option without value"   3 "$SAK" --workdir
 check "guard: value for a long flag"       3 "$SAK" --debug=1 x
 check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: letter then a dash"           3 "$SAK" -d-debug x
+check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
 
 # ============================================================================

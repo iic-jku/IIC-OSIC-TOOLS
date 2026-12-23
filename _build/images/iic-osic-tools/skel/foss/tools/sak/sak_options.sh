@@ -18,11 +18,11 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced, not run. Rewrites the positional parameters of the calling script: every long option becomes its letter, so that the getopts loop of the script handles both forms.
+# Sourced, not run. Rewrites the positional parameters of the calling script: a long option with a letter becomes that letter, so that the getopts loop of the script handles both forms.
+# A long option without a letter becomes one argument, --name or --name=value, which getopts returns as flag "-" with name or name=value in OPTARG.
 # The script sets before:
-#   SHORT_OPTS   the getopts string
-#   LONG_OPTS    <long name>=<letter> pairs, blank-separated. Whether an option takes a value follows from SHORT_OPTS.
-#   ENGINE_OPTS  <engine list>=<letter> pairs for the values of --engine
+#   SHORT_OPTS   the getopts string, with "-:" for the long options without a letter
+#   LONG_OPTS    blank-separated: <name>=<letter> for an option with a letter (SHORT_OPTS tells if it takes a value), <name> for one without a letter, <name>: if that one takes a value
 #   ERR_NO_PARAM the exit code for wrong usage
 #   usage        a function that prints the usage
 # ========================================================================
@@ -35,24 +35,16 @@ sak_option_error() {
 	exit "$ERR_NO_PARAM"
 }
 
-# set SAK_LETTER to the letter of <$1> in the pairs <$2>, empty if it is not there
+# set SAK_LETTER to the letter of the long option <$1>, to "-" if it has none, to "-:" if it has none and takes a value, empty if it is unknown
 sak_option_letter() {
 	SAK_LETTER=""
-	for _pair in $2; do
-		[ "${_pair%=*}" = "$1" ] && SAK_LETTER=${_pair##*=}
+	for _opt in $LONG_OPTS; do
+		case "$_opt" in
+			"$1="*)	SAK_LETTER=${_opt#*=} ;;
+			"$1")	SAK_LETTER="-" ;;
+			"$1:")	SAK_LETTER="-:" ;;
+		esac
 	done
-}
-
-# set SAK_LETTER for the engine list <$1> or stop
-sak_engine_letter() {
-	sak_option_letter "$1" "$ENGINE_OPTS"
-	if [ -z "$SAK_LETTER" ]; then
-		_engines=""
-		for _pair in $ENGINE_OPTS; do
-			_engines="${_engines:+$_engines, }${_pair%=*}"
-		done
-		sak_option_error "Unknown engine list <$1> for --engine (expected one of $_engines)"
-	fi
 }
 
 _need=""	# the option whose value comes next: a long name, or "short"
@@ -61,9 +53,8 @@ for _arg in "$@"; do
 	shift
 	if [ -n "$_need" ]; then
 		# a value is passed on as it is, also if it looks like an option
-		if [ "$_need" = "engine" ]; then
-			sak_engine_letter "$_arg"
-			set -- "$@" "-$SAK_LETTER"
+		if [ "$SAK_LETTER" = "-:" ]; then
+			set -- "$@" "--$_need=$_arg"
 		else
 			set -- "$@" "$_arg"
 		fi
@@ -91,17 +82,20 @@ for _arg in "$@"; do
 				[ "${JSON:-0}" -eq 1 ] && exit "$ERR_NO_PARAM"
 				exit 0
 			fi
-			if [ "$_name" = "engine" ]; then
+			sak_option_letter "$_name"
+			[ -z "$SAK_LETTER" ] && sak_option_error "Unknown option --$_name (--help lists the options)"
+			if [ "$SAK_LETTER" = "-:" ]; then
 				case "$_arg" in
-					*=*)
-						sak_engine_letter "${_arg#*=}"
-						set -- "$@" "-$SAK_LETTER" ;;
-					*)	_need=engine ;;
+					*=*)	set -- "$@" "$_arg" ;;
+					*)	_need=$_name ;;
 				esac
 				continue
 			fi
-			sak_option_letter "$_name" "$LONG_OPTS"
-			[ -z "$SAK_LETTER" ] && sak_option_error "Unknown option --$_name (--help lists the options)"
+			if [ "$SAK_LETTER" = "-" ]; then
+				[ "$_arg" = "--$_name" ] || sak_option_error "Option --$_name takes no value"
+				set -- "$@" "$_arg"
+				continue
+			fi
 			case "$SHORT_OPTS" in
 				*"$SAK_LETTER:"*)
 					case "$_arg" in
@@ -124,9 +118,14 @@ for _arg in "$@"; do
 			while [ -n "$_rest" ] && [ "$_end" -eq 0 ]; do
 				_char=${_rest%"${_rest#?}"}
 				_rest=${_rest#?}
+				# getopts would take the rest as the name of a long option
+				[ "$_char" = "-" ] && sak_option_error "Unknown option <$_arg> (--help lists the options)"
 				case "$SHORT_OPTS" in
 					*"$_char:"*)
-						[ -z "$_rest" ] && _need=short
+						if [ -z "$_rest" ]; then
+							_need=short
+							SAK_LETTER=$_char
+						fi
 						break ;;
 				esac
 			done
@@ -139,4 +138,4 @@ for _arg in "$@"; do
 done
 # a letter without its value is left to getopts
 [ -n "$_need" ] && [ "$_need" != "short" ] && sak_option_error "Option --$_need needs a value"
-unset _need _end _arg _name _rest _char _pair
+unset _need _end _arg _name _rest _char _opt
