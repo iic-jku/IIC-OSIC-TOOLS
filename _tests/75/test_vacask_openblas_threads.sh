@@ -8,7 +8,9 @@
 # run held one thread per logical CPU (up to 64). A transient runs with one
 # thread, also by the binary's own path (as from PyOPUS with VACASKHOME) and
 # with an empty environment, and -b still sets the threads of a harmonic
-# balance analysis. Threads and the mapped library are read from /proc.
+# balance analysis. Threads and the mapped library are read from /proc. Each deck
+# ends with a postprocess step that sleeps: vacask waits for it with its threads
+# still running, so the count does not depend on the run time of the analysis.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -45,6 +47,7 @@ c1 (b 0) capacitor c=1u
 
 control
   analysis tran1 tran stop=10m step=20n maxstep=20n
+  postprocess("/bin/sleep", "2")
 endc
 EOF
 
@@ -53,7 +56,8 @@ EOF
 HB5=$TOOLS/vacask/share/doc/vacask/test/test_hb5.sim
 if [ -r "$HB5" ]; then
     { sed '/^control/,$d' "$HB5"; echo control
-      grep -E '^ *(options hb_|analysis hb1 hb )' "$HB5"; echo endc; } > hb.sim
+      grep -E '^ *(options hb_|analysis hb1 hb )' "$HB5"
+      echo '  postprocess("/bin/sleep", "2")'; echo endc; } > hb.sim
 else
     echo "[ERROR] $HB5 is missing."
     ERROR=1
