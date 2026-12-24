@@ -35,7 +35,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `kpex` `0.16.3` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and corrects the resistance of bends and contact pads, so extracted resistances can change
 * [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
 * [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
-* [Adding] [`mom25d`](https://github.com/erdarnel/mom25d), a 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates, with its example models in `/foss/tools/mom25d/Models`, installed without `numba` and `triangle` (see `KNOWN_ISSUES.md`)
+* [Adding] [`mom25d`](https://github.com/erdarnel/mom25d), a 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates, with its example models in `/foss/tools/mom25d/Models` (copy the checkout to run them, see README section 3), installed without `numba` and `triangle`, which the shielding box, the FFT solver, the 3D viewers and `python -m mom25d.rfpcb` need (see `KNOWN_ISSUES.md`)
 
 ## 2026.12
 

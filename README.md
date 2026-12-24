@@ -371,6 +371,15 @@ kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1
 
 Outputs default to `./kqc-output`, including when using KQCircuits from Python. Set `KQC_TMP_PATH` before starting Python or `kqc` to choose another directory, for example `KQC_TMP_PATH="$PWD/simulation output" kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1`. The installed source tree stays read-only to ordinary users. KQCircuits GUI integration and solver execution are outside the supported scope of this installation.
 
+`mom25d` is installed from its pinned source checkout in `/foss/tools/mom25d`, which ordinary users cannot write to. Its example models write their results next to their scripts and read reference data from `Engine/tests/data` of the checkout, so copy the whole checkout to a writable place and run them there:
+
+```bash
+cp -r /foss/tools/mom25d /foss/designs/mom25d
+python3 /foss/designs/mom25d/Models/notch_filter/analysis/vs_openems.py
+```
+
+Some examples need `numba` or `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
+
 The tool versions used for `librelane` (and other tools) are documented in `tool_metadata.yml`. In addition to the EDA tools above, further valuable tools (like `git`) and editors (like `gvim`) are installed. If something useful is missing, please let us know!
 
 ### 3.1 SAK commands with JSON output

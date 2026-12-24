@@ -182,16 +182,20 @@ pip3 install --user --break-system-packages pyvista pyvistaqt
 
 ### mom25d Runs Without numba and triangle
 
-The image ships `mom25d` without its optional packages `numba` and `triangle`. `numba` takes about 210 MB on disk and would hold `numpy` back whenever a new `numpy` is out before a `numba` that supports it. Without it, a shielding box (`Layout.add_box`) and the FFT solver (`Solver(method="pfft")`) stop with an error, `method="auto"` takes the H-matrix solver instead of the FFT solver for large models, and filling the matrix takes 4 to 8 times longer. `triangle` wraps Shewchuk's Triangle, which may not be used in commercial products without its author's permission, and has no wheel for arm64. Only the unstructured mesh (`Layout.mesh(kind="tri")`) needs it, the default grid mesh does not.
+The image ships `mom25d` without its optional packages `numba` and `triangle`.
 
-**Workaround:** Install them into the user site of the running container:
+`numba` takes 207 MB on disk and would be the only package in the image to hold `numpy` below its next minor release (`numba` 0.68.1 needs `numpy<2.6`). Without it, a shielding box (`Layout.add_box`) and the FFT solver (`Solver(method="pfft")`) stop with an error, `method="auto"` takes the H-matrix solver instead of the FFT solver for large models, and filling the matrix takes 2 to 3 times longer at about 1000 unknowns and, by upstream's figures, 7 to 9 times longer at 3000 to 7000 unknowns.
+
+`triangle` wraps Shewchuk's Triangle, which may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh does not need it.
+
+**Workaround:** Install them into the user site of the running container. Pinning `numpy` to the version of the image keeps pip from installing a second one, and if no `numba` supports that version yet, pip stops with an error and installs nothing:
 
 ```bash
-pip3 install --user --break-system-packages --no-deps numba llvmlite
+pip3 install --user --break-system-packages numba "numpy==$(python3 -c 'import numpy; print(numpy.__version__)')"
 pip3 install --user --break-system-packages triangle
 ```
 
-`--no-deps` keeps the `numpy` of the image. If that `numba` does not support it, `mom25d` runs without `numba`.
+On arm64 the second line fails: `triangle` has no wheel for it, and pip falls back to its source release of 2020, which needs the Python headers that the image does not have.
 
 ### PyOPUS Runs Over MPI
 

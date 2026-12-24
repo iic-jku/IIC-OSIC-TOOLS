@@ -16,6 +16,8 @@ mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 export MPLBACKEND=Agg
 export MPLCONFIGDIR="$WORKDIR/matplotlib"
+# ezdxf writes its font cache below XDG_CACHE_HOME
+export XDG_CACHE_HOME="$WORKDIR/cache"
 
 ERROR=0
 python3 "$DIR/check_mom25d.py" > "$LOG" 2>&1 || ERROR=1

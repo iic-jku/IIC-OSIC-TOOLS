@@ -2,9 +2,10 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
-"""mom25d in the image: the pinned checkout with all subpackages, a layout
-read from DXF, a solve checked against closed-form microstrip formulas, and
-the Touchstone output read by scikit-rf and mom25d.sparcheck."""
+"""mom25d in the image: the pinned checkout with its subpackage rfpcb, a
+layout read from DXF, a solve checked against closed-form microstrip formulas
+and the H-matrix solver, and the Touchstone output read by scikit-rf and
+mom25d.sparcheck."""
 
 import json
 import math
@@ -78,8 +79,10 @@ w = W * mm
 lay.add_port("P1", ref=(-w / 2 - 2 * mm, 0), direction="-x", width=w, length=15 * mm)
 lay.add_port("P2", ref=(w / 2 + 2 * mm, 0), direction="+x", width=w, length=15 * mm)
 mesh = lay.mesh(max_cell=0.5 * mm, edge_cell=0.08 * mm)
-sol = Solver(mesh, Substrate(eps_r=EPS_R, h=H * mm, tand=0.0027, sigma=5.8e7))
-freqs = np.arange(1, 10.01, 0.25) * GHz
+sub = Substrate(eps_r=EPS_R, h=H * mm, tand=0.0027, sigma=5.8e7)
+sol = Solver(mesh, sub)
+# 0.1 GHz steps around the stub notch, coarse elsewhere
+freqs = np.concatenate([[1, 2, 3, 4, 5, 5.5], np.arange(6, 7.55, 0.1), [8, 9, 10]]) * GHz
 res = sol.sweep(freqs)
 S = res.renormalize(50)
 
@@ -92,13 +95,19 @@ check(abs(eeff / eeff_hj - 1) < 0.03, f"eps_eff at 1 GHz {eeff:.3f}, Hammerstad-
 s21 = 20 * np.log10(np.abs(S[:, 1, 0]))
 i = int(np.argmin(s21))
 f_qw = C0 / (4 * (LSTUB + open_end_extension(W / H, eeff_hj, H)) * 1e-3 * math.sqrt(eeff_hj))
-check(abs(freqs[i] / f_qw - 1) < 0.1 and s21[i] < -20,
+check(abs(freqs[i] / f_qw - 1) < 0.05 and s21[i] < -20,
       f"stub notch {s21[i]:.1f} dB at {freqs[i] / GHz:.2f} GHz, quarter wave {f_qw / GHz:.2f} GHz")
 check(s21[0] > -0.3, f"S21 at 1 GHz {s21[0]:.2f} dB")
 recip = float(np.max(np.abs(S[:, 0, 1] - S[:, 1, 0])))
 check(recip < 1e-5, f"reciprocal, max |S12 - S21| {recip:.1e}")
 sv = float(np.max(np.linalg.svd(S, compute_uv=False)))
 check(sv < 1 + 1e-6, f"passive, largest singular value {sv:.6f}")
+
+# method="auto" takes the H-matrix solver for large models when numba is missing
+k = [int(np.argmin(np.abs(freqs - f))) for f in (1 * GHz, 6.5 * GHz)]
+sh = Solver(mesh, sub, method="hmatrix")
+dev = float(np.max(np.abs(sh.sweep(freqs[k]).renormalize(50) - S[k])))
+check(dev < 1e-4, f"H-matrix solver equals dense, max |dS| {dev:.1e}")
 
 res.write_touchstone(str(WORK / "stub.s2p"))
 ntw = skrf.Network(str(WORK / "stub.s2p"))
