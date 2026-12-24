@@ -36,7 +36,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `kpex` corrects the resistance of bends and contact pads and resolves the resistance between adjacent contacts, so extracted resistances can change
 * [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
 * [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
-* [Changing] `kpex` writes a separate 2.5D port for each pin label and, with `--schematic`, orders ports by the matched schematic pins. Check positional subcircuit calls
+* [Changing] `kpex` writes a separate 2.5D port for each pin label, including the `sky130A` well pins `VNB` and `VPB`, and orders ports by the matched schematic pins with `--schematic`. Check positional subcircuit calls
 * [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself
 
 ## 2026.12

@@ -486,7 +486,7 @@ check "kpex gf180: SUB tied to VSS"           0 bash -c "grep -q 'created by KPE
 check "kpex gf180: -m 3 full-RC"              0 "$SAK" -k -m 3 -w "$W" "$D/$CELL.gds"
 check "kpex gf180: full-RC netlist written"   0 bash -c "grep -q 'created by KPEX' '$W/$CELL.pex.spice' && head -1 '$W/$CELL.pex.spice' | grep -q -- '--mode RC --reduce ticer'"
 
-# the sky130A inverter names its ground VGND, so the default -g VSS keeps the port sky130_gnd
+# The top-level well labels name the bulk ports, so -g must leave them separate from the supply rails.
 # shellcheck source=/dev/null
 source sak-pdk-script.sh sky130A > /dev/null 2>&1
 D=$DIR/sky130A
@@ -494,9 +494,11 @@ CELL=sky130_fd_sc_hd__inv_1
 W=$WORKDIR/kpex_sky130
 mkdir -p "$W"
 check "kpex sky130: default (C-coupled) GDS"  0 "$SAK" -k -w "$W" "$D/$CELL.gds"
-check "kpex sky130: no VSS, sky130_gnd kept"  0 bash -c "grep -qi '^\.subckt $CELL .*sky130_gnd' '$W/$CELL.pex.spice'"
+check "kpex sky130: inverter ports"            0 grep -q "^\.SUBCKT $CELL A VGND VNB VPB VPWR Y$" "$W/$CELL.pex.spice"
+check "kpex sky130: NMOS bulk on VNB"         0 grep -q '^X.* VNB sky130_fd_pr__nfet_' "$W/$CELL.pex.spice"
+check "kpex sky130: PMOS bulk on VPB"         0 grep -q '^X.* VPB sky130_fd_pr__pfet_' "$W/$CELL.pex.spice"
 check "kpex sky130: -m 3 -g VGND"             0 "$SAK" -k -m 3 -g VGND -w "$W" "$D/$CELL.gds"
-check "kpex sky130: sky130_gnd tied to VGND"  0 bash -c "grep -q 'created by KPEX' '$W/$CELL.pex.spice' && ! grep -v '^\*' '$W/$CELL.pex.spice' | grep -q 'sky130_gnd'"
+check "kpex sky130: -g VGND keeps VNB"        0 grep -q "^\.SUBCKT $CELL A VGND VNB VPB VPWR Y$" "$W/$CELL.pex.spice"
 check "kpex sky130: inverter without -u"      0 bash -c "'$SAK' -k -w '$W' '$D/$CELL.gds' > /dev/null && tail -n +2 '$W/$CELL.pex.spice' > '$W/no_u_body.spice'"
 check "kpex sky130: -u on the inverter, no warning" 0 bash -c "'$SAK' -k -u -w '$W' '$D/$CELL.gds' > '$W/u.out' && ! grep -q '^\[WARNING\] kpex kept' '$W/u.out'"
 check "kpex sky130: -u leaves mapped devices" 0 bash -c "head -1 '$W/$CELL.pex.spice' | grep -q -- '--blackbox y --unmapped-devices keep)$' && tail -n +2 '$W/$CELL.pex.spice' | grep -v '^\*' | cmp -s - <(grep -v '^\*' '$W/no_u_body.spice')"
@@ -512,6 +514,11 @@ check "kpex sky130: photodiode -u -m 1"       0 "$SAK" -k -u -m 1 -w "$W" "$D/$P
 check "kpex sky130: -u -m 1 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice'"
 check "kpex sky130: photodiode -u -m 3"       0 "$SAK" -k -u -m 3 -w "$W" "$D/$PD.gds"
 check "kpex sky130: -u -m 3 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice' && head -1 '$W/$PD.pex.spice' | grep -q -- '--mode RC --reduce ticer --blackbox y --unmapped-devices keep)$'"
+# The photodiode has no well label or VSS port. Only an explicit tie removes sky130_gnd.
+check "kpex sky130: no VSS, sky130_gnd kept"  0 grep -q "^\.SUBCKT $PD A C sky130_gnd$" "$W/$PD.pex.spice"
+check "kpex sky130: photodiode -g A"          0 "$SAK" -k -u -m 3 -g A -w "$W" "$D/$PD.gds"
+check "kpex sky130: sky130_gnd tied to A"     0 bash -c "head -1 '$W/$PD.pex.spice' | grep -q 'substrate port sky130_gnd tied to A)$' && grep -q '^\.SUBCKT $PD A C$' '$W/$PD.pex.spice' && ! grep -v '^\*' '$W/$PD.pex.spice' | grep -qw sky130_gnd"
+check "kpex sky130: C now couples to A"       0 grep -Eq '^C[^ ]* (A C|C A) ' "$W/$PD.pex.spice"
 check "kpex sky130: -u leaves no run dir"     0 bash -c "! ls -d '$W'/.pextmp_kpex_* 2>/dev/null"
 
 # ============================================================================
