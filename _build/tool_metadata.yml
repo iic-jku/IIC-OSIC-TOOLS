@@ -87,6 +87,9 @@
 - name: magic
   repo: https://github.com/rtimothyedwards/magic.git
   commit: 8.3.715
+- name: mom25d
+  repo: https://github.com/erdarnel/mom25d.git
+  commit: 606779eba4db9ecb03ea3d1bfd622094a3975b4a
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
   commit: 1.5.337

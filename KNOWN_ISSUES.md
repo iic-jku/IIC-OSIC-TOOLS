@@ -180,6 +180,19 @@ The image does not ship the `vtk` and `pyvista` Python packages (about 600 MB on
 pip3 install --user --break-system-packages pyvista pyvistaqt
 ```
 
+### mom25d Runs Without numba and triangle
+
+The image ships `mom25d` without its optional packages `numba` and `triangle`. `numba` takes about 210 MB on disk and would hold `numpy` back whenever a new `numpy` is out before a `numba` that supports it. Without it, a shielding box (`Layout.add_box`) and the FFT solver (`Solver(method="pfft")`) stop with an error, `method="auto"` takes the H-matrix solver instead of the FFT solver for large models, and filling the matrix takes 4 to 8 times longer. `triangle` wraps Shewchuk's Triangle, which may not be used in commercial products without its author's permission, and has no wheel for arm64. Only the unstructured mesh (`Layout.mesh(kind="tri")`) needs it, the default grid mesh does not.
+
+**Workaround:** Install them into the user site of the running container:
+
+```bash
+pip3 install --user --break-system-packages --no-deps numba llvmlite
+pip3 install --user --break-system-packages triangle
+```
+
+`--no-deps` keeps the `numpy` of the image. If that `numba` does not support it, `mom25d` runs without `numba`.
+
 ### PyOPUS Runs Over MPI
 
 - PyOPUS copies everything in the folder a run starts from to each worker. Start it from a folder of its own: started in `/tmp` itself, the copy stops on Open MPI's files there and the run hangs. Copy a demo with `cp -r` to keep its hidden `.vacaskrc.toml`.

@@ -296,6 +296,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
+- [mom25d](https://github.com/erdarnel/mom25d) 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates (S-parameters, currents and fields, DXF and ODB++ import), with the example models in `/foss/tools/mom25d/Models`
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
 - [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)

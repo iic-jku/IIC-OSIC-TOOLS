@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: 2026 Simon Dorrer and Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+
+"""mom25d in the image: the pinned checkout with all subpackages, a layout
+read from DXF, a solve checked against closed-form microstrip formulas, and
+the Touchstone output read by scikit-rf and mom25d.sparcheck."""
+
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+import ezdxf
+import numpy as np
+import skrf
+import yaml
+
+import mom25d
+import mom25d.rfpcb.dxfio  # noqa: F401  (left out by the wheel, needs ezdxf)
+from mom25d import GHz, Layout, Solver, Substrate, mm
+from mom25d.dxf import read_layers
+
+WORK = Path.cwd()
+TOOL = Path("/foss/tools/mom25d")
+C0 = 299792458.0
+
+# 50 ohm microstrip on 0.508 mm RO4003C with an open stub, the README example
+W, LSTUB, H, EPS_R = 1.137, 6.6, 0.508, 3.55  # mm, mm, mm, 1
+
+
+def check(cond, msg):
+    if not cond:
+        raise SystemExit(f"[ERROR] {msg}")
+    print(f"[INFO] {msg}")
+
+
+def hammerstad_jensen(u, er):
+    """Static Z0 and eps_eff of a microstrip of width/height u."""
+    a = 1 + math.log((u**4 + (u / 52) ** 2) / (u**4 + 0.432)) / 49 + math.log(1 + (u / 18.1) ** 3) / 18.7
+    b = 0.564 * ((er - 0.9) / (er + 3)) ** 0.053
+    eeff = (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / u) ** (-a * b)
+    fu = 6 + (2 * math.pi - 6) * math.exp(-((30.666 / u) ** 0.7528))
+    z0 = 60 / math.sqrt(eeff) * math.log(fu / u + math.sqrt(1 + 4 / u**2))
+    return z0, eeff
+
+
+def open_end_extension(u, eeff, h):
+    """Hammerstad's length extension of an open microstrip end."""
+    return 0.412 * h * (eeff + 0.3) * (u + 0.264) / ((eeff - 0.258) * (u + 0.8))
+
+
+src = Path(mom25d.__file__).resolve()
+check(src.is_relative_to(TOOL / "Engine"), f"mom25d imported from {src.parent}")
+pin = {t["name"]: str(t["commit"]) for t in yaml.safe_load(Path("/tool_metadata.yml").read_text(encoding="utf-8"))}
+installed = (TOOL / "SOURCES").read_text(encoding="utf-8").split()[1]
+check(installed == pin["mom25d"], f"installed commit {installed} is the pin of /tool_metadata.yml")
+
+# The layout comes from a DXF in mm, as a board export gives it.
+doc = ezdxf.new()
+doc.header["$INSUNITS"] = 4
+msp = doc.modelspace()
+line = [(-W / 2 - 2, -W / 2), (W / 2 + 2, -W / 2), (W / 2 + 2, W / 2), (-W / 2 - 2, W / 2)]
+stub = [(-W / 2, W / 2), (W / 2, W / 2), (W / 2, W / 2 + LSTUB), (-W / 2, W / 2 + LSTUB)]
+for pts in (line, stub):
+    msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "top"})
+doc.saveas(WORK / "stub.dxf")
+polys = read_layers(str(WORK / "stub.dxf"), 1e-3)["top"]["polygons"]
+areas = sorted(p.area for p in polys)
+want = sorted([(W + 4) * W * 1e-6, W * LSTUB * 1e-6])
+check(len(polys) == 2 and np.allclose(areas, want, rtol=1e-9), f"DXF polygons read in m^2: {areas}")
+
+lay = Layout()
+for p in polys:
+    lay.add_polygon(p)
+w = W * mm
+lay.add_port("P1", ref=(-w / 2 - 2 * mm, 0), direction="-x", width=w, length=15 * mm)
+lay.add_port("P2", ref=(w / 2 + 2 * mm, 0), direction="+x", width=w, length=15 * mm)
+mesh = lay.mesh(max_cell=0.5 * mm, edge_cell=0.08 * mm)
+sol = Solver(mesh, Substrate(eps_r=EPS_R, h=H * mm, tand=0.0027, sigma=5.8e7))
+freqs = np.arange(1, 10.01, 0.25) * GHz
+res = sol.sweep(freqs)
+S = res.renormalize(50)
+
+z0_hj, eeff_hj = hammerstad_jensen(W / H, EPS_R)
+z0, eeff = float(np.real(res.z0_line[0, 0])), float(np.real(res.eeff[0, 0]))
+check(abs(z0 / z0_hj - 1) < 0.03, f"Z0 at 1 GHz {z0:.2f} ohm, Hammerstad-Jensen {z0_hj:.2f} ohm")
+check(abs(eeff / eeff_hj - 1) < 0.03, f"eps_eff at 1 GHz {eeff:.3f}, Hammerstad-Jensen {eeff_hj:.3f}")
+
+# Quarter-wave resonance of the stub with its open end, without the T-junction
+s21 = 20 * np.log10(np.abs(S[:, 1, 0]))
+i = int(np.argmin(s21))
+f_qw = C0 / (4 * (LSTUB + open_end_extension(W / H, eeff_hj, H)) * 1e-3 * math.sqrt(eeff_hj))
+check(abs(freqs[i] / f_qw - 1) < 0.1 and s21[i] < -20,
+      f"stub notch {s21[i]:.1f} dB at {freqs[i] / GHz:.2f} GHz, quarter wave {f_qw / GHz:.2f} GHz")
+check(s21[0] > -0.3, f"S21 at 1 GHz {s21[0]:.2f} dB")
+recip = float(np.max(np.abs(S[:, 0, 1] - S[:, 1, 0])))
+check(recip < 1e-5, f"reciprocal, max |S12 - S21| {recip:.1e}")
+sv = float(np.max(np.linalg.svd(S, compute_uv=False)))
+check(sv < 1 + 1e-6, f"passive, largest singular value {sv:.6f}")
+
+res.write_touchstone(str(WORK / "stub.s2p"))
+ntw = skrf.Network(str(WORK / "stub.s2p"))
+dev = float(np.max(np.abs(ntw.s - S)))
+check(np.allclose(ntw.f, freqs) and dev < 1e-6, f"Touchstone read by scikit-rf, max deviation {dev:.1e}")
+
+run = subprocess.run([sys.executable, "-m", "mom25d.sparcheck", str(WORK / "stub.s2p"), "--out", str(WORK / "sparcheck")],
+                     capture_output=True, text=True, encoding="utf-8")
+print(run.stdout, run.stderr)
+check(run.returncode == 0, f"sparcheck exit code {run.returncode}")
+rep = json.loads((WORK / "sparcheck" / "stub_check.json").read_text(encoding="utf-8"))
+errors = [t for lv, t in rep["verdict"] if lv == "error"]
+check(not errors and rep["fit"] and rep["fit"]["converged"],
+      f"sparcheck: no errors, vector fit with {rep['fit'] and rep['fit']['n_poles']} poles converged")
