@@ -364,6 +364,20 @@ target "magic" {
   cache-to   = cache_to("magic")
 }
 
+target "mom25d" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/mom25d/Dockerfile"
+  tags       = [img("tool-mom25d-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("mom25d")
+  cache-to   = cache_to("mom25d")
+}
+
 target "netgen" {
   inherits   = ["base-tool"]
   dockerfile = "images/netgen/Dockerfile"
@@ -955,6 +969,7 @@ target "image-full" {
     "ctx-klayout"              = tooldep("klayout")
     "ctx-kqcircuits"           = tooldep("kqcircuits")
     "ctx-magic"                = tooldep("magic")
+    "ctx-mom25d"               = tooldep("mom25d")
     "ctx-netgen"               = tooldep("netgen")
     "ctx-ngspice"              = tooldep("ngspice")
     "ctx-ngspyce"              = tooldep("ngspyce")
@@ -1012,6 +1027,7 @@ target "image-full" {
     TOOL_IMAGE_KLAYOUT             = "ctx-klayout"
     TOOL_IMAGE_KQCIRCUITS          = "ctx-kqcircuits"
     TOOL_IMAGE_MAGIC               = "ctx-magic"
+    TOOL_IMAGE_MOM25D              = "ctx-mom25d"
     TOOL_IMAGE_NETGEN              = "ctx-netgen"
     TOOL_IMAGE_NGSPICE             = "ctx-ngspice"
     TOOL_IMAGE_NGSPYCE             = "ctx-ngspyce"
@@ -1086,6 +1102,7 @@ group "tools" {
     "klayout",
     "kqcircuits",
     "magic",
+    "mom25d",
     "netgen",
     "ngspice",
     "ngspyce",
@@ -1147,6 +1164,7 @@ group "tools-level-1" {
     "klayout",
     "kqcircuits",
     "magic",
+    "mom25d",
     "netgen",
     "ngspyce",
     "nvc",

@@ -24,6 +24,7 @@ ARG TOOL_IMAGE_KEPLER_FORMAL="registry.iic.jku.at:5000/iic-osic-tools:tool-keple
 ARG TOOL_IMAGE_KLAYOUT="registry.iic.jku.at:5000/iic-osic-tools:tool-klayout-latest"
 ARG TOOL_IMAGE_KQCIRCUITS="registry.iic.jku.at:5000/iic-osic-tools:tool-kqcircuits-latest"
 ARG TOOL_IMAGE_MAGIC="registry.iic.jku.at:5000/iic-osic-tools:tool-magic-latest"
+ARG TOOL_IMAGE_MOM25D="registry.iic.jku.at:5000/iic-osic-tools:tool-mom25d-latest"
 ARG TOOL_IMAGE_NETGEN="registry.iic.jku.at:5000/iic-osic-tools:tool-netgen-latest"
 ARG TOOL_IMAGE_NGSPICE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspice-latest"
 ARG TOOL_IMAGE_NGSPYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspyce-latest"
@@ -79,6 +80,7 @@ FROM ${TOOL_IMAGE_KEPLER_FORMAL} AS kepler-formal
 FROM ${TOOL_IMAGE_KLAYOUT} AS klayout
 FROM ${TOOL_IMAGE_KQCIRCUITS} AS kqcircuits
 FROM ${TOOL_IMAGE_MAGIC} AS magic
+FROM ${TOOL_IMAGE_MOM25D} AS mom25d
 FROM ${TOOL_IMAGE_NETGEN} AS netgen
 FROM ${TOOL_IMAGE_NGSPICE} AS ngspice
 FROM ${TOOL_IMAGE_NGSPYCE} AS ngspyce
@@ -145,6 +147,7 @@ COPY --link --from=kepler-formal                ${TOOLS}/kepler-formal          
 COPY --link --from=klayout                      ${TOOLS}/klayout                ${TOOLS}/klayout/
 COPY --link --from=kqcircuits                   ${TOOLS}/kqcircuits             ${TOOLS}/kqcircuits/
 COPY --link --from=magic                        ${TOOLS}/magic                  ${TOOLS}/magic/
+COPY --link --from=mom25d                       ${TOOLS}/mom25d                 ${TOOLS}/mom25d/
 COPY --link --from=netgen                       ${TOOLS}/netgen                 ${TOOLS}/netgen/
 COPY --link --from=ngspice                      ${TOOLS}/ngspice                ${TOOLS}/ngspice/
 COPY --link --from=ngspyce                      ${TOOLS}/ngspyce                ${TOOLS}/ngspyce/

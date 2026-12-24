@@ -58,6 +58,8 @@ pip3 install $PIP_FLAGS --ignore-installed \
 # yosys from PATH instead
 #
 # pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
+#
+# ezdxf is the DXF reader of mom25d, registered below.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -68,6 +70,7 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
+	ezdxf==1.4.5 \
 	fusesoc==2.4.7 \
 	gds2palace==0.17.1 \
 	gdsfactory==9.51.0 \
@@ -129,6 +132,12 @@ rm -rf "$PYOPUS_TMP"
 # The source checkout includes simulation and mask scripts omitted from the PyPI wheel.
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
 pip3 install $PIP_FLAGS --no-deps -e "${TOOLS}/kqcircuits/klayout_package/python"
+
+# mom25d is not on PyPI. Its wheel leaves out the subpackage mom25d.rfpcb
+# (pyproject.toml lists only "mom25d", no upstream issue yet), the editable
+# install of the pinned checkout imports it. Its extras numba and triangle are
+# left out, see KNOWN_ISSUES.md.
+pip3 install $PIP_FLAGS --no-deps -e "${TOOLS}/mom25d/Engine"
 
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
 # that opens the file with a plain open(), so with the PDKs' LIB pointing at

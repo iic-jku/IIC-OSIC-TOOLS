@@ -296,6 +296,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
+- [mom25d](https://github.com/erdarnel/mom25d) 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates (S-parameters, currents and fields, DXF and ODB++ import), with the example models in `/foss/tools/mom25d/Models`
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
 - [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
@@ -369,6 +370,15 @@ kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1
 ```
 
 Outputs default to `./kqc-output`, including when using KQCircuits from Python. Set `KQC_TMP_PATH` before starting Python or `kqc` to choose another directory, for example `KQC_TMP_PATH="$PWD/simulation output" kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1`. The installed source tree stays read-only to ordinary users. KQCircuits GUI integration and solver execution are outside the supported scope of this installation.
+
+`mom25d` is installed from its pinned source checkout in `/foss/tools/mom25d`, which ordinary users cannot write to. Its example models write their results next to their scripts and read reference data from `Engine/tests/data` of the checkout, so copy the whole checkout to a writable place and run them there:
+
+```bash
+cp -r /foss/tools/mom25d /foss/designs/mom25d
+python3 /foss/designs/mom25d/Models/notch_filter/analysis/vs_openems.py
+```
+
+Some examples need `numba` or `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
 
 The tool versions used for `librelane` (and other tools) are documented in `tool_metadata.yml`. In addition to the EDA tools above, further valuable tools (like `git`) and editors (like `gvim`) are installed. If something useful is missing, please let us know!
 
