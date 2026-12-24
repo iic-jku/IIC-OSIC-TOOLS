@@ -32,9 +32,12 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` keep a cell whose `device` property names a device type, such as `cap_cmomf` of `ihp-sg13cmos5l` drawn in Magic, when they flatten the layout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling. The PEX netlist now has the device, but no capacitance from its plates to the substrate. Full RC (`sak-pex.sh -m 3`) of such a cell needs a Magic that fixes RTimothyEdwards/magic#612, the crash and the split substrate net reported there. Magic 8.3.715 and 8.3.718 crash on it, so `-m 3` of such a layout ends with exit 1 and no netlist, where it gave a netlist with only the metal coupling before. A run of `sak-pex.sh` that fails in the extraction also leaves no netlist of an earlier run in the result folder
 * [Fix] `sak-pex.sh -s 0` also removes the `+` lines that continue the port list of the stripped `.subckt` line
 * [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`) and 91 (`davinci`)
-* [Update] `kpex` `0.16.3` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and corrects the resistance of bends and contact pads, so extracted resistances can change
+* [Update] `kpex` `0.17.0` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and speeds up 2.5D extraction on large layouts (`--jobs`)
+* [Update] `kpex` corrects the resistance of bends and contact pads and resolves the resistance between adjacent contacts, so extracted resistances can change
 * [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
 * [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
+* [Changing] `kpex` writes a separate 2.5D port for each pin label and, with `--schematic`, orders ports by the matched schematic pins. Check positional subcircuit calls
+* [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself
 
 ## 2026.12
 
