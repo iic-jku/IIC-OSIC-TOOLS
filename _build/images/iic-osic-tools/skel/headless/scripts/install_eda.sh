@@ -73,16 +73,16 @@ pip3 install $PIP_FLAGS \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
-	kpex==0.16.3 \
+	kpex==0.17.0 \
 	kpex-plugin-elmer==0.3.1 \
 	kpex-plugin-gmsh==0.4.1 \
 	kpex-plugin-kqcircuits==0.5.0 \
 	kpex-plugin-palace==0.5.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0rc2 \
+	librelane==3.1.1 \
 	najaeda==0.8.12 \
-	prep-ic==0.2.2 \
+	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
 	pyrtl==1.0.3 \
@@ -96,7 +96,7 @@ pip3 install $PIP_FLAGS \
 	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.2 \
 	snp2le==0.2.2 \
-	spicelib==1.6.4 \
+	spicelib==1.6.5 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
 

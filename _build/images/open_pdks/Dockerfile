@@ -13,7 +13,7 @@ FROM ${TOOL_IMAGE_XYCE} AS xyce
 
 FROM ${TOOL_IMAGE_OSIC_MULTITOOL} AS open_pdks
 ARG VACASK_REPO_URL="https://codeberg.org/arpadbuermen/VACASK.git"
-ARG VACASK_REPO_COMMIT="8282746376ff7a9d99619015d77d121f1933c1b4"
+ARG VACASK_REPO_COMMIT="17e173876f9f5e0faf98072ccf88220ceaaa003f"
 ARG VACASK_NAME="vacask"
 ARG EZ130_URL="https://iis-people.ee.ethz.ch/~iisdatasets/iip/ezlib/ihp130_8t/v1p1/ez130_8t_v1p1.zip"
 ARG EZ130_MIRROR_URL="https://github.com/osic-tools/ez130-mirror/releases/download/v1p1/ez130_8t_v1p1.zip"
@@ -29,7 +29,7 @@ RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
 ARG ICS55_PDK_REPO_URL="https://github.com/openecos-projects/icsprout55-pdk.git"
 ARG ICS55_PDK_REPO_COMMIT="daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e"
 ARG ICS55_OPENPDK_REPO_URL="https://github.com/ckdur/icsprout55-openpdk.git"
-ARG ICS55_OPENPDK_REPO_COMMIT="5eb236951a973ad68903c731d73a58376a019dcf"
+ARG ICS55_OPENPDK_REPO_COMMIT="065133b37fe29b5ef6d6c04713739ba506a0d096"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_ics55.sh
 ARG TR1UM_PDK_REPO_URL="https://github.com/OpenSUSI/TR-1um.git"
@@ -47,7 +47,7 @@ ARG ASAP7_PDK_R1P7_REPO_COMMIT="58d72c9d291e186a77468586ab0c43d8a21eda6a"
 ARG ASAP7SC7P5T_28_REPO_URL="https://github.com/The-OpenROAD-Project/asap7sc7p5t_28.git"
 ARG ASAP7SC7P5T_28_REPO_COMMIT="97f13d43256d3c43e76688d90e6d4f708669351c"
 ARG OPENROAD_FLOW_SCRIPTS_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git"
-ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="0a7344c5cdc7abaf3531fec58b764d7dfb6b6b21"
+ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="45fa57e8a86a5048bf9ae3cd612403a087925385"
 ARG ASAP7_FOR_KLAYOUT_REPO_URL="https://github.com/laurentc2/ASAP7_for_KLayout.git"
 ARG ASAP7_FOR_KLAYOUT_REPO_COMMIT="ef77f080381cab3993428492a3dcb41044c3f518"
 ARG CMC_JL_REPO_URL="https://github.com/CedarEDA/CMC.jl.git"
