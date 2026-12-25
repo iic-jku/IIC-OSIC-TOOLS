@@ -7,11 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS openvaf
 ARG OPENVAF_REPO_URL="https://github.com/arpadbuermen/OpenVAF.git"
-# Pinned to branch mb-experimental (OSDI 0.5): master emits OSDI 0.4, which
-# drops absdelay(), so every delay in VACASK is silently zero (see
-# https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/375). Return to master once
-# it emits OSDI 0.5, and drop the branch key in tool_metadata.yml with it.
-ARG OPENVAF_REPO_COMMIT="c8f7a30143e8ac28cc68819879ba1f8b2f12e535"
+ARG OPENVAF_REPO_COMMIT="1b6858d4c04532ff3766d3191bdd0e6814e556ae"
 ARG OPENVAF_NAME="openvaf"
 ENV OPENVAF_NAME=${OPENVAF_NAME}
 RUN --mount=type=bind,source=images/openvaf,target=/images/openvaf \

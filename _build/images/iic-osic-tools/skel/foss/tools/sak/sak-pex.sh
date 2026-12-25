@@ -421,8 +421,6 @@ NETLIST_PEX="$RESDIR/$CELL_NAME.pex.spice"
 PEX_LOG="$RESDIR/$CELL_NAME.pex.log"
 # GDS only: Magic writes this marker if the GDS top cell is not named like the file. It is checked after the run.
 CELL_MISMATCH_MARKER="$RESDIR/pex_$CELL_NAME.cellmismatch"
-# -d only: Magic's exit code goes through this file, since sh has no PIPESTATUS
-MAGIC_EXIT_FILE="$RESDIR/pex_$CELL_NAME.magicexit"
 # the PEX subcircuit is named like the cell unless -n was given
 [ "$CELL_NAME_SET" -eq 0 ] && CELL_NAME_PEX=${CELL_NAME}
 [ ! -d "$RESDIR" ] && mkdir -p "$RESDIR"
@@ -433,7 +431,6 @@ MAGIC_EXIT_FILE="$RESDIR/pex_$CELL_NAME.magicexit"
 # a netlist, netlist fragment or marker of an earlier run must not be mistaken for output of this run, a run that fails in the extraction leaves no netlist
 rm -f "$NETLIST_PEX" "$NETLIST_PEX.tmp"
 rm -f "$CELL_MISMATCH_MARKER"
-rm -f "$MAGIC_EXIT_FILE"
 
 # decompress gzipped layout views, Magic cannot read them directly (kpex can)
 # --------------------------------------------------------------------------
@@ -730,13 +727,10 @@ if [ $DEBUG -eq 0 ]; then
 		-rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" \
 		"$EXT_SCRIPT" \
 		> "$PEX_LOG" 2>&1
-	MAGIC_EXIT=$?
 else
-	{ magic -dnull -noconsole \
+	magic -dnull -noconsole \
 		-rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" \
-		"$EXT_SCRIPT"; echo $? > "$MAGIC_EXIT_FILE"; } 2>&1 | tee "$PEX_LOG"
-	MAGIC_EXIT=$(cat "$MAGIC_EXIT_FILE" 2>/dev/null)
-	rm -f "$MAGIC_EXIT_FILE"
+		"$EXT_SCRIPT" 2>&1 | tee "$PEX_LOG"
 fi
 
 # GDS top cell did not match the file name (marker written by Magic above), report the specific cause instead of the generic error below
@@ -752,19 +746,6 @@ if [ -f "$CELL_MISMATCH_MARKER" ]; then
 fi
 
 if [ ! -f "$NETLIST_PEX.tmp" ]; then
-	# Magic 8.3.715 and 8.3.718 crash in the resistance extraction of a cell with a "device" property (RTimothyEdwards/magic#612).
-	# Named only if Magic died by a signal in -m 3 while it extracted the resistance of a kept cell (the last such line of the log), not for any other crash.
-	# With the crash avoided (extraction first, resistance afterwards, both in the result folder), a kept cell also split the substrate net of a nearby transistor,
-	# which the same issue reports.
-	_kept_cells=$(sed -n 's/^sak-pex: device cells kept: //p' "$PEX_LOG" 2>/dev/null | head -n 1)
-	_res_cell=$(sed -n 's/^Processing cell \(.*\) for resistance extraction\.$/\1/p' "$PEX_LOG" 2>/dev/null | tail -n 1)
-	if [ "$EXT_MODE" -eq 3 ] && [ "${MAGIC_EXIT:-0}" -gt 128 ] && [ -n "$_res_cell" ]; then
-		case " $_kept_cells " in
-		*" $_res_cell "*)
-			echo "[ERROR] Magic crashed in the full-RC extraction of the device cell <$_res_cell>. Magic 8.3.715 and 8.3.718 crash on a cell with a \"device\" property, such as a MoM capacitor of ihp-sg13cmos5l drawn in Magic (RTimothyEdwards/magic#612), use -m 2 for this layout."
-			;;
-		esac
-	fi
 	echo "[ERROR] No PEX netlist produced, see <$PEX_LOG>!"
 	[ -n "$TMP_GDS" ] && rm -f "$TMP_GDS"
 	[ -n "$TMP_MAG_DIR" ] && rm -rf "$TMP_MAG_DIR"

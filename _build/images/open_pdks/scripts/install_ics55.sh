@@ -27,8 +27,7 @@
 #
 # Not shipped: the vendor docs (CC BY-NC-SA 4.0), the Calibre runsets, the CCS
 # Liberty views (5.3 GB compressed) and the HSPICE and Spectre models
-# (published in December 2026, after the pinned release, with encrypted MOS
-# models that ngspice cannot read).
+# (with encrypted MOS models that ngspice cannot read).
 
 set -e
 set -o pipefail
@@ -39,7 +38,7 @@ PDK_FILES_DIR="$(cd "$PDK_SCRIPT_DIR/../ics55" && pwd)"
 PDK_DIR="$PDK_ROOT/$PDK"
 
 ICS55_PDK_REPO_URL="${ICS55_PDK_REPO_URL:-https://github.com/openecos-projects/icsprout55-pdk.git}"
-ICS55_PDK_REPO_COMMIT="${ICS55_PDK_REPO_COMMIT:-daa0e7a246a81aac8c7cdc4eeb2bd4eacac7452e}"
+ICS55_PDK_REPO_COMMIT="${ICS55_PDK_REPO_COMMIT:-525ac37736bc43223259d853e20314f5bf60fe33}"
 ICS55_PDK_ASSET_TAG="${ICS55_PDK_ASSET_TAG:-v2-2026.10.28}"
 ICS55_OPENPDK_REPO_URL="${ICS55_OPENPDK_REPO_URL:-https://github.com/ckdur/icsprout55-openpdk.git}"
 ICS55_OPENPDK_REPO_COMMIT="${ICS55_OPENPDK_REPO_COMMIT:-d8581c2ee916be131ab5535126c98002a7fe877b}"
@@ -71,7 +70,7 @@ clone_pinned() {
 echo "[INFO] Fetching the ICS55 PDK sources."
 # The submodules (PLL, DDR PHY) are not needed, so they are not initialized.
 clone_pinned "$ICS55_PDK_REPO_URL" "$ICS55_PDK_REPO_COMMIT" "$WORK_DIR/icsprout55-pdk" \
-	"/IP/" "/prtech/" "/techfile/" "/LICENSE" "/VERSION" "/release-assets.sha256" "/release-files.sha256" "!*.pdf"
+	"/IP/" "/prtech/" "/techfile/" "/LICENSE" "/VERSION" "/sha256/release-assets.sha256" "/sha256/release-files.sha256" "!*.pdf"
 clone_pinned "$ICS55_OPENPDK_REPO_URL" "$ICS55_OPENPDK_REPO_COMMIT" "$WORK_DIR/icsprout55-openpdk" \
 	"/LICENSE" "/icsprout55/libs.tech/klayout/tech/ics55.map" "/icsprout55/libs.tech/klayout/tech/ics55.lyp" \
 	"/icsprout55/libs.tech/klayout/tech/ics55.drc" "/icsprout55/libs.tech/klayout/tech/ics55_antenna.drc" \
@@ -88,14 +87,14 @@ fi
 echo "[INFO] Downloading the ICS55 release assets of $ICS55_PDK_ASSET_TAG."
 ASSET_URL="https://github.com/openecos-projects/icsprout55-pdk/releases/download/$ICS55_PDK_ASSET_TAG"
 mkdir -p "$WORK_DIR/assets"
-grep -E '_(liberty_nldm|gds)\.tar\.bz2$' "$SRC/release-assets.sha256" > "$WORK_DIR/assets/SHA256SUMS"
+grep -E '_(liberty_nldm|gds)\.tar\.bz2$' "$SRC/sha256/release-assets.sha256" > "$WORK_DIR/assets/SHA256SUMS"
 awk '{ print $2 }' "$WORK_DIR/assets/SHA256SUMS" | while read -r asset; do
 	wget --no-verbose --tries=3 --timeout=60 -O "$WORK_DIR/assets/$asset" "$ASSET_URL/$asset"
 done
 (cd "$WORK_DIR/assets" && sha256sum -c SHA256SUMS)
 
 # The archives hold liberty/ or gds/ of one library directory of the vendor
-# repository. release-files.sha256 lists the extracted files.
+# repository. sha256/release-files.sha256 lists the extracted files.
 echo "[INFO] Extracting the release assets."
 for vt in $VTS; do
 	lib="ICsprout55_SC9T_BASIC_$vt"
@@ -103,7 +102,7 @@ for vt in $VTS; do
 	tar --no-same-owner -xjf "$WORK_DIR/assets/${lib}_gds.tar.bz2" -C "$SRC/IP/STD_cell/$lib"
 done
 tar --no-same-owner -xjf "$WORK_DIR/assets/${IO_LIB}_gds.tar.bz2" -C "$SRC/IP/IO"
-(cd "$SRC" && grep -E '/(gds/[^/]+\.gds|liberty/[^/]+_nldm\.lib)$' release-files.sha256 | sha256sum -c --quiet -)
+(cd "$SRC" && grep -E '/(gds/[^/]+\.gds|liberty/[^/]+_nldm\.lib)$' sha256/release-files.sha256 | sha256sum -c --quiet -)
 
 # Drops the internal_power and leakage_power groups of a Liberty file. The
 # cell_leakage_power attribute and all timing groups stay.

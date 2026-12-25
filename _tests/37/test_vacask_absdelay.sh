@@ -5,8 +5,8 @@
 #
 # Test that absdelay() delays in VACASK.
 #
-# absdelay() is only described by OSDI 0.5 modules. OpenVAF-reloaded master
-# emits OSDI 0.4, and VACASK then treats every delay as zero without a warning:
+# absdelay() is only described by OSDI 0.5 modules. OpenVAF built for
+# OSDI 0.4 drops it, and VACASK then treats every delay as zero without a warning:
 # an ideal line becomes a through (see
 # https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/375). So this checks that the
 # compiler vacask finds and the tline_ideal model shipped with VACASK are

@@ -81,7 +81,7 @@ python3 tools/check_eda_tool_version.py                 # list newer pip, cargo 
 python3 tools/check_eda_tool_version.py -u -t cocotb --dry-run   # preview, then run without --dry-run to write the pin (without -t: every package)
 ```
 
-- Commit pins move to the head of the upstream default branch (or of the branch named by an optional `branch:` key, e.g. `openvaf`), tag pins to the newest tag with the same prefix. The helpers need PyYAML, and `check_eda_tool_version.py` also needs `requests` and `packaging`.
+- Commit pins move to the head of the upstream default branch (or of the branch named by an optional `branch:` key, e.g. `davinci-ihp`), tag pins to the newest tag with the same prefix. The helpers need PyYAML, and `check_eda_tool_version.py` also needs `requests` and `packaging`.
 - pip, cargo and gem packages: pinned in `install_eda.sh`, checked and bumped with `check_eda_tool_version.py` (commands above). Its default input `_build/tool_eda.sh` is a git symlink to `install_eda.sh`. On a checkout without symlink support, pass `images/iic-osic-tools/skel/headless/scripts/install_eda.sh` explicitly.
 - Comments next to a pin record why it is held (e.g. `openroad-librelane` in `tool_metadata.yml`). Read them before bumping.
 - A held pin also carries a marker that keeps it out of `-u`: a `# version-hold: <pkg> ...` line in `install_eda.sh`, a `hold: <reason>` key on the entry in `tool_metadata.yml`. Check mode still lists the newer version, marked held. Remove the marker together with the hold.

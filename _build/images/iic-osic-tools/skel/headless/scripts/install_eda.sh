@@ -80,9 +80,9 @@ pip3 install $PIP_FLAGS \
 	kpex-plugin-palace==0.5.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0rc2 \
+	librelane==3.1.1 \
 	najaeda==0.8.12 \
-	prep-ic==0.2.2 \
+	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
 	pyrtl==1.0.3 \
@@ -96,7 +96,7 @@ pip3 install $PIP_FLAGS \
 	setuptools-git-versioning==3.2.2 \
 	siliconcompiler==0.39.2 \
 	snp2le==0.2.2 \
-	spicelib==1.6.4 \
+	spicelib==1.6.5 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
 
@@ -159,13 +159,6 @@ python3 -m py_compile "$LIBRELANE_TOOLBOX"
 echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
-
-# librelane 3.1.0rc2 creates the rules of NON_DEFAULT_RULES in detailed routing
-# and again in the antenna repair after it, which stops the flow with ODB-1005
-# (librelane/librelane#1111, see the patch header). Like the patches above, it
-# stops the build when a librelane bump changes the patched code.
-echo "[INFO] Patching librelane to create a non-default rule only once"
-patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-drt-ndr-exists.patch
 
 # The six packages pulling in PySide6 (chipify, prep-ic, pyopus, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
