@@ -79,7 +79,7 @@ MARKER = re.compile(r"^\s*(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+
 # sak-drc.sh writes "[INFO] COUNT: n", the Magic reports of LibreLane may write "[INFO]: COUNT: n"
 COUNT = re.compile(r"^\[INFO\]:? COUNT:\s*(\d+)\s*$")
 NETGEN_COUNT = re.compile(r"^Number of (devices|nets):\s*(\d+)[^|]*\|Number of \1:\s*(\d+)")
-# a report whose leaf cells are all black boxes (sak-lvs.sh -B) starts with the pins of one, without a "Circuit 1 cell" line
+# a report whose leaf cells are all black boxes (sak-lvs.sh --black-box) starts with the pins of one, without a "Circuit 1 cell" line
 NETGEN_HEAD = re.compile(r"^(Contents of circuit 1:|Circuit 1 cell |Subcircuit summary:|Subcircuit pins:)", re.M)
 NETGEN_PROPERTY = ("Property errors were found.", "The following cells had property errors:")
 GENERATOR = re.compile(r"<generator>\s*(gdscheck|davinci)\s*</generator>")
