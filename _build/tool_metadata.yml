@@ -21,7 +21,7 @@
   commit: 1.0.4
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
-  commit: d2d72dad714c34ef74c91c45d9703ac5f7ae059a
+  commit: 76772abc83019778503c9fbfa148194477e5b22e
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
@@ -49,10 +49,10 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: 2299982e5c35c511b8c70ceed5fdcc0987ccf3f1
+  commit: e63aca89d6a1221dfa5d31110d7717b14a9aac6a
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
-  commit: c21051d6e5a18b70d0ef7ce398758d7fbec5068e
+  commit: 5dcb83d87c7981c8875077f70efb25b66b63b0c9
 - name: gtkwave
   repo: https://github.com/gtkwave/gtkwave.git
   commit: e40ba7937336824f12f7db870ea36f6f090dd90d
@@ -71,7 +71,7 @@
   commit: 037a1b97086ef8425bdd9379e38f6aada4f327e7
 - name: iverilog
   repo: https://github.com/steveicarus/iverilog.git
-  commit: eb2f75a2a2dc3ef110a323b0e32b08f162b05eae
+  commit: c18839dc5502b316906235ce9ac0c735df9ecb78
 - name: kactus2
   repo: https://github.com/kactus2/kactus2dev.git
   commit: v3.14.2
@@ -92,7 +92,7 @@
   commit: 1.5.337
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: 8ea7f13337bd69bb345a7d8b73f26404a466015c
+  commit: 5042bfdca21f452aa1dae3df3689ffdd09639081
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -111,13 +111,13 @@
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
 - name: openems
   repo: https://github.com/thliebig/openEMS-Project.git
-  commit: dc75b9eb13d82b5acb95c2c71a68cbba84ba9970
+  commit: 22f9a3936d9fd33b5ec325853c59b43bd0eb9ea7
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: d6dfe2489bf64383c56be622b656ae788e07dcda
+  commit: d489482d849b92cdf49fc4412016364fb5065f08
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
-  commit: f18d8364c46bb0ae678444d3eb4195a6b0f81ba2
+  commit: ab3f839e9229a2276ae3d50084233c7431d7bd2b
 - name: openroad-librelane
   repo: https://github.com/librelane/OpenROAD.git
   commit: v26.4.post6
@@ -169,7 +169,7 @@
   commit: ecb4c8fbfe1dcd2e3a91a8e4f7bc5d902ee91c15
 - name: slang
   repo: https://github.com/MikePopoloski/slang.git
-  commit: 0f471e136aa5fc81b43630e1e81f6324e570ebfc
+  commit: eda172bc4e21ee87cdd98235d17b92d432edd751
 - name: slang-yosys-plugin
   repo: https://github.com/povik/yosys-slang.git
   commit: 906dd8b509830dda73465a04890592cbacf679ae
@@ -178,7 +178,7 @@
   commit: 668b9a6a1b474f7b5181b5caed915e8d0a1505bd
 - name: spike
   repo: https://github.com/riscv-software-src/riscv-isa-sim.git
-  commit: 78cc59e5ef665e37cb397f14d32713a85f56bde3
+  commit: 7d673bdd2582a39e39d128167c80d0e068124f5d
 - name: surelog
   repo: https://github.com/chipsalliance/Surelog.git
   commit: v2.3
@@ -208,7 +208,7 @@
   commit: v0.0-4318-g18044dc8
 - name: xcircuit
   repo: https://github.com/RTimothyEdwards/XCircuit.git
-  commit: 08bba1c4ce2324f0e1be050a93f783d448feb4a1
+  commit: 2c259b4e815f5dc5064a61390dea9cd4371694c9
 - name: xezim
   repo: https://github.com/aionhw/xezim.git
   commit: 0.11.7
@@ -225,7 +225,7 @@
   hold: Xyce builds against the Trilinos 12.12 series
 - name: yices2
   repo: https://github.com/SRI-CSL/yices2.git
-  commit: 0bbc7930df25bf123361abdf3473aedc94f2afaf
+  commit: 907a1d18c3debecc33db3a62f5af32ba33caef14
 - name: yosys
   repo: https://github.com/YosysHQ/yosys.git
   commit: v0.72
