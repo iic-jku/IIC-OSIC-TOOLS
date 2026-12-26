@@ -976,14 +976,27 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 	# Note 3: The flatten is skipped in Verilog mode to preserve hierarchical standard-cell matching: a full flatten would force netgen to flatten the schematic side too, which is slow on large digital designs and loses subcell error localization.
 	# Note 4: -H skips it as well. Netgen then compares cell by cell, which a chip of several hundred thousand devices needs to finish.
 	# Note 5: A cell whose "device" property names a device type (the MoM capacitors of ihp-sg13cmos5l) extracts as one device, which a plain flatten dissolves.
+	# Magic 8.3.720 extracts a cell with a "gencell" property through the procedure <library>::<gencell>_extract if the PDK defines it (a KLayout PCell read from GDS), and its result wins over the "device" property.
+	# sak_device returns what Magic extracts the cell as (ExtGetDeviceString in extract/ExtBasic.c), so both kinds are kept.
 	# So every other cell gets the property "flatten" and flatten -doproperty flattens only those. The top cell is always flattened, and a "device primitive" cell (sky130A cap_vpp, gf180mcuD bipolars) too, as Magic would write it with one pin per label.
 	# A cell is made writeable first, since Magic drops a property on a read-only cell (a PDK library cell, a .mag locked by another Magic). expand all reads every cell of a .mag view, so that the loop sees all their properties.
 	if [ "$VERILOG_MODE" -eq 0 ] && [ "$HIER" -eq 0 ]; then
 		{
 			echo "expand all"
+			echo "proc sak_device {c} {"
+			echo "    set p [cellname property \$c]"
+			echo "    set g [lindex [lsearch -inline -index 0 -exact \$p gencell] 1]"
+			echo "    if {\$g ne \"\"} {"
+			echo "        set l [lindex [lsearch -inline -index 0 -exact \$p library] 1]"
+			echo "        if {\$l eq \"\"} {set l toolkit}"
+			echo "        set x ::\${l}::\${g}_extract"
+			echo "        if {[info commands \$x] ne \"\" && ![catch {\$x [lindex [lsearch -inline -index 0 -exact \$p parameters] 1]} r] && [string trim \$r] ne \"\"} {return [string trim \$r]}"
+			echo "    }"
+			echo "    return [lindex [lsearch -inline -index 0 -exact \$p device] 1]"
+			echo "}"
 			echo "foreach _c [cellname list allcells] {"
-			echo "    set _d [lsearch -inline -index 0 -exact [cellname property \$_c] device]"
-			echo "    if {\$_d ne \"\" && ![string match primitive* [lindex \$_d 1]] && \$_c ne {${TOPCELL}}} continue"
+			echo "    set _d [sak_device \$_c]"
+			echo "    if {\$_d ne \"\" && ![string match primitive* \$_d] && \$_c ne {${TOPCELL}}} continue"
 			echo "    cellname writeable \$_c true"
 			echo "    cellname property \$_c flatten true"
 			echo "}"

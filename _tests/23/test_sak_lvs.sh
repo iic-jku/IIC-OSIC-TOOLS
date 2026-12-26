@@ -526,6 +526,14 @@ check "cmos5l: -m MoM capacitor, read-only .mag" 0 "$SAK" -m -s "$D/mom.spice" -
 # the capacitor cell itself as the top cell is flattened as before, so the layout netlist has no device and the run gives a verdict
 printf '.subckt cap_cmomf_UHRM2R c1 c2\nXC1 c1 c2 cap_cmomf w=5e-6 l=5e-6 mmin=1 mmax=4 subblock=0 m=1 mm_ok=1\n.ends\n' > "$W/mom/cap.spice"
 check "cmos5l: -m capacitor cell as the top cell" 1 "$SAK" -m -s "$W/mom/cap.spice" -l "$D/cap_cmomf_UHRM2R.mag" -c cap_cmomf_UHRM2R -w "$W/mom/top"
+# cap_cmomi as a KLayout PCell read from GDS (momkl.gds): Magic 8.3.720 extracts it through SG13_dev::cap_cmomi_extract of the PDK, not from a "device" property,
+# so the flat mode has to keep that cell as well
+check "cmos5l: -m KLayout PCell momkl.gds"        0 "$SAK" -m -s "$D/momkl.spice" -l "$D/momkl.gds" -c momkl -w "$W/mom/kl"
+check "cmos5l: momkl keeps the cap_cmomi"         0 grep -q '^X0 .* cap_cmomi ' "$W/mom/kl/momkl.magic.lvs/momkl.ext.spc"
+mkdir -p "$W/mom/klwide"
+mutate w "$D/momkl.spice" "$W/mom/klwide/momkl.spice" 's/w=5e-6/w=10e-6/' &&
+    check "cmos5l: -m KLayout PCell of twice the width" 1 "$SAK" -m -s "$W/mom/klwide/momkl.spice" -l "$D/momkl.gds" -c momkl -w "$W/mom/klwide"
+check "cmos5l: twice the PCell width is a property error" 0 bash -c "grep -q '^Final result: Circuits match uniquely\\.\$' '$W/mom/klwide/momkl.magic.lvs/momkl.lvs.out' && grep -q '^Property errors were found\\.' '$W/mom/klwide/momkl.magic.lvs/momkl.lvs.out'"
 
 # ============================================================================
 # gf180mcuD

@@ -280,6 +280,11 @@ check "cmos5l: capacitor cell as the top cell" 0 "$SAK" -w "$W/mom/top" "$D/cap_
 check "cmos5l: top cell gives its coupling"    0 grep -q '^C0 c1 c2 ' "$W/mom/top/cap_cmomf_UHRM2R.pex.spice"
 check "cmos5l: -s 0 MoM capacitor mom.mag"      0 "$SAK" -s 0 -w "$W/mom" "$D/mom.mag"
 check "cmos5l: -s 0 keeps the capacitor cell"   0 bash -c "grep -q '^X0 .* cap_cmomf ' '$W/mom/mom.pex.spice' && grep -qi '^\.subckt cap_cmomf_' '$W/mom/mom.pex.spice' && ! grep -qi '^\.subckt mom ' '$W/mom/mom.pex.spice' && [ \$(grep -ci '^\.ends' '$W/mom/mom.pex.spice') -eq 1 ]"
+# the KLayout PCell of test 23 (momkl.gds), which Magic 8.3.720 extracts through SG13_dev::cap_cmomi_extract, stays a subcircuit in every mode as well
+for m in 1 2 3; do
+    check "cmos5l: -m $m KLayout PCell momkl.gds"   0 "$SAK" -m $m -w "$W/mom/kl$m" "$D/momkl.gds"
+    check "cmos5l: -m $m keeps the cap_cmomi"       0 bash -c "grep -q '^X0 c1 c2 cap_cmomi ' '$W/mom/kl$m/momkl.pex.spice' && awk '\$NF == \"cap_cmomi\$0\" { n++; if (\$2 != \"PLUS\" || \$3 != \"MINUS\") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' '$W/mom/kl$m/momkl.pex.spice'"
+done
 
 # ============================================================================
 # gf180mcuD
