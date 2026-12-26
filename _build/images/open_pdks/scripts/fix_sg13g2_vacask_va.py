@@ -7,7 +7,7 @@
 The converter compiles the Verilog-A models named in a hardcoded list:
 
     included_va_files = [
-        ( "r3_cmc/r3_cmc.va",     [ "-D__NGSPICE" ] ),
+        ( "r3_cmc/r3_cmc.va",     [ "-D__NGSPICE__" ] ),
         ...
     ]
 
@@ -47,7 +47,7 @@ import os
 import re
 import sys
 
-VA_OPTIONS = '[ "-D__NGSPICE" ]'
+VA_OPTIONS = '[ "-D__NGSPICE__" ]'
 VA_ENTRY = re.compile(r'^\s*\(\s*"([^"]+\.va)"', re.MULTILINE)
 PATCH_KEY = re.compile(r'^\s*"([^"]+)"\s*:', re.MULTILINE)
 PARAM = re.compile(r'^\s*\.param\s+(.*)$', re.IGNORECASE)
