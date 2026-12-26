@@ -23,6 +23,18 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `TR-1um`: upstream moved the ngspice models from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines with the old path. The PDK now has a `.spiceinit`, which `sak-pdk TR-1um` selects, and its `xschemrc` writes netlists to `simulation/` next to the schematic
 * [Update] `sak-drc.sh -R` leaves out the recommended rules (advisory, such as `Pad.fR` and `Pad.d1R`) that the KLayout and DaVinci decks of `ihp-sg13g2` and `ihp-sg13cmos5l` check at `-l macro` and `-l regular`. Magic still checks its own (`Pad.aR` and `Pad.bR`)
 * [Update] `ics55`: the Verilog primitives of the SVT, HVT and LVT cells have different names, so one simulation can use cells of several threshold voltages
+* [Update] `kpex` `0.17.0` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and speeds up 2.5D extraction on large layouts (`--jobs`)
+* [Update] `kpex` corrects the resistance of bends and contact pads and resolves the resistance between adjacent contacts, so extracted resistances can change
+* [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
+* [Update] `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: the main, maximal, antenna and density decks of the KLayout DRC run about twice as fast on a filled chip
+* [Update] `vacask -n <n>` also loads the devices in parallel, not only evaluates them (default one thread), and `vacask` saves accounting statistics with the results (`save stat(<name>)`)
+* [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, and its functions are also available in the Command Line
+* [Update] various tool and Python package version bumps
+* [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
+* [Changing] `kpex` writes a separate 2.5D port for each pin label, including the `sky130A` well pins `VNB` and `VPB`, and orders ports by the matched schematic pins with `--schematic`. Check positional subcircuit calls
+* [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself
+* [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail (as far as the PDK has the rule): the space between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia1 and TopVia2 cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] `vacask` rejects `.osdi` files with an OSDI version other than 0.5. Compile the Verilog-A sources again with the `openvaf` of this image
 * [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
 * [Fix] `ngspice` BSIM4 (4.5 to 4.8) applies the STI stress (`sa`, `sb`) and well-proximity mobility of a device, which the `mulu0` multiplier overwrote for every device, with or without `mulu0` (backport of the upstream fix, issue #546). This is not new in `ngspice-47`: images from `2023.03` (`ngspice-39`) to `2026.12` are affected. In `sky130A`, the drain current of devices with `sa` and `sb` above 0 changes, by 2 to 12 % at 0.265 um and full gate drive, which includes the SPICE netlist of the IO cells (`sky130_fd_io`). Devices with `sa=0 sb=0`, the default of the xschem symbols, do not change, and neither do `gf180mcuD` and the IHP PDKs
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit, which happened without a message depending on the memory contents (issue #549)
@@ -32,13 +44,10 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-run-summary.py` reports a LibreLane run as not finished (exit 1) when it was stopped with `--to` or `--reproducible`, or its last `--last-run` session did not reach its end, instead of as finished or as an unsupported LibreLane version (issue #558)
 * [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` keep a cell whose `device` property names a device type, such as `cap_cmomf` of `ihp-sg13cmos5l` drawn in Magic, when they flatten the layout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling. The PEX netlist now has the device, but no capacitance from its plates to the substrate. Full RC (`sak-pex.sh -m 3`) of such a cell works with the Magic `8.3.720` of this image, earlier versions crash on it. A run of `sak-pex.sh` that fails in the extraction also leaves no netlist of an earlier run in the result folder
 * [Fix] `sak-pex.sh -s 0` also removes the `+` lines that continue the port list of the stripped `.subckt` line
+* [Fix] `openvaf` computes the derivatives of `atan2`, `hypot` and the real `%` and the Laplace filters given by roots (`laplace_zp`, `laplace_zd`, `laplace_np`) or with more zeros than poles correctly. Compile existing `.osdi` files of models that use them again
+* [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
+* [Fix] Magic DRC of `ihp-sg13g2` no longer reports a false `illegal_type_in_npn` error on `npn13G2L` and `npn13G2V`
 * [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`) and 91 (`davinci`)
-* [Update] `kpex` `0.17.0` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and speeds up 2.5D extraction on large layouts (`--jobs`)
-* [Update] `kpex` corrects the resistance of bends and contact pads and resolves the resistance between adjacent contacts, so extracted resistances can change
-* [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
-* [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
-* [Changing] `kpex` writes a separate 2.5D port for each pin label, including the `sky130A` well pins `VNB` and `VPB`, and orders ports by the matched schematic pins with `--schematic`. Check positional subcircuit calls
-* [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself
 
 ## 2026.12
 
