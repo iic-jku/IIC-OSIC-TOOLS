@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 """Align the ASAP7 standard-cell CDL with the LEF, so designs can be netlisted.

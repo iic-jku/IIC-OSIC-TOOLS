@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 """Add the passive device layers to the KLayout layer properties of ASAP7.

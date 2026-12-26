@@ -3,7 +3,7 @@
 # Check for newer versions of tools listed in a YAML manifest file
 # Uses git ls-remote to query public Git repositories
 #
-# SPDX-FileCopyrightText: 2025-2026 Harald Pretl
+# SPDX-FileCopyrightText: 2025-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

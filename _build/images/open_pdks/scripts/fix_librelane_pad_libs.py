@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 """Register the IO-cell Liberty files for every core-voltage corner in LibreLane.

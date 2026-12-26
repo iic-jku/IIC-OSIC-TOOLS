@@ -2,7 +2,7 @@
 # ========================================================================
 # Summary of a LibreLane run (timing, checks, area, step run times, views)
 #
-# SPDX-FileCopyrightText: 2026 Harald Pretl and Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl and Simon Dorrer
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Harald Pretl and Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl and Simon Dorrer
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #

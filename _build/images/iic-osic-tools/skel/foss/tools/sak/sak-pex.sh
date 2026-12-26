@@ -2,7 +2,7 @@
 # ========================================================================
 # PEX (Parasitic Extraction) Script for Open-Source IC Design
 #
-# SPDX-FileCopyrightText: 2021-2026 Harald Pretl, Simon Dorrer
+# SPDX-FileCopyrightText: 2021-2027 Harald Pretl and Simon Dorrer
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
