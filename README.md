@@ -120,6 +120,8 @@ If you know what you are doing and want full root access without a graphical int
 
 This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X authority cookie, so GUI tools started from that shell fall back to text mode. Use `./start_x.sh` or `./start_vnc.sh` for graphical work.
 
+For Jupyter notebooks, use `./start_jupyter.sh` (or `.\start_jupyter.bat` on Windows). The server works in `/foss/designs`, and its port is published on `127.0.0.1` only, so it is reachable from the local browser but not from the network. Login uses the native Jupyter token authentication: point your browser to the host URL shown by the launcher, and copy the login token from the container log (`docker logs <container name>` or `podman logs <container name>`).
+
 ## 2. Installed PDKs
 
 The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
@@ -382,6 +384,7 @@ The SAK commands in `$TOOLS/sak` that summarize results can print one JSON objec
 - `sak-job.py`: starts a long command detached from the shell and asks for it later (`start`, `status`, `wait`, `tail`, `cancel`, `list`). Its `status` is `ok` for a finished job, `running`, `failed` (also for a cancelled job) or `error` (lost job, unknown ID), and `state` names the exact state.
 - `sak-drc.sh` and `sak-lvs.sh`: `--json` prints the summary of `sak-report.py` for the reports of the run.
   Both and `sak-pex.sh` have a long option for every letter, e.g. `--engine klayout --level precheck` for `-k -l precheck`, and `--help` lists them.
+  The three commands are also available as `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, and as Python modules (see below).
 - `sak-render.py`: `--json` lists the written images, and `--bbox=<x1,y1,x2,y2>` renders a region given in um.
 - `sak-via-redundancy.py`: the single vias and contacts whose failure opens a net, that is, the only cut between two parts of a net that both reach a device, a pad, a label of the top cell or a black-box pin, each with a room test for a second cut. `-b` leaves cells out as black boxes and keeps their pin shapes (in a leaf cell grown to the metal they sit on), and the report names the black boxes that drop a connection the parent makes (a cell without pin shapes under a dangling cut, parent metal on a cell's metal outside its pins).
 - `sak-current-density.py`: `check` holds the time-averaged DC current of every wire and via against the limits of the process specification, from the current budget of a chip (`-b`) or the current view of a macro (`-v`, with `--black-box` for the library cells of a digital macro). From its view alone a macro's net that the screen cannot clear stays unresolved, and a warning at the top of the report says that its wiring is not checked. A macro's own budget spreads the current of its view over its library cells and feeds each net at the pin shapes of its top cell, so the current along a pin stripe itself is judged neither there nor at chip level. A budget's `net_pins` black boxes take all the metal of each pin's net inside the cell as that pin, for analog cells whose label sits on a stub while their rails join the parent. A net below the current of the weakest single element passes, a net whose whole current fits through its narrowest wire and every single cut passes the screen, and every other net gets a resistive solve on a pixel mesh of its drawn metal. A solved net lists the current of each pad, its IR drop from the opening through its IO cell and the current at which that metal reaches its limit, and IO cell pins with a published rating (the IHP analog pad: 27 mA on `pad`, 0.6 mA on `padres` behind its series resistor) are held against it. A budget's `ir_drop` limits hold the static IR drop at each load instance, the drop on its supply plus the rise on its ground, against a limit in mV, and their nets are solved even when they pass the screen. `view` writes the current view of a macro, the average current into each pin per operating state (one state named `default` unless `--state` names it, `-s` and the budget pick one only when a view has several) with a digest of its GDS, from a data file of `<pin> <ampere>` lines, from `--current` values or from an OpenSTA power report.
@@ -398,6 +401,20 @@ sak-drc.sh --json -m inverter                  # DRC with Magic, JSON result on 
 sak-report.py --json --max 0 inverter.klayout.drc/*.lyrdb
 sak-job.py start -n drc -- sak-drc.sh -k inverter
 sak-job.py wait <id> --timeout 600
+```
+
+A Python program imports `sak_drc`, `sak_lvs` and `sak_pex` and calls `run()` with the arguments of the command. The PDK comes from the environment (`PDK`, `PDK_ROOT`, `PDKPATH`, `STD_CELL_LIBRARY`), messages go to stdout, and `SakError` is raised where the command ends without a result (`code` is its exit code).
+
+```python
+import sak_drc, sak_pex
+from sak_common import SakError
+
+try:
+    result = sak_drc.run(["--engine", "klayout", "--workdir", "out", "inverter.gds"])
+    print(result.clean, result.reports)
+    netlist = sak_pex.run(["--mode", "3", "--workdir", "out", "inverter.gds"])  # path of the netlist
+except SakError as exc:
+    print(exc.code, exc)
 ```
 
 ## 4. Quick Launch for Designers
@@ -685,7 +702,7 @@ DOCKER_EXTRA_PARAMS="--security-opt label=disable" ./start_x.sh
 [Distrobox](https://distrobox.it) is a *fancy wrapper around Podman or Docker to create and start containers highly integrated with the hosts*. Like the `start_x` scripts, Distrobox manages the forwarding of X11/Wayland to the container, but allows for even more tight integration, by also forwarding the users home directory, and seamlessly integration other services like the systemd journal, D-Bus etc...
 Distrobox specifically mentions that its main focus lies on integration, and not on sandboxing and security.
 
-The IIC-OSIC-TOOLS support the usage of Distrobox, even though the usage is slightly different, compared to the start scripts. Noteably, the /headless is not the in-container-user's home directory, and /foss/designs will not be mounted. But `/home/<username>` will have full access to the users home directory.
+The IIC-OSIC-TOOLS support the usage of Distrobox, even though the usage is slightly different, compared to the start scripts. Notably, the /headless is not the in-container-user's home directory, and /foss/designs will not be mounted. But `/home/<username>` will have full access to the users home directory. Desktop and tool configuration loads from system locations instead, so it applies regardless of HOME. When upgrading the image, customizations previously made to the per-user dotfiles under `/headless` (`.bashrc`, `.spiceinit`, `.magicrc`, `.xschem/`) no longer apply.
 
 A IIC-OSIC-TOOLS Distrobox can be started and accessed with:
 

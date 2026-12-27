@@ -33,12 +33,7 @@ For source, information see: https://github.com/iic-jku/iic-osic-tools
 # shellcheck disable=SC1091
 source "$STARTUPDIR/scripts/generate_container_user.sh"
 # shellcheck disable=SC1091
-[ -r "$HOME/.bashrc" ] && source "$HOME/.bashrc"
-# HOME can point elsewhere (Distrobox, enroot with ENROOT_MOUNT_HOME), where .bashrc is missing or does not set up the tools.
-if [ -z "${FOSS_INIT_DONE+x}" ]; then
-    # shellcheck disable=SC1091
-    source /etc/profile.d/iic-osic-tools-setup.sh
-fi
+source /etc/profile.d/iic-osic-tools-setup.sh
 
 # if the first parameter is `skip`:
 if [[ $1 == "-s" || $1 == "--skip" ]]; then

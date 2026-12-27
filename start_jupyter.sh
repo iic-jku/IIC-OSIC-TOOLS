@@ -224,8 +224,11 @@ fi
 # Processing ports and other parameters
 # Fixed potential errors in the container due to reduced access to syscalls.
 PARAMS="--security-opt seccomp=unconfined"
+# Publish the notebook port on the host loopback interface only. The browser
+# connects to localhost anyway, and this keeps the server off shared networks.
+# A port of 0 disables the publishing.
 if [ "${JUPYTER_PORT}" -gt 0 ]; then
-	PARAMS="$PARAMS -p $JUPYTER_PORT:8888"
+	PARAMS="$PARAMS -p 127.0.0.1:${JUPYTER_PORT}:8888"
 fi
 
 # On Apple Silicon the Linux VM behind the container engine advertises SVE2 in
@@ -334,9 +337,14 @@ else
 		echo "[ERROR] Failed to pull image ${IMAGE_NAME}."
 		exit 1
 	fi
+	# The launcher carries the notebook settings: serve on all container
+	# interfaces (the host side stays bound to the loopback publish above),
+	# work in /foss/designs, and do not try to open a browser in the container.
+	# Authentication is left at the Jupyter defaults (native token, honoring
+	# any user config), so no token or password option is passed here.
 	# Disable SC2086, $PARAMS must be globbed and splitted.
 	# shellcheck disable=SC2086
-	if ! ${ECHO_IF_DRY_RUN} "${CONTAINER_ENGINE}" run -d --user "${CONTAINER_USER}:${CONTAINER_GROUP}" $PARAMS -v "$DESIGNS":"/foss/designs":rw --name "${CONTAINER_NAME}" "${IMAGE_NAME}" -s jupyter lab > /dev/null; then
+	if ! ${ECHO_IF_DRY_RUN} "${CONTAINER_ENGINE}" run -d --user "${CONTAINER_USER}:${CONTAINER_GROUP}" $PARAMS -v "$DESIGNS":"/foss/designs":rw --name "${CONTAINER_NAME}" "${IMAGE_NAME}" -s jupyter lab --no-browser --ServerApp.ip=0.0.0.0 --ServerApp.root_dir=/foss/designs > /dev/null; then
 		echo "[ERROR] Failed to start container ${CONTAINER_NAME}."
 		selinux_failure_hint
 		exit 1
@@ -349,4 +357,9 @@ else
 	NB_STARTED=1
 fi
 
-[ $NB_STARTED = 1 ] && echo "[INFO] Jupyter Notebook is running, point your browser to <http://localhost:${JUPYTER_PORT}>."
+if [ $NB_STARTED = 1 ]; then
+	if [ "${JUPYTER_PORT}" -gt 0 ]; then
+		echo "[INFO] Jupyter Notebook is running, point your browser to <http://127.0.0.1:${JUPYTER_PORT}>."
+	fi
+	echo "[HINT] Copy the login token from the container log: ${CONTAINER_ENGINE} logs ${CONTAINER_NAME}"
+fi

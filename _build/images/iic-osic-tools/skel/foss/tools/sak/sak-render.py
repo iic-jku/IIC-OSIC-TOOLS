@@ -128,9 +128,9 @@ JSON_MODE = False
 
 # KLayout provides the same API as the module 'pya' (the name used inside
 # the KLayout application) and as the standalone modules 'klayout.lay' /
-# 'klayout.db'. The container puts the KLayout pymod on PYTHONPATH, so a
-# plain python3 finds it. Inside the application 'pya' carries LayoutView
-# as well.
+# 'klayout.db'. The container registers the KLayout pymod with the system
+# Python via a .pth file, so a plain python3 finds it. Inside the
+# application 'pya' carries LayoutView as well.
 try:
     import klayout.lay as klay
     import klayout.db as kdb

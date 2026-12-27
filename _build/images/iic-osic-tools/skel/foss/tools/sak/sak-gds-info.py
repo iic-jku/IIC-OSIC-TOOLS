@@ -54,8 +54,9 @@ import sak_tech  # noqa: E402
 TOOL = "sak-gds-info"
 
 # KLayout provides the same API as the module 'pya' (inside the application)
-# and as 'klayout.db' (standalone). The container puts the pymod directory of
-# KLayout on PYTHONPATH, so 'pya' works from a plain python3.
+# and as 'klayout.db' (standalone). The container registers the pymod
+# directory of KLayout with the system Python via a .pth file, so 'pya'
+# works from a plain python3.
 try:
     import pya
 except ImportError:

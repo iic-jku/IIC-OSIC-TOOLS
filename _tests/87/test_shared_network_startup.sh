@@ -88,9 +88,9 @@ done
 [ "${DISPLAYS[0]}" != "${DISPLAYS[1]}" ] || fail "Both sessions use display :${DISPLAYS[0]}."
 kill -0 "${PIDS[0]}" 2> /dev/null || fail "The first session ended when the second one started."
 
-# JupyterLab uses the configuration of the image and asks for the token
-JUPYTER_CONFIG_DIR=/headless/.jupyter IIC_OSIC_TOOLS_LOCALHOST_ONLY=1 JUPYTER_TOKEN=test87 HOME="$WORKDIR/home1" \
-    setsid jupyter lab --allow-root --no-browser --port=$((PORT + 3)) --ServerApp.port_retries=0 > "$WORKDIR/jupyter.log" 2>&1 &
+# JupyterLab, started as start_enroot.sh does it, listens on localhost and asks for the token
+JUPYTER_TOKEN=test87 HOME="$WORKDIR/home1" \
+    setsid jupyter lab --allow-root --no-browser --port=$((PORT + 3)) --ServerApp.port_retries=0 --ServerApp.root_dir="$WORKDIR" > "$WORKDIR/jupyter.log" 2>&1 &
 PIDS+=($!)
 URL=http://localhost:$((PORT + 3))/api/contents
 status=$(http_status "$URL")

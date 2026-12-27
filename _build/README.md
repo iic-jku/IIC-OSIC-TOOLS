@@ -179,8 +179,8 @@ Furthermore, the following variables can be set:
 * `VNC_COL_DEPTH=24` VNC color resolution.
 * `VNC_RESOLUTION=1680x1050` VNC display resolution. NOTE: This can also be changed while running in the desktop environment by going to Settings->Display.
 * `VNC_PW=abc123` Default VNC password.
-* `IIC_OSIC_TOOLS_LOCALHOST_ONLY` (unset by default) set to any value, VNC, noVNC and JupyterLab listen on localhost only. Use it for containers on the network of the host. With published ports, it makes them unreachable.
-* `JUPYTER_TOKEN` (unset by default) sets the token of JupyterLab. Without it, there is no authentication.
+* `IIC_OSIC_TOOLS_LOCALHOST_ONLY` (unset by default) set to any value, VNC and noVNC listen on localhost only. JupyterLab does so by default, `--ServerApp.ip=0.0.0.0` opens it. Use it for containers on the network of the host. With published ports, it makes them unreachable.
+* `JUPYTER_TOKEN` (unset by default) sets the token of JupyterLab. Without it, JupyterLab generates one and prints it to its log.
 * `VNC_VIEW_ONLY=false` can set the VNC server to view only.
 * `DESIGNS=/foss/designs` Default directory, where the user's designs are placed.
 * `TOOLS=/foss/tools` Default tools directory.

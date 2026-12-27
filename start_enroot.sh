@@ -155,9 +155,10 @@ if [ ! -d "${ENROOT_HOME_DIR}" ]; then
 	run mv "${HOME_TMP}" "${ENROOT_HOME_DIR}" || die "Could not create ${ENROOT_HOME_DIR}."
 fi
 
-# Images before 2027.01 ignore IIC_OSIC_TOOLS_LOCALHOST_ONLY and JUPYTER_TOKEN.
+# Images before 2027.01 ignore IIC_OSIC_TOOLS_LOCALHOST_ONLY and JUPYTER_TOKEN: they ship a Jupyter configuration that turns the token off. Newer images ship none.
 IMAGE_HAS_ACCESS_CONTROL=1
-if [ -z "${DRY_RUN}" ] && ! grep -q JUPYTER_TOKEN "${ENROOT_HOME_DIR}/.jupyter/jupyter_notebook_config.py" 2> /dev/null; then
+JUPYTER_CONFIG="${ENROOT_HOME_DIR}/.jupyter/jupyter_notebook_config.py"
+if [ -z "${DRY_RUN}" ] && [ -f "${JUPYTER_CONFIG}" ] && ! grep -q JUPYTER_TOKEN "${JUPYTER_CONFIG}"; then
 	IMAGE_HAS_ACCESS_CONTROL=""
 fi
 
@@ -255,7 +256,9 @@ case "${MODE}" in
 		export JUPYTER_TOKEN
 		add_network_params
 		PARAMS+=(-e JUPYTER_TOKEN)
-		CMD=(--skip jupyter lab --no-browser "--port=${JUPYTER_PORT}" --ServerApp.port_retries=0)
+		CMD=(--skip jupyter lab --no-browser "--port=${JUPYTER_PORT}" --ServerApp.port_retries=0 --ServerApp.root_dir=/foss/designs)
+		# JupyterLab listens on localhost only by default.
+		[ -n "${LOCALHOST_ONLY}" ] || CMD+=(--ServerApp.ip=0.0.0.0)
 		tunnel_hint "${JUPYTER_PORT}"
 		echo "[INFO] To access JupyterLab, open http://localhost:${JUPYTER_PORT}/lab?token=${JUPYTER_TOKEN} in a browser. Press Ctrl+C here to end it."
 		;;

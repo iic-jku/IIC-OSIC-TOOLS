@@ -1,6 +1,7 @@
-#!/bin/bash
+[Desktop Entry]
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
-# Replaces /etc/X11/xinit/Xclients
-# intentionally empty, so no firefox or xterm gets started automatically.
+# Masks the packaged xiccd autostart entry because no color daemon is wanted in the container.
+Type=Application
+Hidden=true
