@@ -77,6 +77,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
     export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
     export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    # the SAK modules (import sak_drc)
+    export PYTHONPATH=$PYTHONPATH:$SAK
     # cocotb runner backend of xezim (import xezim_runner)
     export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
 
