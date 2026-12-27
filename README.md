@@ -302,7 +302,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [ngspice](http://ngspice.sourceforge.net) SPICE analog and mixed-signal simulator, with OSDI support
 - [ngspyce](https://github.com/ignamv/ngspyce) Python bindings for `ngspice`
 - [nvc](https://github.com/nickg/nvc) VHDL simulator and compiler
-- [open_pdks](https://github.com/RTimothyEdwards/open_pdks) PDK setup scripts
+- [open_pdks](https://github.com/fossi-foundation/open-pdks) PDK setup scripts
 - [opencdc](https://github.com/Ayoubbelguellaoui/CDC) static clock domain crossing (CDC) checker for Verilog/SystemVerilog RTL
 - [openems](https://github.com/thliebig/openEMS) electromagnetic field solver using the EC-FDTD method
 - [openram](https://github.com/VLSIDA/OpenRAM) OpenRAM Python library

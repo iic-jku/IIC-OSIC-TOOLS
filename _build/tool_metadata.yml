@@ -103,7 +103,7 @@
   repo: https://github.com/nickg/nvc.git
   commit: r1.23.1
 - name: open_pdks
-  repo: https://github.com/RTimothyEdwards/open_pdks.git
+  repo: https://github.com/fossi-foundation/open-pdks.git
   commit: 18519922fbe66f4bb44388c662ab9bb1daa19f53
   hold: sky130A and gf180mcuD are installed through ciel, bump together with the PDK versions LibreLane expects (18519922 is the one of librelane 3.1.1, see its pdk_hashes.yaml)
 - name: opencdc
