@@ -77,6 +77,10 @@ Yosys reads SystemVerilog either through its built-in frontend (`read_verilog -s
 
 The `arith_tree` pass dropped the width of a narrower operand folded into a wider sum (<https://github.com/YosysHQ/yosys/pull/6130>). This affected images up to `2026.08` and is fixed since `2026.09` (Yosys `0.69`).
 
+### Magic DRC Lists Fewer Errors Than It Stores
+
+`sak-drc.sh -m` reports the errors that Magic's `drc listall why` lists, and on a layout with subcells that list can leave errors out: for a top cell with three instances of cells with one error each, Magic stores 3 errors and lists 1. The verdict holds, since one listed error fails the run and an empty list makes `sak-drc.sh` check every subcell first, but the error count of the report and of `--json` is a lower bound. In Magic, `drc catchup` followed by `drc listall count` gives the count per cell, and `sak-drc.sh -k` reports every error KLayout finds.
+
 ### Surfer Crashing
 
 As of image `2025.01` Surfer has been added. Surfer used to crash on various platforms due to issues with OpenGL drivers, most notably on macOS in X11 mode (`start_x.sh` with XQuartz), where it aborted with a `GLXBadFBConfig` panic.
