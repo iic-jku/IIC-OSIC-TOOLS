@@ -659,6 +659,8 @@ fi
 
 # the layout is flattened so the PEX netlist is flat, the flat copy gets the PEX subcircuit name.
 # A cell whose "device" property names a device type (the MoM capacitors of ihp-sg13cmos5l) extracts as one device, which a plain flatten dissolves.
+# Magic 8.3.720 extracts a cell with a "gencell" property through the procedure <library>::<gencell>_extract if the PDK defines it (a KLayout PCell read from GDS), and its result wins over the "device" property.
+# sak_device returns what Magic extracts the cell as (ExtGetDeviceString in extract/ExtBasic.c), so both kinds are kept.
 # So every other cell gets the property "flatten" and flatten -doproperty flattens only those, which leaves these device cells as the only subcircuits of the netlist.
 # Magic extracts no capacitance from the shapes of a device cell to the substrate, so the netlist has the device but not the capacitance of its plates to the substrate.
 # The top cell is always flattened, and a "device primitive" cell (sky130A cap_vpp, gf180mcuD bipolars) too, as Magic would write it with one pin per label.
@@ -668,10 +670,21 @@ fi
 {
 	echo "select top cell"
 	echo "expand all"
+	echo "proc sak_device {c} {"
+	echo "    set p [cellname property \$c]"
+	echo "    set g [lindex [lsearch -inline -index 0 -exact \$p gencell] 1]"
+	echo "    if {\$g ne \"\"} {"
+	echo "        set l [lindex [lsearch -inline -index 0 -exact \$p library] 1]"
+	echo "        if {\$l eq \"\"} {set l toolkit}"
+	echo "        set x ::\${l}::\${g}_extract"
+	echo "        if {[info commands \$x] ne \"\" && ![catch {\$x [lindex [lsearch -inline -index 0 -exact \$p parameters] 1]} r] && [string trim \$r] ne \"\"} {return [string trim \$r]}"
+	echo "    }"
+	echo "    return [lindex [lsearch -inline -index 0 -exact \$p device] 1]"
+	echo "}"
 	echo "set _kept {}"
 	echo "foreach _c [cellname list allcells] {"
-	echo "    set _d [lsearch -inline -index 0 -exact [cellname property \$_c] device]"
-	echo "    if {\$_d ne \"\" && ![string match primitive* [lindex \$_d 1]] && \$_c ne {${CELL_NAME}}} {"
+	echo "    set _d [sak_device \$_c]"
+	echo "    if {\$_d ne \"\" && ![string match primitive* \$_d] && \$_c ne {${CELL_NAME}}} {"
 	echo "        lappend _kept \$_c"
 	echo "        continue"
 	echo "    }"
@@ -769,6 +782,58 @@ rm -f "$NETLIST_PEX.tmp"
 _flat_search=$(printf '%s' "${CELL_NAME}_flat" | sed 's/[][\.*^$/]/\\&/g')
 _flat_replace=$(printf '%s' "$CELL_NAME_PEX" | sed 's/[&/\]/\\&/g')
 sed -i "s/${_flat_search}/${_flat_replace}/g" "$NETLIST_PEX"
+
+# Magic gives a kept device cell a substrate port that its device line does not use, since the model has no substrate terminal and Magic extracts no capacitance of
+# the cell's shapes to the substrate. A port that no element of the cell uses goes from its .subckt line and from every call, so no subcircuit port floats.
+# Only the kept cells named in the log are touched, other lines stay as they are, "+" lines included. A call whose net count differs from the ports stays too.
+_kept_cells=$(sed -n 's/^sak-pex: device cells kept: //p' "$PEX_LOG" 2>/dev/null | head -n 1)
+if [ -n "$_kept_cells" ]; then
+	if ! PEX_KEPT="$_kept_cells" awk '
+		function flush(   t, nt, i, j, k, out, last) {
+			if (lines == "") return
+			nt = split(joined, t, " ")
+			if (pass == 1) {
+				if (tolower(t[1]) == ".subckt" && (tolower(t[2]) in kept)) {
+					cur = tolower(t[2]); np[cur] = 0
+					for (i = 3; i <= nt; i++) if (t[i] !~ /=/) port[cur, ++np[cur]] = t[i]
+				} else if (tolower(t[1]) == ".ends") cur = ""
+				else if (cur != "" && t[1] !~ /^\*/) for (i = 2; i <= nt; i++) used[cur, t[i]] = 1
+			} else if (tolower(t[1]) == ".subckt" && nd[tolower(t[2])] > 0) {
+				k = tolower(t[2]); out = t[1] " " t[2]; j = 0
+				for (i = 3; i <= nt; i++) if (t[i] ~ /=/ || !drop[k, ++j]) out = out " " t[i]
+				print out
+			} else {
+				last = 0
+				if (t[1] ~ /^[xX]/) for (i = nt; i >= 2; i--) if (t[i] !~ /=/) { last = i; break }
+				k = tolower(t[last])
+				if (last > 0 && nd[k] > 0 && last - 2 == np[k]) {
+					out = t[1]
+					for (i = 2; i < last; i++) if (!drop[k, i - 1]) out = out " " t[i]
+					for (i = last; i <= nt; i++) out = out " " t[i]
+					print out
+				} else print lines
+			}
+			lines = ""
+		}
+		BEGIN {
+			n = split(ENVIRON["PEX_KEPT"], a, " ")
+			for (i = 1; i <= n; i++) { k = tolower(a[i]); if (k !~ /^[a-z]/) k = "x" k; kept[k] = 1 }
+			pass = 1
+		}
+		FNR == 1 && NR != 1 {
+			flush(); pass = 2; cur = ""
+			for (k in np) for (j = 1; j <= np[k]; j++) if (!((k, port[k, j]) in used)) { drop[k, j] = 1; nd[k]++ }
+		}
+		/^\+/ && lines != "" { joined = joined " " substr($0, 2); lines = lines "\n" $0; next }
+		{ flush(); joined = $0; lines = $0 }
+		END { flush() }
+	' "$NETLIST_PEX" "$NETLIST_PEX" > "$NETLIST_PEX.tmp"; then
+		echo "[ERROR] Could not remove the unused ports of the device cells <$_kept_cells> from <$NETLIST_PEX>."
+		rm -f "$NETLIST_PEX.tmp"
+		exit $ERR_GENERAL
+	fi
+	mv "$NETLIST_PEX.tmp" "$NETLIST_PEX"
+fi
 
 # -s 0: strip the top-level subcircuit wrapper here in the shell. The in-Magic option for this (ext2spice subcircuits top off) is overridden while hierarchical output is on, and turning the hierarchy off changes the extracted parasitics.
 # Removing the wrapper afterwards keeps the netlist content identical to a -s 1 run. Only the wrapper of the PEX cell goes: its .subckt line with the "+" lines that continue its port list, and its .ends.

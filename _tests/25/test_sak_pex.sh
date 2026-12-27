@@ -242,11 +242,12 @@ check "cmos5l: -m 3 full-RC"               0 "$SAK" -m 3 -w "$W" "$D/$CELL.gds"
 for m in 1 2; do
     check "cmos5l: -m $m MoM capacitor momh.mag"   0 "$SAK" -m $m -w "$W/mom/m$m" "$D/momh.mag"
     check "cmos5l: -m $m keeps the cap_cmomf"      0 grep -q '^X0 .* cap_cmomf ' "$W/mom/m$m/momh.pex.spice"
+    check "cmos5l: -m $m cap cell has c1 c2 only"  0 grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$W/mom/m$m/momh.pex.spice"
 done
 # Magic before 8.3.720 crashed in the resistance extraction of a cell with a "device" property (RTimothyEdwards/magic#612), and with the crash avoided the kept
 # capacitor of invmom.mag split the substrate net of the inverter. So a pass needs the capacitor instance in both netlists, in invmom.mag between the inverter
-# output and MINUS with its substrate pin on the NMOS bulk, both transistors with bulk on source or drain and the two bulks apart, drain on the output, one gate
-# net apart from the output, MINUS and the bulks, and no negative capacitor or resistor.
+# output and MINUS, both transistors with bulk on source or drain and the two bulks apart, drain on the output, one gate net apart from the output, MINUS and
+# the bulks, and no negative capacitor or resistor. The capacitor cell keeps only c1 and c2, the substrate port Magic gives it reaches no element.
 echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag and invmom.mag" >> "$LOG"
 "$SAK" -m 3 -w "$W/mom/m3" "$D/momh.mag" > "$W/mom/m3.out" 2>&1
 rc=$?
@@ -255,19 +256,20 @@ rcinv=$?
 cat "$W/mom/m3.out" "$W/mom/m3inv.out" >> "$LOG"
 NLINV=$W/mom/m3inv/invmom.pex.spice
 if [ "$rc" -eq 0 ] && [ "$rcinv" -eq 0 ] && grep -q '^X0 .* cap_cmomf ' "$W/mom/m3/momh.pex.spice" && grep -q '^X0 .* cap_cmomf ' "$NLINV" && \
+        grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$W/mom/m3/momh.pex.spice" && grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$NLINV" && \
         awk '$NF == "cap_cmomf_UHRM2R" { n++; if ($2 != "PLUS" || $3 != "MINUS") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' "$W/mom/m3/momh.pex.spice" && \
-        awk '$NF == "cap_cmomf_UHRM2R" { nc++; c1 = $2; c2 = $3; cs = $4 }
+        awk '$NF == "cap_cmomf_UHRM2R" { nc++; c1 = $2; c2 = $3; if (NF != 4) bad = 1 }
              $6 ~ /^sg13_lv_[np]mos$/ { t = substr($6, 9, 1); nt[t]++; g[t] = $3; b[t] = $5
                  if ($2 == $5) d[t] = $4; else if ($4 == $5) d[t] = $2; else bad = 1 }
              $1 ~ /^[CcRr]/ && $4 ~ /^-/ { bad = 1 }
              END { y = "^xinv[.]Y([.]|$)"
-                   exit (!bad && nc == 1 && nt["n"] == 1 && nt["p"] == 1 && c2 == "MINUS" && cs == b["n"] && b["n"] != b["p"] && c1 ~ y && d["n"] ~ y && d["p"] ~ y &&
+                   exit (!bad && nc == 1 && nt["n"] == 1 && nt["p"] == 1 && c2 == "MINUS" && b["n"] != b["p"] && c1 ~ y && d["n"] ~ y && d["p"] ~ y &&
                          g["n"] == g["p"] && g["n"] != b["n"] && g["n"] != b["p"] && g["n"] !~ y && g["n"] != c2) ? 0 : 1 }' "$NLINV"; then
     PASS=$((PASS+1))
     report "[PASS] cmos5l: -m 3 MoM capacitor" 0
 else
     FAIL=$((FAIL+1))
-    report "[FAIL] cmos5l: -m 3 MoM capacitor (exit $rc and $rcinv, expected 0 with the cap_cmomf kept and connected, the inverter intact and no negative capacitor or resistor)" 1
+    report "[FAIL] cmos5l: -m 3 MoM capacitor (exit $rc and $rcinv, expected 0 with the cap_cmomf kept with c1 and c2 only and connected, the inverter intact and no negative capacitor or resistor)" 1
 fi
 # a Magic that dies by a signal in -m 3 (an out-of-memory kill, say) leaves no netlist, also none of an earlier run
 mkdir -p "$W/killbin" "$W/kill"
@@ -280,6 +282,11 @@ check "cmos5l: capacitor cell as the top cell" 0 "$SAK" -w "$W/mom/top" "$D/cap_
 check "cmos5l: top cell gives its coupling"    0 grep -q '^C0 c1 c2 ' "$W/mom/top/cap_cmomf_UHRM2R.pex.spice"
 check "cmos5l: -s 0 MoM capacitor mom.mag"      0 "$SAK" -s 0 -w "$W/mom" "$D/mom.mag"
 check "cmos5l: -s 0 keeps the capacitor cell"   0 bash -c "grep -q '^X0 .* cap_cmomf ' '$W/mom/mom.pex.spice' && grep -qi '^\.subckt cap_cmomf_' '$W/mom/mom.pex.spice' && ! grep -qi '^\.subckt mom ' '$W/mom/mom.pex.spice' && [ \$(grep -ci '^\.ends' '$W/mom/mom.pex.spice') -eq 1 ]"
+# the KLayout PCell of test 23 (momkl.gds), which Magic 8.3.720 extracts through SG13_dev::cap_cmomi_extract, stays a subcircuit in every mode as well
+for m in 1 2 3; do
+    check "cmos5l: -m $m KLayout PCell momkl.gds"   0 "$SAK" -m $m -w "$W/mom/kl$m" "$D/momkl.gds"
+    check "cmos5l: -m $m keeps the cap_cmomi"       0 bash -c "grep -q '^X0 c1 c2 cap_cmomi ' '$W/mom/kl$m/momkl.pex.spice' && grep -q '^\.subckt cap_cmomi[\$]0 c1 c2\$' '$W/mom/kl$m/momkl.pex.spice' && awk '\$NF == \"cap_cmomi\$0\" { n++; if (\$2 != \"PLUS\" || \$3 != \"MINUS\") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' '$W/mom/kl$m/momkl.pex.spice'"
+done
 
 # ============================================================================
 # gf180mcuD
