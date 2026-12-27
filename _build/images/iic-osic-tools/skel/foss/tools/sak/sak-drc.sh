@@ -751,10 +751,19 @@ if [ "$RUN_MAGIC" -eq 1 ]; then
 		echo "set cell_name $CELL_NAME"
 
 		echo 'select top cell'
+		# drc listall why drops a marker outside the box, such as the one beside a too narrow wire on the cell edge: grow the box beyond the largest rule distance (10.05 um on gf180mcuD)
+		echo 'box grow c 20um'
 		echo 'drc euclidean on'
 		echo 'drc style drc(full)'
 		echo 'drc check'
 		echo 'set drcresult [drc listall why]'
+		# drc check only queues the subcells, so the list misses their errors under a top cell without shapes of its own.
+		# drc catchup checks them, but took about 10 times as long on the 64x64 SRAM of ihp-sg13g2, so it runs only when the list is empty.
+		# shellcheck disable=SC2016
+		echo 'if {$drcresult eq {}} {'
+		echo '  drc catchup'
+		echo '  set drcresult [drc listall why]'
+		echo '}'
 
 		echo 'set count 0'
 		# shellcheck disable=SC2016

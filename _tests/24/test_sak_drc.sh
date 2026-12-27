@@ -122,6 +122,13 @@ check "ihp: -c clean rerun"                0 "$SAK" -m -c -w "$W" "$D/$CELL.gds"
 # a layout with known errors, two Metal2 spacing violations (M2.b) in its top cell and two in a subcell: every engine has to fail it, so a clean verdict here means the check did not run
 check "ihp: -m finds known errors"         1 "$SAK" -m -w "$W/err" "$D/drc_errors.gds"
 check "ihp: magic report counts them"      0 bash -c "grep -q 'COUNT: [1-9]' '$W/err/drc_errors.magic.drc/drc_errors.magic.drc.rpt'"
+# Magic lists only the markers inside the box it checks, and the errors of a subcell only once it has checked that cell: a wire too narrow that fills its cell, with the marker beside it, and a top cell that holds only an instance of drc_errors_sub
+check "ihp: -m finds an error on the edge"  1 "$SAK" -m -w "$W/edge" "$D/drc_edge.gds"
+check "ihp: Magic reports M1.a"             0 grep -q -F "(M1.a)" "$W/edge/drc_edge.magic.drc/drc_edge.magic.drc.rpt"
+check "ihp: -k finds an error on the edge"  1 "$SAK" -k -w "$W/edge" "$D/drc_edge.gds"
+check "ihp: -m finds errors of an instance" 1 "$SAK" -m -w "$W/inst" "$D/drc_errors_inst.gds"
+check "ihp: Magic reports M2.b"             0 grep -q -F "(M2.b)" "$W/inst/drc_errors_inst.magic.drc/drc_errors_inst.magic.drc.rpt"
+check "ihp: -k finds errors of an instance" 1 "$SAK" -k -w "$W/inst" "$D/drc_errors_inst.gds"
 check "ihp: -f on the subcell finds them"  1 "$SAK" -m -f 'drc_errors_sub' -w "$W/err_f" "$D/drc_errors.gds"
 check "ihp: -f flattened the subcell"      0 bash -c "grep -q 'Saving contents of cell drc_errors_sub' '$W/err_f/drc_errors.magic.drc/drc_errors.magic.drc.log'"
 # the pattern reaches Magic verbatim: a [...] set must match like a glob, an escaped * must stay literal and flatten nothing

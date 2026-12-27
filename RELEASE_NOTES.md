@@ -49,6 +49,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `openvaf` computes the derivatives of `atan2`, `hypot` and the real `%` and the Laplace filters given by roots (`laplace_zp`, `laplace_zd`, `laplace_np`) or with more zeros than poles correctly. Compile existing `.osdi` files of models that use them again
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] Magic DRC of `ihp-sg13g2` no longer reports a false `illegal_type_in_npn` error on `npn13G2L` and `npn13G2V`
+* [Fix] `sak-drc.sh -m` reports an error on the edge of the top cell, such as a too narrow wire there, and the errors of the subcells when the top cell has no shapes of its own, where it reported the layout clean before. When Magic finds nothing at first, it now checks every subcell before it reports, so a clean layout takes longer (about 10 times as long on the 64x64 SRAM of `ihp-sg13g2`)
 * [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`) and 91 (`davinci`)
 
 ## 2026.12
