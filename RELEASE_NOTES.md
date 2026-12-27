@@ -17,6 +17,7 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] the `cocotb` libraries `cocotbext-axi` (AXI, AXI-Lite, AXI-Stream and APB models) and `cocotb-coverage` (functional coverage and constrained random, issue #567)
 * [Adding] [`davinci`](https://github.com/IHP-GmbH/davinci), a DRC engine that is much faster than KLayout on large layouts, with rule decks for `ihp-sg13g2` and `ihp-sg13cmos5l`: run `sak-drc.sh -i` or `davinci-drc-ihp` (issue #566)
 * [Adding] long options for `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh`, e.g. `--engine klayout --level precheck`, next to the single letters, which stay valid (see `--help`)
+* [Adding] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, the Python versions of `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh`, whose `.sh` names stay and take the same options. Python programs can import them as `sak_drc`, `sak_lvs` and `sak_pex` (see README)
 * [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
 * [Update] `librelane` `3.1.1` with the OpenROAD of LibreLane's own fork (`26.4.post6`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
@@ -50,7 +51,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] Magic DRC of `ihp-sg13g2` no longer reports a false `illegal_type_in_npn` error on `npn13G2L` and `npn13G2V`
 * [Fix] `sak-drc.sh -m` reports an error on the edge of the top cell, such as a too narrow wire there, and the errors of the subcells when the top cell has no shapes of its own, where it reported the layout clean before. When Magic finds nothing at first, it now checks every subcell before it reports, so a clean layout takes longer (about 10 times as long on the 64x64 SRAM of `ihp-sg13g2`)
-* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`) and 91 (`davinci`)
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`), 91 (`davinci`) and 92 (Python interface of the SAK DRC, LVS and PEX commands)
 
 ## 2026.12
 
