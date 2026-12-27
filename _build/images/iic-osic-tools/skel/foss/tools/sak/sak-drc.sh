@@ -216,7 +216,8 @@ JOBS_SET=0
 # check flags
 # -----------
 
-while getopts "$SHORT_OPTS" flag; do
+# the leading colon keeps getopts quiet, so that the script names a wrong letter itself and stops
+while getopts ":$SHORT_OPTS" flag; do
 	case $flag in
 		-)
 			# the long options without a letter
@@ -317,7 +318,11 @@ while getopts "$SHORT_OPTS" flag; do
 			echo "[INFO] DEBUG is enabled!"
 			DEBUG=1
 			;;
+		:)
+			sak_option_error "Option -$OPTARG needs a value"
+			;;
 		*)
+			sak_option_error "Unknown option -$OPTARG (--help lists the options)"
 			;;
     esac
 done

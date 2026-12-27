@@ -473,6 +473,13 @@ check "guard: long option behind the cell" 3 "$SAK" x --debug
 check "guard: letter then a dash"           3 "$SAK" -d-debug x
 check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+# a letter the script does not know (a newer one on an older image), one without its value or one behind the cell name stops the run
+check "guard: unknown letter"              3 "$SAK" -x -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W"
+check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2>&1 | grep -q -F 'Unknown option -x'"
+check "guard: letter without its value"    3 "$SAK" -w
+check "guard: missing value is named"      0 bash -c "'$SAK' -w 2>&1 | grep -q -F 'Option -w needs a value'"
+check "guard: letter behind the cell"      3 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' -k"
+check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 
 # a run that produces no result has to end with exit 5, not with a verdict
 mkdir -p "$W/abort"

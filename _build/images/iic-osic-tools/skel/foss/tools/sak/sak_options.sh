@@ -112,6 +112,7 @@ for _arg in "$@"; do
 			esac
 			;;
 		-?*)
+			[ "$_end" -eq 1 ] && sak_option_error "Option $_arg must be placed before the cell name"
 			set -- "$@" "$_arg"
 			# the value of a letter follows it directly or is the next argument
 			_rest=${_arg#-}

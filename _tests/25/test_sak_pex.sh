@@ -221,6 +221,12 @@ check "guard: long option behind the cell" 3 "$SAK" x --debug
 check "guard: letter then a dash"           3 "$SAK" -d-debug x
 check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+# a letter the script does not know (a newer one on an older image), one without its value or one behind the cell name stops the run
+check "guard: unknown letter"              3 "$SAK" -x -w "$W" "$D/$CELL.gds"
+check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -w '$W' '$D/$CELL.gds' 2>&1 | grep -q -F 'Unknown option -x'"
+check "guard: letter without its value"    3 "$SAK" -w
+check "guard: missing value is named"      0 bash -c "'$SAK' -w 2>&1 | grep -q -F 'Option -w needs a value'"
+check "guard: letter behind the cell"      3 "$SAK" -w "$W" "$D/$CELL.gds" -k
 
 # ============================================================================
 # ihp-sg13cmos5l
