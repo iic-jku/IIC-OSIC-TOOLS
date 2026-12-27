@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -18,8 +18,9 @@
 # So this loads every section of every converted corner file of both PDKs and
 # the include set of the xschem "Add VACASK models symbol" menu entry, then
 # checks devices against ngspice: the Schottky diode of ihp-sg13g2 in dio_tt
-# and dio_tt_stat, and the n-type MOS capacitor and both MoM capacitors of
-# both PDKs (ihp-sg13g2 shipped cap_cmomi and cap_cmomf without their OSDI).
+# and dio_tt_stat, and the n-type MOS capacitor, both MoM capacitors and the
+# HV MOS varactor of both PDKs (ihp-sg13g2 shipped cap_cmomi and cap_cmomf
+# without their OSDI, and sg13_hv_svaricap with a v() call VACASK rejects).
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -30,7 +31,8 @@ RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
 DEBUG=${DEBUG:-0}
 
-ERROR=0
+# not named ERROR, which sak-pdk-script.sh sets to 0
+FAILED=0
 WORKDIR=${RUNS_DIR}/${RAND}/36
 
 mkdir -p "$WORKDIR"
@@ -52,7 +54,7 @@ compare() {
         [ "$DEBUG" = 1 ] && echo "[INFO] $pdk $what: VACASK $got, ngspice $ref"
     else
         echo "[ERROR] $pdk $what: VACASK '$got', ngspice '$ref'"
-        ERROR=1
+        FAILED=1
     fi
 }
 
@@ -86,13 +88,13 @@ EOF
             if ! vacask --no-output --extra-tomlfile "$VACASKRC" section.sim > section.log 2>&1; then
                 echo "[ERROR] $pdk: $(basename "$corner") section $section does not load in VACASK:"
                 grep -A3 -E "error|not found|redefinition" section.log | head -6
-                ERROR=1
+                FAILED=1
             fi
         done
     done
     if [ "$SECTIONS" -eq 0 ]; then
         echo "[ERROR] $pdk: no corner sections found in $MODELS"
-        ERROR=1
+        FAILED=1
     elif [ "$DEBUG" = 1 ]; then
         echo "[INFO] $pdk: $SECTIONS corner sections checked."
     fi
@@ -104,7 +106,7 @@ EOF
     for corner in cornerDIO.lib cornerMOSCAP.lib; do
         if ! grep -q "\"$corner\"" menu.inc; then
             echo "[ERROR] $pdk: $corner is missing from the xschem VACASK menu."
-            ERROR=1
+            FAILED=1
         fi
     done
     cat > menu.sim << EOF
@@ -122,7 +124,7 @@ EOF
     if ! vacask --no-output --extra-tomlfile "$VACASKRC" menu.sim > menu.log 2>&1; then
         echo "[ERROR] $pdk: the xschem VACASK models symbol does not load in VACASK:"
         grep -A3 -E "error|not found|redefinition" menu.log | head -6
-        ERROR=1
+        FAILED=1
     fi
 
     # 3. The n-type MOS capacitor has the same capacitance in VACASK and ngspice.
@@ -205,7 +207,49 @@ EOF
         compare "${dev%% *} capacitance in F" mom.spice mom.sim
     done
 
-    # 5. The Schottky diode conducts the same forward current in VACASK and
+    # 5. The HV MOS varactor has the same capacitance in VACASK and ngspice. Its
+    # rww well resistance once used v(2, 4), which VACASK does not know
+    # (IHP-GmbH/IHP-Open-PDK#1376). W is biased so the varactor is not at 0 V.
+    cat > svaricap.spice << EOF
+* sg13_hv_svaricap capacitance
+.lib cornerMOShv.lib mos_tt
+v1 g 0 dc 0 ac 1
+vw w 0 dc 1.2
+x1 g w g 0 sg13_hv_svaricap w=9.4e-6 l=8e-7 Nx=10
+.control
+ac lin 1 1e6 1e6
+let result = -imag(i(v1)) / (2 * pi * 1e6)
+print result
+.endc
+.end
+EOF
+    cat > svaricap.sim << EOF
+sg13_hv_svaricap capacitance
+
+include "$COMMON"
+include "cornerMOShv.lib" section=mos_tt
+
+model v vsource
+v1 (g 0) v dc=0 mag=1
+vw (w 0) v dc=1.2
+x1 (g w g 0) sg13_hv_svaricap w=9.4e-6 l=8e-7 nx=10
+
+control
+  analysis ac1 ac from=1e6 to=1e6 mode="lin" points=1
+  postprocess(PYTHON, "check.py")
+endc
+
+embed "check.py" <<<FILE
+import numpy as np
+from vacask.rawfile import rawread
+plot = rawread("ac1.raw").get()
+y = -plot["v1:flow(br)"][0]
+print("RESULT %.6e" % (np.imag(y) / (2 * np.pi * np.abs(plot["frequency"][0]))))
+>>>FILE
+EOF
+    compare "sg13_hv_svaricap capacitance in F" svaricap.spice svaricap.sim
+
+    # 6. The Schottky diode conducts the same forward current in VACASK and
     # ngspice. VACASK evaluates gauss() at its nominal value outside a Monte
     # Carlo run, so dio_tt_stat has to match dio_tt as well. SG13G2 only, CMOS5L
     # has no Schottky diode.
@@ -247,7 +291,7 @@ EOF
     done
 done
 
-if [ $ERROR -eq 1 ]; then
+if [ $FAILED -eq 1 ]; then
     echo "[ERROR] Test <VACASK model conversion of the IHP PDKs> FAILED."
     exit 1
 else

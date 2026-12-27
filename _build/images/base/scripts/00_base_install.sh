@@ -1,9 +1,11 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
 set -e
+
+source "$(dirname "$0")/apt_retry.sh"
 
 # Install base APT packages
 
@@ -15,15 +17,15 @@ set -e
 #echo 'APT::Install-Recommends "false";' > /etc/apt/apt.conf.d/99-no-recommends
 
 echo "[INFO] Updating, upgrading and installing packages with APT"
-apt-get -y update
-apt-get -y upgrade
+apt_retry apt-get -y update
+apt_retry apt-get -y upgrade
 
 # Java 17 is required (Chisel is incompatible with Java 21 due to the used
 # Scala version). Install it in its OWN transaction before everything else,
 # so any package with a Java runtime dependency (e.g. sbt, installed in
 # 80_install_apps.sh) resolves against it instead of pulling in a second
 # JDK via default-jre (Java 21)
-apt-get -y install openjdk-17-jdk
+apt_retry apt-get -y install openjdk-17-jdk
 
 # The full compiler toolchains needed to BUILD the tools (clang/LLVM, gnat,
 # gfortran) live in base-dev only. The runtime image ships GCC for user
@@ -46,12 +48,12 @@ apt-get -y install openjdk-17-jdk
 # OpenROAD links its own Qt6 statically, but loads the X11/xcb/xkbcommon,
 # dbus and fontconfig libraries listed below from the system at runtime. The Python side is consolidated on PySide6
 # (installed by install_eda.sh, required by chipify/snp2le/gds2palace/setupEM),
-# so python3-pyqt5 and python3-pyqt6 are NOT installed here -- see base-dev for
-# the build-time PyQt5. That makes libqt6{xml,printsupport,uitools,openglwidgets}
+# so python3-pyqt5 and python3-pyqt6 are NOT installed here.
+# That makes libqt6{xml,printsupport,uitools,openglwidgets}
 # explicit below: they are linked by klayout/qucs-s/kactus2, but dpkg cannot see
 # binaries under ${TOOLS}, so without a direct request they would only have been
 # present as python3-pyqt6 dependencies.
-apt-get -y install \
+apt_retry apt-get -y install \
 	autoconf \
 	automake \
 	bc \
@@ -154,6 +156,7 @@ apt-get -y install \
 	libnss-wrapper \
 	libomp5-18 \
 	libopenblas0 \
+	libopenblas0-openmp \
 	libopenblas0-pthread \
 	libopenmpi-dev \
 	libopenmpi3 \

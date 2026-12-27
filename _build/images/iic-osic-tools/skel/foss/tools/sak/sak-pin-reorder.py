@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ========================================================================
-# SPDX-FileCopyrightText: 2026 Simon Dorrer and Harald Pretl
-# Johannes Kepler University, Institute for Integrated Circuits
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.

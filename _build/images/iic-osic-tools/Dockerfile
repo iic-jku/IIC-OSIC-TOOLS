@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -6,8 +6,10 @@
 #######################################################################
 ARG BASE_IMAGE=registry.iic.jku.at:5000/iic-osic-tools:base
 
+ARG TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN="registry.iic.jku.at:5000/iic-osic-tools:tool-checkrtl-yosys-plugin-latest"
 ARG TOOL_IMAGE_COVERED="registry.iic.jku.at:5000/iic-osic-tools:tool-covered-latest"
 ARG TOOL_IMAGE_CVC_RV="registry.iic.jku.at:5000/iic-osic-tools:tool-cvc_rv-latest"
+ARG TOOL_IMAGE_DAVINCI="registry.iic.jku.at:5000/iic-osic-tools:tool-davinci-latest"
 ARG TOOL_IMAGE_DOOR="registry.iic.jku.at:5000/iic-osic-tools:tool-door-latest"
 ARG TOOL_IMAGE_FPGA="registry.iic.jku.at:5000/iic-osic-tools:tool-fpga-latest"
 ARG TOOL_IMAGE_GAW3_XSCHEM="registry.iic.jku.at:5000/iic-osic-tools:tool-gaw3-xschem-latest"
@@ -36,11 +38,11 @@ ARG TOOL_IMAGE_OSIC_MULTITOOL="registry.iic.jku.at:5000/iic-osic-tools:tool-osic
 ARG TOOL_IMAGE_PADRING="registry.iic.jku.at:5000/iic-osic-tools:tool-padring-latest"
 ARG TOOL_IMAGE_PALACE="registry.iic.jku.at:5000/iic-osic-tools:tool-palace-latest"
 ARG TOOL_IMAGE_PULP_TOOLS="registry.iic.jku.at:5000/iic-osic-tools:tool-pulp-tools-latest"
-ARG TOOL_IMAGE_PYOPUS="registry.iic.jku.at:5000/iic-osic-tools:tool-pyopus-latest"
 ARG TOOL_IMAGE_QFLOW="registry.iic.jku.at:5000/iic-osic-tools:tool-qflow-latest"
 ARG TOOL_IMAGE_QUCS_S="registry.iic.jku.at:5000/iic-osic-tools:tool-qucs-s-latest"
 ARG TOOL_IMAGE_RFTOOLKIT="registry.iic.jku.at:5000/iic-osic-tools:tool-rftoolkit-latest"
 ARG TOOL_IMAGE_RISCV_GNU_TOOLCHAIN="registry.iic.jku.at:5000/iic-osic-tools:tool-riscv-gnu-toolchain-latest"
+ARG TOOL_IMAGE_SBY_SOLVERS="registry.iic.jku.at:5000/iic-osic-tools:tool-sby-solvers-latest"
 ARG TOOL_IMAGE_SLANG="registry.iic.jku.at:5000/iic-osic-tools:tool-slang-latest"
 ARG TOOL_IMAGE_SLANG_YOSYS_PLUGIN="registry.iic.jku.at:5000/iic-osic-tools:tool-slang-yosys-plugin-latest"
 ARG TOOL_IMAGE_SPICEBIND="registry.iic.jku.at:5000/iic-osic-tools:tool-spicebind-latest"
@@ -59,8 +61,10 @@ ARG TOOL_IMAGE_XSCHEM="registry.iic.jku.at:5000/iic-osic-tools:tool-xschem-lates
 ARG TOOL_IMAGE_XYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-xyce-latest"
 ARG TOOL_IMAGE_YOSYS="registry.iic.jku.at:5000/iic-osic-tools:tool-yosys-latest"
 
+FROM ${TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN} AS checkrtl-yosys-plugin
 FROM ${TOOL_IMAGE_COVERED} AS covered
 FROM ${TOOL_IMAGE_CVC_RV} AS cvc_rv
+FROM ${TOOL_IMAGE_DAVINCI} AS davinci
 FROM ${TOOL_IMAGE_DOOR} AS door
 FROM ${TOOL_IMAGE_FPGA} AS fpga
 FROM ${TOOL_IMAGE_GAW3_XSCHEM} AS gaw3-xschem
@@ -89,11 +93,11 @@ FROM ${TOOL_IMAGE_OSIC_MULTITOOL} AS osic-multitool
 FROM ${TOOL_IMAGE_PADRING} AS padring
 FROM ${TOOL_IMAGE_PALACE} AS palace
 FROM ${TOOL_IMAGE_PULP_TOOLS} AS pulp-tools
-FROM ${TOOL_IMAGE_PYOPUS} AS pyopus
 FROM ${TOOL_IMAGE_QFLOW} AS qflow
 FROM ${TOOL_IMAGE_QUCS_S} AS qucs-s
 FROM ${TOOL_IMAGE_RFTOOLKIT} AS rftoolkit
 FROM ${TOOL_IMAGE_RISCV_GNU_TOOLCHAIN} AS riscv-gnu-toolchain
+FROM ${TOOL_IMAGE_SBY_SOLVERS} AS sby-solvers
 FROM ${TOOL_IMAGE_SLANG} AS slang
 FROM ${TOOL_IMAGE_SLANG_YOSYS_PLUGIN} AS slang-yosys-plugin
 FROM ${TOOL_IMAGE_SPICEBIND} AS spicebind
@@ -120,8 +124,10 @@ ARG CONTAINER_TAG=unknown
 ENV IIC_OSIC_TOOLS_VERSION=${CONTAINER_TAG}
 
 # Copy all layers into the final container
+COPY --link --from=checkrtl-yosys-plugin        ${TOOLS}/checkrtl-yosys-plugin  ${TOOLS}/checkrtl-yosys-plugin/
 COPY --link --from=covered                      ${TOOLS}/covered                ${TOOLS}/covered/
 COPY --link --from=cvc_rv                       ${TOOLS}/cvc_rv                 ${TOOLS}/cvc_rv/
+COPY --link --from=davinci                      ${TOOLS}/davinci                ${TOOLS}/davinci/
 COPY --link --from=door                         ${TOOLS}/door                   ${TOOLS}/door/
 COPY --link --from=fpga                         ${TOOLS}/fpga                   ${TOOLS}/fpga/
 COPY --link --from=gaw3-xschem                  ${TOOLS}/gaw3-xschem            ${TOOLS}/gaw3-xschem/
@@ -153,11 +159,11 @@ COPY --link --from=osic-multitool               ${TOOLS}/osic-multitool         
 COPY --link --from=padring                      ${TOOLS}/padring                ${TOOLS}/padring/
 COPY --link --from=palace                       ${TOOLS}/palace                 ${TOOLS}/palace/
 COPY --link --from=pulp-tools                   ${TOOLS}/pulp                   ${TOOLS}/pulp/
-COPY --link --from=pyopus                       ${TOOLS}/pyopus                 ${TOOLS}/pyopus/
 COPY --link --from=qflow                        ${TOOLS}/qflow                  ${TOOLS}/qflow/
 COPY --link --from=qucs-s                       ${TOOLS}/qucs-s                 ${TOOLS}/qucs-s/
 COPY --link --from=rftoolkit                    ${TOOLS}/rftoolkit              ${TOOLS}/rftoolkit/
 COPY --link --from=riscv-gnu-toolchain          ${TOOLS}/riscv-gnu-toolchain    ${TOOLS}/riscv-gnu-toolchain/
+COPY --link --from=sby-solvers                  ${TOOLS}/sby-solvers            ${TOOLS}/sby-solvers/
 COPY --link --from=slang                        ${TOOLS}/slang                  ${TOOLS}/slang/
 COPY --link --from=slang-yosys-plugin           ${TOOLS}/slang-yosys-plugin     ${TOOLS}/slang-yosys-plugin/
 COPY --link --from=spicebind                    ${TOOLS}/spicebind              ${TOOLS}/spicebind/

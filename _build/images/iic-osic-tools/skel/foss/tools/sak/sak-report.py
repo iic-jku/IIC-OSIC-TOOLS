@@ -2,7 +2,7 @@
 # ========================================================================
 # Summarize DRC and LVS reports for scripts and Makefiles
 #
-# SPDX-FileCopyrightText: 2026 Harald Pretl and Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl and Simon Dorrer
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -79,9 +79,10 @@ MARKER = re.compile(r"^\s*(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+
 # sak-drc.sh writes "[INFO] COUNT: n", the Magic reports of LibreLane may write "[INFO]: COUNT: n"
 COUNT = re.compile(r"^\[INFO\]:? COUNT:\s*(\d+)\s*$")
 NETGEN_COUNT = re.compile(r"^Number of (devices|nets):\s*(\d+)[^|]*\|Number of \1:\s*(\d+)")
-NETGEN_HEAD = re.compile(r"^(Contents of circuit 1:|Circuit 1 cell )", re.M)
+# a report whose leaf cells are all black boxes (sak-lvs.sh -B) starts with the pins of one, without a "Circuit 1 cell" line
+NETGEN_HEAD = re.compile(r"^(Contents of circuit 1:|Circuit 1 cell |Subcircuit summary:|Subcircuit pins:)", re.M)
 NETGEN_PROPERTY = ("Property errors were found.", "The following cells had property errors:")
-GDSCHECK_GENERATOR = re.compile(r"<generator>\s*gdscheck\s*</generator>")
+GENERATOR = re.compile(r"<generator>\s*(gdscheck|davinci)\s*</generator>")
 KIND = {"lyrdb": "drc", "magic": "drc", "lvsdb": "lvs", "netgen": "lvs"}
 
 
@@ -104,7 +105,7 @@ def detect_format(path: str) -> str:
 
 
 def detect_engine(path: str, fmt: str) -> str:
-    """Name of the tool that wrote the report. gdscheck names itself in the generator tag of its lyrdb, every other lyrdb or lvsdb is KLayout's."""
+    """Name of the tool that wrote the report. gdscheck and DaVinci name themselves in the generator tag of their lyrdb, every other lyrdb or lvsdb is KLayout's."""
     if fmt == "magic":
         return "magic"
     if fmt == "netgen":
@@ -112,8 +113,9 @@ def detect_engine(path: str, fmt: str) -> str:
     if fmt == "lyrdb":
         with open(path, "rb") as f:
             head = f.read(4096).decode("utf-8", errors="replace")
-        if GDSCHECK_GENERATOR.search(head):
-            return "gdscheck"
+        m = GENERATOR.search(head)
+        if m:
+            return m.group(1)
     return "klayout"
 
 

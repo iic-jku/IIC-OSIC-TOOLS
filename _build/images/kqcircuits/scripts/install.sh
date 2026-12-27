@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -19,7 +19,7 @@ rm -rf klayout_package/python/build klayout_package/python/kqcircuits.egg-info /
 # Patch dependencies for the shared environment and set a writable output default.
 # Each patch records whether it is waiting for upstream or is image-specific.
 for patchfile in /images/kqcircuits/patches/*.patch; do
-    patch --batch --fuzz=0 -p1 < "$patchfile"
+    patch --batch --forward --fuzz=0 -p1 < "$patchfile"
 done
 
 # Keep the source layout for example discovery and copied simulation support scripts.

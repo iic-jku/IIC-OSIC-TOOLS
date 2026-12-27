@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -29,7 +29,9 @@ export PIP_NO_CACHE_DIR=1
 
 echo "[INFO] Install EDA packages via APT"
 apt-get update
+# gfortran builds PyOPUS on arm64 (no PyPI wheel).
 apt-get install -y \
+	gfortran \
 	gnuplot \
 	gnuplot-x11 \
 	libqhull-dev \
@@ -54,43 +56,75 @@ pip3 install $PIP_FLAGS --ignore-installed \
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
+#
+# pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
 	chipify==0.2.3 \
 	ciel==3.3.0 \
 	cocotb==2.1.0 \
+	cocotb-coverage==2.0 \
 	cocotbext-ams==0.1.0 \
+	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
-	fault-dft==0.9.4 \
 	fusesoc==2.4.7 \
-	gds2palace==0.13.0 \
+	gds2palace==0.18.0 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
-	kpex==0.12.0 \
-	kpex-plugin-elmer==0.3.0 \
-	kpex-plugin-gmsh==0.3.0 \
-	kpex-plugin-kqcircuits==0.3.0 \
-	kpex-plugin-palace==0.3.0 \
+	kpex==0.17.0 \
+	kpex-plugin-elmer==0.3.1 \
+	kpex-plugin-gmsh==0.4.1 \
+	kpex-plugin-kqcircuits==0.5.0 \
+	kpex-plugin-palace==0.5.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0.dev8 \
-	najaeda==0.8.4 \
-	prep-ic==0.2.2 \
+	librelane==3.1.1 \
+	najaeda==0.8.13 \
+	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
+	pyopus==0.17.2 \
 	pyrtl==1.0.3 \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
-	qutip==5.3.1 \
+	qutip==5.4.0 \
+	romgen==0.2.0 \
 	"schemdraw[svgmath]==0.23" \
-	scikit-rf==2.2.0 \
-	setupEM==0.21.0 \
-	siliconcompiler==0.39.0 \
+	scikit-rf==2.3.0 \
+	setupEM==0.28.0 \
+	setuptools-git-versioning==3.2.2 \
+	siliconcompiler==0.39.2 \
 	snp2le==0.2.2 \
-	spicelib==1.6.4 \
+	spicelib==1.6.5 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
+
+# The PyOPUS wheel holds neither the demos nor the HTML docs. Take the demos from
+# the source distribution and build the docs from it: upstream's doc-demo tarball
+# is not published for every release (none for 0.17.1 and 0.17.2). Sphinx and its
+# theme live in a throwaway venv, HOME keeps the caches of the imported packages
+# out of /headless.
+echo "[INFO] Installing PyOPUS demos and documentation"
+PYOPUS_VER=$(pip3 show pyopus | awk '/^Version:/{print $2}')
+[ -n "$PYOPUS_VER" ] || { echo "[ERROR] pyopus not installed"; exit 1; }
+PYOPUS_TMP=$(mktemp -d)
+wget --no-verbose --tries=5 -O "$PYOPUS_TMP/sdist.tar.gz" \
+	"https://files.pythonhosted.org/packages/source/p/pyopus/pyopus-${PYOPUS_VER}.tar.gz"
+mkdir "$PYOPUS_TMP/src"
+tar xzf "$PYOPUS_TMP/sdist.tar.gz" -C "$PYOPUS_TMP/src" --strip-components=1 --no-same-owner
+python3 -m venv --system-site-packages "$PYOPUS_TMP/venv"
+"$PYOPUS_TMP/venv/bin/pip" install sphinx sphinx_rtd_theme
+(
+	cd "$PYOPUS_TMP/src/docsrc"
+	HOME="$PYOPUS_TMP" LC_ALL=C PYOPUS_NOGUI=1 QT_QPA_PLATFORM=offscreen \
+		"$PYOPUS_TMP/venv/bin/python" -m sphinx -b html -d "$PYOPUS_TMP/doctrees" . "$PYOPUS_TMP/html"
+)
+mkdir -p "${TOOLS}/pyopus"
+mv "$PYOPUS_TMP/src/demo" "${TOOLS}/pyopus/demo"
+mv "$PYOPUS_TMP/html" "${TOOLS}/pyopus/doc"
+chmod -R u=rwX,go=rX "${TOOLS}/pyopus"
+rm -rf "$PYOPUS_TMP"
 
 # The source checkout includes simulation and mask scripts omitted from the PyPI wheel.
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
@@ -116,16 +150,17 @@ patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelan
 python3 -m py_compile "$LIBRELANE_TOOLBOX"
 
 # librelane runs its Yosys scripts with plain python3 as soon as a pyosys
-# module is importable there, and pip installs a pyosys wheel as a dependency
-# of nl2bench (fault-dft). That wheel has no ghdl and slang plugins and is not
-# the Yosys built for the image, so make librelane prefer "yosys -y" (see the
-# patch header). Test 07 fails without this. Like the patch above, it stops
-# the build when a librelane bump changes the patched code.
+# module is importable there. A pyosys wheel has no ghdl and slang plugins and
+# is not the Yosys built for the image, so make librelane prefer "yosys -y"
+# (see the patch header). The wheel came in through nl2bench (fault-dft), which
+# is gone, so the patch now only guards against a package pulling it in again.
+# Like the patch above, it stops the build when a librelane bump changes the
+# patched code.
 echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 
-# The five packages pulling in PySide6 (chipify, prep-ic, snp2le, gds2palace, setupEM)
+# The six packages pulling in PySide6 (chipify, prep-ic, pyopus, snp2le, gds2palace, setupEM)
 # only use QtWidgets/QtCore/QtGui/QtSvg, all of which live in
 # PySide6-Essentials. The rest is not imported by anything in the image, so
 # remove it: PySide6-Addons (Qt3D/Quick3D/Multimedia/Charts, ...) and, split off
@@ -189,7 +224,7 @@ rustup default stable
 # Pinned with the crate@version form rather than --version: cargo accepts that
 # flag only for a single crate, so a second one would break the invocation.
 cargo install \
-	gdscheck@0.2.2 \
+	gdscheck@0.2.3 \
 	gdsfill@0.1.12 \
 	--root "${TOOLS}"
 

@@ -1,0 +1,4 @@
+* cap_cmomf of 5 x 5 um, Metal1 to Metal4, between PLUS and MINUS
+.subckt momh PLUS MINUS
+XC1 PLUS MINUS cap_cmomf w=5e-6 l=5e-6 mmin=1 mmax=4 subblock=0 m=1 mm_ok=1
+.ends

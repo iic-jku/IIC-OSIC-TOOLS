@@ -1,12 +1,12 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test that absdelay() delays in VACASK.
 #
-# absdelay() is only described by OSDI 0.5 modules. OpenVAF-reloaded master
-# emits OSDI 0.4, and VACASK then treats every delay as zero without a warning:
+# absdelay() is only described by OSDI 0.5 modules. OpenVAF built for
+# OSDI 0.4 drops it, and VACASK then treats every delay as zero without a warning:
 # an ideal line becomes a through (see
 # https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/375). So this checks that the
 # compiler vacask finds and the tline_ideal model shipped with VACASK are
@@ -28,8 +28,8 @@ WORKDIR=${RUNS_DIR}/${RAND}/37
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-VACASK=$(readlink -f "$(command -v vacask)")
-MODDIR=$(dirname "$VACASK")/../lib/vacask/mod
+VACASK=$(command -v vacask)
+MODDIR=$TOOLS/vacask/lib/vacask/mod
 
 # 1. vacask compiles a .va file when $TOOLS/bin is not on PATH.
 cat > compile.sim << 'EOF'

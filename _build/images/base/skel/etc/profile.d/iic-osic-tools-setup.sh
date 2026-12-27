@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 # shellcheck shell=dash
@@ -70,8 +70,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # prepend it again here (it would show up twice).
     export PATH=$TOOLS/bin:$SAK:$PATH
 
-    # The Python module paths of the tools (ngspyce, openems, pyopus, yosys,
-    # klayout, vacask, xezim) are registered with the system interpreter by a
+    # The Python module paths of the tools (davinci, fpga, ngspyce, openems, yosys,
+    # klayout, vacask, xezim) and of the SAK modules are registered with the system interpreter by a
     # .pth file (skel/headless/scripts/install_python_paths.sh), not via
     # PYTHONPATH: Python owns the precedence, isolated venvs stay clean, and a
     # caller-provided PYTHONPATH is neither generated nor modified here.
@@ -85,7 +85,11 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     LD_LIBRARY_PATH="${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/gtkwave/lib/$(uname -m)-linux-gnu:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib" && export LD_LIBRARY_PATH
     export EDITOR="gedit"
     export PYTHONPYCACHEPREFIX="/tmp/pycache"
+    # KLayout writes its settings there. The packages of the image stay available through KLAYOUT_PATH if /headless is read-only.
     export KLAYOUT_HOME="/headless/.klayout"
+    if [ ! -w "$KLAYOUT_HOME" ] && [ -w "$HOME" ]; then
+        export KLAYOUT_HOME="$HOME/.klayout"
+    fi
     # verylup toolchain dir: XDG_DATA_HOME follows the host home under distrobox
     export VERYLUP_HOME=/headless/.local/share/veryl
     export SHELL=/bin/bash
@@ -98,6 +102,16 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # this internal variable in OpenROADStep.get_openroad_path(), re-check it
     # when bumping librelane.
     export _LLN_OVERRIDE_OPENROAD="${_LLN_OVERRIDE_OPENROAD:-${TOOLS}/openroad-librelane/bin/openroad}"
+
+    # PyOPUS starts MPI jobs only from a directory below one listed here, and
+    # without it takes $HOME alone, which leaves out the designs folder.
+    export PARALLEL_MIRRORED_STORAGE="${PARALLEL_MIRRORED_STORAGE:-${DESIGNS:-/foss/designs}:$HOME:/tmp}"
+
+    # Open MPI refuses to start as root, the default user of start_shell.sh
+    if [ "$(id -u)" = 0 ]; then
+        export OMPI_ALLOW_RUN_AS_ROOT="${OMPI_ALLOW_RUN_AS_ROOT:-1}"
+        export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM="${OMPI_ALLOW_RUN_AS_ROOT_CONFIRM:-1}"
+    fi
 
     # Enable ngspice co-simulation with VHDL
     export CPATH="${TOOLS}/ghdl/include:${TOOLS}/ghdl/include/ghdl:${CPATH}"
@@ -123,6 +137,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
             gf180mcuC|gf180mcuD)  STD_CELL_LIBRARY="gf180mcu_fd_sc_mcu7t5v0" ;;
             ics55)                STD_CELL_LIBRARY="ICsprout55_SC9T_BASIC_SVT" ;;
             asap7)                STD_CELL_LIBRARY="asap7sc7p5t" ;;
+            TR-1um)               STD_CELL_LIBRARY="tr1um_os_sc_11t" ;;
             *)
                 [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && \
                     echo "[WARN] No standard cell library known for PDK '$PDK', leaving STD_CELL_LIBRARY unset."

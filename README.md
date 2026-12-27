@@ -12,6 +12,8 @@
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 24.04 LTS (since release `2025.01`). This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
+The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive 7 nm FinFET PDK `asap7` comes on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
+
 ## Table of Contents
 
 - [IIC-OSIC-TOOLS](#iic-osic-tools)
@@ -43,6 +45,7 @@
     - [5.1 Podman](#51-podman)
       - [5.1.1 SELinux (Fedora, RHEL and Clones)](#511-selinux-fedora-rhel-and-clones)
     - [5.2 Distrobox](#52-distrobox)
+    - [5.3 enroot](#53-enroot)
   - [6. Support with Issues/Problems/Bugs](#6-support-with-issuesproblemsbugs)
   - [7. Contributors](#7-contributors)
 
@@ -121,7 +124,7 @@ For Jupyter notebooks, use `./start_jupyter.sh` (or `.\start_jupyter.bat` on Win
 
 ## 2. Installed PDKs
 
-As of the `2022.12` tag, the following open-source process-development kits (PDKs) are pre-installed, and the table shows how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
+The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
 
 | SkyWater Technologies `sky130A` |
 |---|
@@ -166,6 +169,8 @@ The image also ships ETH Zurich's [EZ130 8T](https://iip.ethz.ch/ez-library/ihp1
 Use it together with its own technology LEF `lef/ez130_sg13g2_tech.lef`, not the
 stock `sg13g2_tech.lef`, as the routing pitches differ. There is no LibreLane
 configuration for it yet, so `STD_CELL_LIBRARY=ez130_8t` does not work in LibreLane.
+`ihp-sg13cmos5l` has the same library in `$PDK_ROOT/ihp-sg13cmos5l/libs.ref/ez130_8t` (links into `ihp-sg13g2`), with the technology LEF `lef/ez130_sg13cmos5l_tech.lef` for its M1-M4-TM1 metal stack.
+In both PDKs, KLayout lists the cells in the Instance dialog as the library `ez130_8t`.
 
 | IHP Microelectronics `ihp-sg13cmos5l` |
 |---|
@@ -188,7 +193,7 @@ export STD_CELL_LIBRARY=ICsprout55_SC9T_BASIC_SVT
 export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 ```
 
-`ics55` is the [ICsprout 55 nm open PDK](https://github.com/openecos-projects/icsprout55-pdk) (55LLULP 1P6M) for digital designs only, in its v2 data set (1.2 V core, 2.5 V IO), which ICsprout requires from the next shuttle on: the 9-track standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, the GPIO library `ICsprout_55LLULP1225_IO_0901`, a LibreLane configuration, the KLayout DRC and antenna decks of [icsprout55-openpdk](https://github.com/ckdur/icsprout55-openpdk) (translated from the vendor Calibre decks) and a digital-only KLayout LVS (`sak-drc -k`, `sak-lvs -k`). ICsprout publishes no SPICE models and no extraction rules, and there is no Magic setup. Neither deck is foundry sign-off. The PDK is a preview release, limited to education and research tapeouts. Commercial mass production is prohibited. `$PDK_ROOT/ics55/README.md` lists the LibreLane settings a design needs.
+`ics55` is the [ICsprout 55 nm open PDK](https://github.com/openecos-projects/icsprout55-pdk) (55LLULP 1P6M) for digital designs only, in its v2 data set (1.2 V core, 2.5 V IO), which ICsprout requires from the next shuttle on: the 9-track standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, the GPIO library `ICsprout_55LLULP1225_IO_0901`, a LibreLane configuration, an OpenROAD-flow-scripts platform, OpenRCX rules of five corners, the KLayout DRC and antenna decks of [icsprout55-openpdk](https://github.com/ckdur/icsprout55-openpdk) (translated from the vendor Calibre decks) and a digital-only KLayout LVS (`sak-drc -k`, `sak-lvs -k`). The MOS models of ICsprout are encrypted for HSPICE and Spectre and are not installed, and there is no Magic setup. Neither the decks nor the OpenRCX rules are foundry sign-off. The PDK is a preview release, limited to education and research tapeouts. Commercial mass production is prohibited. `$PDK_ROOT/ics55/README.md` lists the LibreLane and OpenROAD-flow-scripts settings a design needs.
 
 | ASU and Arm Research `asap7` (predictive, not manufacturable) |
 |---|
@@ -213,6 +218,19 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
+| OpenSUSI `TR-1um` (Tokai Rika 1 um CMOS) |
+|---|
+
+```bash
+export PDK=TR-1um
+export PDKPATH=$PDK_ROOT/$PDK
+export SPICE_USERINIT_DIR=$PDKPATH/libs.tech/ngspice
+export STD_CELL_LIBRARY=tr1um_os_sc_11t
+export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
+```
+
+[TR-1um](https://github.com/OpenSUSI/TR-1um) is the NDA-free 1 um 5 V CMOS PDK of Tokai Rika, published by OpenSUSI under Apache-2.0. `$PDK_ROOT/TR-1um` holds the xschem symbols (MOSFETs, resistors, capacitor, diodes, ESD and pad frame, `xschemrc` with DRC checks of the device sizes), the ngspice models (BSIM3, `.include $PDK_ROOT/TR-1um/libs.tech/ngspice/models/ip62_models`), the KLayout technology `TR-1um` with PCells, cell libraries and DRC and LVS decks for the drawing layers (`libs.tech/klayout/tech/drc/run.drc`, `libs.tech/klayout/tech/lvs/run.lvs`), and the 11-track standard cells `tr1um_os_sc_11t` (GDS, LEF, Liberty, Verilog, SPICE, xschem). `sak-drc.sh -k` and `sak-lvs.sh -k` run the KLayout decks. There is no Magic technology, so a Magic run is refused as for `ics55`, and there is no LibreLane configuration. The original Tokai Rika kit `openIP62` and the documentation stay in the upstream repository.
+
 Probably the best way to switch between PDKs is to use the command `sak-pdk`. When called without arguments a list of installed PDKs is shown. To e.g. switch to IHP enter
 
 ```bash
@@ -233,22 +251,28 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 
 - [abc](https://github.com/berkeley-abc/abc) sequential logic synthesis and formal verification
 - [amaranth](https://github.com/amaranth-lang/amaranth) a Python-based HDL tool chain
+- [apicula](https://github.com/YosysHQ/apicula) bitstream tools for Gowin FPGAs, providing `gowin_pack`
 - [asap7](https://github.com/The-OpenROAD-Project/asap7) ASU and Arm Research 7 nm FinFET predictive PDK (not manufacturable) with the 7.5-track standard cells `asap7sc7p5t`
+- [bitwuzla](https://github.com/bitwuzla/bitwuzla) SMT solver for bit-vectors, floating-point numbers and arrays, for `sby` (engine `smtbmc bitwuzla`)
+- [btor2tools](https://github.com/hwmcc/btor2tools) simulator `btorsim` for BTOR2 models, writes the traces of the `sby` engine `btor`
 - [cace](https://github.com/efabless/cace) a Python-based circuit automatic characterization engine
 - [charlib](https://github.com/stineje/CharLib) a characterization library for standard cells
+- [checkrtl](https://github.com/chipsalliance/uhdm2rtlil/tree/main/src/plugins/checkrtl) `yosys` plugin for structural RTL checks (drivers, loops, latches, clock and reset domain crossings, DFT), run as `yosys -m checkrtl`
 - [chipify](https://github.com/santihofi/chipify) GUI and CLI wrapper for mismatch simulation, parameter sweeps, and yield analysis with `xschem` and `ngspice`
 - [ciel](https://github.com/fossi-foundation/ciel) version manager (and builder) for open-source PDKs
 - [cocotb](https://github.com/cocotb/cocotb) simulation library for writing VHDL and Verilog test benches in Python
+- [cocotb-coverage](https://github.com/mciepluc/cocotb-coverage) functional coverage and constrained random verification for `cocotb`
+- [cocotbext-axi](https://github.com/alexforencich/cocotbext-axi) AXI, AXI-Lite, AXI-Stream and APB models for `cocotb`
 - [covered](https://github.com/hpretl/verilog-covered) Verilog code coverage
 - [cvc](https://github.com/d-m-bailey/cvc) circuit validity checker (ERC)
+- [davinci](https://github.com/IHP-GmbH/davinci) fast DRC engine of IHP with a [rule deck](https://github.com/IHP-GmbH/davinci_IHP_PDK) for `ihp-sg13g2` and `ihp-sg13cmos5l` (run `sak-drc.sh -i` or `davinci-drc-ihp`), with a KLayout report database as output
 - [door](https://github.com/IHP-GmbH/Door) Design Open Object Repository (formerly LibMan), design library manager to manage cells and views, also started as `libman`
 - [edalize](https://github.com/olofk/edalize) Python abstraction library for EDA tools
-- [fault](https://github.com/AUCOHL/Fault) design-for-testing (DFT) solution
 - [fusesoc](https://github.com/olofk/fusesoc) package manager and build tools for SoC
 - [gaw3-xschem](https://github.com/StefanSchippers/xschem-gaw) waveform plot tool for `xschem`
 - [gds2palace](https://github.com/VolkerMuehlhaus/setupEM)/`setupEM` setup tools for `palace` EM simulation
 - [gds3d](https://github.com/trilomix/GDS3D) a 3D viewer for GDS files
-- [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (IHP `SG13G2` and `SG13CMOS5L`)
+- [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (`sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l` and `asap7`)
 - [gdsfactory](https://github.com/gdsfactory/gdsfactory) Python library for GDS generation
 - [gdsfill](https://github.com/aesc-silicon/gdsfill) Rust tool for inserting dummy metal fill into semiconductor layouts
 - [gdspy](https://github.com/heitzmann/gdspy) Python module for the creation and manipulation of GDS files
@@ -261,6 +285,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [icestorm](https://github.com/YosysHQ/icestorm) bitstream tools for Lattice iCE40 FPGAs, providing `icepack` and `iceprog`
 - [ihp-sg13g2](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm SiGe:C BiCMOS PDK (partial PDK, not fully supported yet; `xschem` and `ngspice` simulation works incl. PSP MOSFET model)
 - [ihp-sg13cmos5l](https://github.com/IHP-GmbH/IHP-Open-PDK) IHP Microelectronics 130 nm CMOS PDK (M1-M4-TM1 metal stack), shipped in the same repository as `ihp-sg13g2`
+- [TR-1um](https://github.com/OpenSUSI/TR-1um) OpenSUSI NDA-free 1 um CMOS PDK of Tokai Rika with xschem, ngspice and KLayout support and the standard cells `tr1um_os_sc_11t`
 - [ics55](https://github.com/openecos-projects/icsprout55-pdk) ICsprout 55 nm open PDK (55LLULP 1P6M, v2 with 9-track cells and 2.5 V IO), digital-only, with the KLayout DRC of [icsprout55-openpdk](https://github.com/ckdur/icsprout55-openpdk) and a LibreLane configuration
 - [irsim](https://github.com/rtimothyedwards/irsim) switch-level digital simulator
 - [iverilog](https://github.com/steveicarus/iverilog) Verilog simulator
@@ -268,18 +293,18 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [kepler-formal](https://github.com/keplertech/kepler-formal) logic equivalence checking (LEC) tool for `openroad`
 - [klayout](https://github.com/KLayout/klayout) layout viewer and editor for GDS and OASIS, with packages: [klive](https://github.com/KLayout/klive), [xsection](https://github.com/KLayout/xsection), [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) to set up `palace` and `openems` EM simulations from a layout, and [klayout-productivity-suite](https://github.com/iic-jku/klayout-productivity-suite) with various iic-jku KLayout plugins
 - [KPEX](https://iic-jku.github.io/kpex-website/) parasitic resistance and capacitance extraction, with `gmsh`, `elmer` and `palace` exporter plugins
-- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) development scaffold for a KQCircuits exporter, without export support yet
+- [kpex-plugin-kqcircuits](https://github.com/iic-jku/kpex-plugin-kqcircuits) exports KPEX scenes as KQCircuits simulation scripts, GDS geometry and excitation maps for Gmsh/Elmer
 - [KQCircuits](https://github.com/iqm-finland/KQCircuits) standalone quantum-circuit layout generation and simulation input export, including simulation and mask examples
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
-- [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`) and Lattice ECP5 (`nextpnr-ecp5`)
+- [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
 - [ngspice](http://ngspice.sourceforge.net) SPICE analog and mixed-signal simulator, with OSDI support
 - [ngspyce](https://github.com/ignamv/ngspyce) Python bindings for `ngspice`
 - [nvc](https://github.com/nickg/nvc) VHDL simulator and compiler
-- [open_pdks](https://github.com/RTimothyEdwards/open_pdks) PDK setup scripts
+- [open_pdks](https://github.com/fossi-foundation/open-pdks) PDK setup scripts
 - [opencdc](https://github.com/Ayoubbelguellaoui/CDC) static clock domain crossing (CDC) checker for Verilog/SystemVerilog RTL
 - [openems](https://github.com/thliebig/openEMS) electromagnetic field solver using the EC-FDTD method
 - [openram](https://github.com/VLSIDA/OpenRAM) OpenRAM Python library
@@ -290,6 +315,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [padring](https://github.com/donn/padring) padring generation tool
 - [palace](https://github.com/awslabs/palace) 3D finite element solver for computational electromagnetics
 - [prep-ic](https://github.com/iic-jku/prep-ic) plans the pad ring, pinout and early floorplan of an IC and exports the LibreLane pad ring files
+- [prjpeppercorn](https://github.com/YosysHQ/prjpeppercorn) bitstream tools for Cologne Chip GateMate FPGAs, providing `gmpack`
 - [prjtrellis](https://github.com/YosysHQ/prjtrellis) bitstream tools and database for Lattice ECP5 FPGAs, providing `ecppack`
 - [pulp-tools](https://github.com/pulp-platform/pulp) PULP platform tools consisting of [bender](https://github.com/pulp-platform/bender), [verible](https://github.com/chipsalliance/verible), and [sv2v](https://github.com/zachjs/sv2v)
 - [pygmid](https://github.com/dreoilin/pygmid) Python version of the gm/Id starter kit from Boris Murmann
@@ -301,8 +327,10 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [qflow](https://github.com/RTimothyEdwards/qflow) collection of useful conversion tools
 - [qucs-s](https://github.com/ra3xdh/qucs_s) simulation environment with RF emphasis
 - [rggen](https://github.com/rggen/rggen) Code generation tool for control and status registers
+- [rIC3](https://github.com/gipsyh/rIC3) hardware model checker for `sby` (engines `aiger rIC3` and `btor rIC3`)
 - [risc-v toolchain](https://github.com/riscv/riscv-gnu-toolchain) GNU compiler toolchain for RISC-V cores
 - [riscv-pk](https://github.com/riscv-software-src/riscv-pk) RISC-V proxy kernel and bootloader
+- [romgen](https://github.com/iic-jku/romgen) generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane
 - [schemdraw](https://github.com/cdelker/schemdraw) Python package for drawing electrical schematics
 - [siliconcompiler](https://github.com/siliconcompiler/siliconcompiler) modular build system for hardware
 - [sky130](https://github.com/google/skywater-pdk) SkyWater Technologies 130 nm CMOS PDK
@@ -327,9 +355,10 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [xschem](https://github.com/StefanSchippers/xschem) schematic editor
 - [xyce](https://github.com/Xyce/Xyce) fast parallel SPICE simulator
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
+- [z3](https://github.com/Z3Prover/z3) SMT solver, for `sby` (engine `smtbmc z3`)
 - RF toolkit with [FastHenry2](https://github.com/ediloren/FastHenry2), [FasterCap](https://github.com/iic-jku/FasterCap), [openEMS](https://github.com/thliebig/openEMS), and [scikit-rf](https://github.com/scikit-rf/scikit-rf).
 
-The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter plugin remains a development scaffold. Installing the KQCircuits toolkit does not implement that exporter. The Elmer solver executables are not installed.
+The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter writes simulation scripts, GDS geometry and excitation maps for the bundled KQCircuits toolkit. The Elmer solver executables are not installed.
 
 `kpex calibrate` prepares, solves and collects calibration cases. New solves require FasterCap `6.4.0` or newer, while saved `6.3.0` reports can still be collected.
 
@@ -354,10 +383,16 @@ The SAK commands in `$TOOLS/sak` that summarize results can print one JSON objec
 - `sak-run-summary.py`: timing (worst slack and violation counts, also per corner), checks, area and step run times of a LibreLane run directory.
 - `sak-job.py`: starts a long command detached from the shell and asks for it later (`start`, `status`, `wait`, `tail`, `cancel`, `list`). Its `status` is `ok` for a finished job, `running`, `failed` (also for a cancelled job) or `error` (lost job, unknown ID), and `state` names the exact state.
 - `sak-drc.sh` and `sak-lvs.sh`: `--json` prints the summary of `sak-report.py` for the reports of the run.
+  Both and `sak-pex.sh` have a long option for every letter, e.g. `--engine klayout --level precheck` for `-k -l precheck`, and `--help` lists them.
+  The three commands are also available as `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, and as Python modules (see below).
 - `sak-render.py`: `--json` lists the written images, and `--bbox=<x1,y1,x2,y2>` renders a region given in um.
+- `sak-via-redundancy.py`: the single vias and contacts whose failure opens a net, that is, the only cut between two parts of a net that both reach a device, a pad, a label of the top cell or a black-box pin, each with a room test for a second cut. `-b` leaves cells out as black boxes and keeps their pin shapes (in a leaf cell grown to the metal they sit on), and the report names the black boxes that drop a connection the parent makes (a cell without pin shapes under a dangling cut, parent metal on a cell's metal outside its pins).
+- `sak-current-density.py`: `check` holds the time-averaged DC current of every wire and via against the limits of the process specification, from the current budget of a chip (`-b`) or the current view of a macro (`-v`, with `--black-box` for the library cells of a digital macro). From its view alone a macro's net that the screen cannot clear stays unresolved, and a warning at the top of the report says that its wiring is not checked. A macro's own budget spreads the current of its view over its library cells and feeds each net at the pin shapes of its top cell, so the current along a pin stripe itself is judged neither there nor at chip level. A budget's `net_pins` black boxes take all the metal of each pin's net inside the cell as that pin, for analog cells whose label sits on a stub while their rails join the parent. A net below the current of the weakest single element passes, a net whose whole current fits through its narrowest wire and every single cut passes the screen, and every other net gets a resistive solve on a pixel mesh of its drawn metal. A solved net lists the current of each pad, its IR drop from the opening through its IO cell and the current at which that metal reaches its limit, and IO cell pins with a published rating (the IHP analog pad: 27 mA on `pad`, 0.6 mA on `padres` behind its series resistor) are held against it. A budget's `ir_drop` limits hold the static IR drop at each load instance, the drop on its supply plus the rise on its ground, against a limit in mV, and their nets are solved even when they pass the screen. `view` writes the current view of a macro, the average current into each pin per operating state (one state named `default` unless `--state` names it, `-s` and the budget pick one only when a view has several) with a digest of its GDS, from a data file of `<pin> <ampere>` lines, from `--current` values or from an OpenSTA power report.
+
+Both read the conductors and cuts as the KLayout LVS deck of the PDK derives them, except that a metal resistor or inductor stays metal and carries current (the pins of a black box stay apart across one, as in LVS), from the metal stack in `sak_tech.py`, which `ihp-sg13g2`, `ihp-sg13cmos5l`, `sky130A` and `gf180mcuD` have. The limits come from the process specification for the IHP PDKs, from the tech LEF for `sky130A` (Tj = 90 C, no limit for `li1`, which is solved but not judged) and from the design manual at 125 C for `gf180mcuD`, whose standard cells mark a pin by its label only. They write a text report and a `.lyrdb` marker database for the marker browser of KLayout.
 
 Without `--json` the commands print a short text. With `--json` stdout holds exactly one JSON object and all other messages go to stderr, also on errors. The object has the fields `schema`, `tool`, `input` (path and modification time of every input) and `status`, and paths are given as on the command line. An error object has `status` `error`, an `error` text and the `exit_code`.
-The exit codes of `sak-report.py`, `sak-gds-info.py`, `sak-run-summary.py` and `sak-job.py` are `0` for clean, `1` for findings, `2` for input that is missing, unreadable, truncated or stale, and `3` for wrong usage. `sak-job.py` adds `4` for a job that is still running, so `sak-job.py wait <id> && next-step` never goes on after a timeout.
+The exit codes of `sak-report.py`, `sak-gds-info.py`, `sak-run-summary.py`, `sak-job.py` and `sak-current-density.py` are `0` for clean, `1` for findings, `2` for input that is missing, unreadable, truncated or stale, and `3` for wrong usage. `sak-via-redundancy.py` reports its findings with `0`, since a single cut without room is often the right layout, and exits with `1` only with `--strict` when a reported cut has room for a second one. `sak-job.py` adds `4` for a job that is still running, so `sak-job.py wait <id> && next-step` never goes on after a timeout.
 `sak-drc.sh`, `sak-lvs.sh` and `sak-render.py` keep their own exit codes with `--json`, and the `status` field of the JSON object carries the verdict. If the report summary contradicts the verdict of `sak-drc.sh` or `sak-lvs.sh`, they print an error object.
 Commands that list items cap the lists at 20 entries, `--max <n>` changes the cap (`0` for no cap), and the object states `cap` and the full count. `sak-report.py --newer-than <file>` exits with `2` for a report older than `<file>` instead of reporting a stale result.
 
@@ -366,6 +401,20 @@ sak-drc.sh --json -m inverter                  # DRC with Magic, JSON result on 
 sak-report.py --json --max 0 inverter.klayout.drc/*.lyrdb
 sak-job.py start -n drc -- sak-drc.sh -k inverter
 sak-job.py wait <id> --timeout 600
+```
+
+A Python program imports `sak_drc`, `sak_lvs` and `sak_pex` and calls `run()` with the arguments of the command. The PDK comes from the environment (`PDK`, `PDK_ROOT`, `PDKPATH`, `STD_CELL_LIBRARY`), messages go to stdout, and `SakError` is raised where the command ends without a result (`code` is its exit code).
+
+```python
+import sak_drc, sak_pex
+from sak_common import SakError
+
+try:
+    result = sak_drc.run(["--engine", "klayout", "--workdir", "out", "inverter.gds"])
+    print(result.clean, result.reports)
+    netlist = sak_pex.run(["--mode", "3", "--workdir", "out", "inverter.gds"])  # path of the netlist
+except SakError as exc:
+    print(exc.code, exc)
 ```
 
 ## 4. Quick Launch for Designers
@@ -659,6 +708,46 @@ A IIC-OSIC-TOOLS Distrobox can be started and accessed with:
 
 `distrobox create -n iic-osic-tools -i hpretl/iic-osic-tools:latest`
 `distrobox enter iic-osic-tools`
+
+### 5.3 enroot
+
+[enroot](https://github.com/NVIDIA/enroot) runs container images without a daemon and without root, and is common on compute clusters with Slurm. It is Linux only, and its containers have a read-only root filesystem and share the network of the host. The start scripts for Docker and Podman do not support it, use `start_enroot.sh` instead:
+
+```bash
+./start_enroot.sh shell            # interactive shell (default mode)
+./start_enroot.sh shell make sim   # run one command
+./start_enroot.sh x                # terminal on the local X server
+./start_enroot.sh vnc              # XFCE desktop through VNC and noVNC
+./start_enroot.sh jupyter          # JupyterLab
+```
+
+The first start imports the image, which downloads and unpacks several GB. The container runs in the foreground and ends with the script. The script handles the differences to Docker and Podman:
+
+- `/headless` is a directory of the host, `$HOME/.local/share/iic-osic-tools/enroot-home/<container>`, filled from the image on the first start. Settings and `pip install --user` packages persist there. Everything else in the container is read-only, except `/foss/designs` and `/tmp`, which is a RAM disk.
+- VNC and JupyterLab listen on localhost only, and get a random password or token at each start, which the script prints with the URL. From another computer, use an SSH tunnel, e.g. `ssh -L 8080:localhost:8080 <host>`.
+- Each VNC session gets a free display and free ports, so several users can work on one host.
+
+To update the image, run `enroot remove <container>` (`enroot list` shows the name) and start the script again. The home directory is kept. Move it away to get the one of the new image.
+
+Mode `jupyter` needs an image from `2027.01` on, and stops with an error otherwise, because an older image would open JupyterLab to the whole network without a password. Mode `vnc` works with older images, but prints a warning, because its ports are then open to the network.
+
+These variables change the defaults. `DRY_RUN`, `DESIGNS`, `DOCKER_REGISTRY`, `DOCKER_USER`, `DOCKER_IMAGE`, `DOCKER_TAG`, `XKB_KEYBOARD_LAYOUT` and `XKB_KEYBOARD_VARIANT` work as in [4.2.1](#421-variables-for-vnc).
+
+- `CONTAINER_NAME` (default e.g. `hpretl+iic-osic-tools+latest`) name of the enroot container.
+- `ENROOT_IMAGE` (unset by default) path of a squashfs image to start without unpacking, e.g. one that all users of a cluster share. Create it with `enroot import -o iic-osic-tools.sqsh docker://hpretl/iic-osic-tools:latest`. Starting it needs `squashfuse`, and `fuse-overlayfs` on older enroot versions.
+- `ENROOT_HOME_DIR` directory to use as `/headless`.
+- `ENROOT_EXTRA_PARAMS` more options for `enroot start`, e.g. `-e PDK=sky130A`.
+- `WEBSERVER_PORT`, `JUPYTER_PORT` (first free port from `8080` or `8888` on).
+- `VNC_PW`, `JUPYTER_TOKEN` (random). VNC uses only the first 8 characters of the password.
+- `IIC_OSIC_TOOLS_LOCALHOST_ONLY=1` set to empty to open the ports to the network. The connections are not encrypted.
+
+On Ubuntu 24.04, enroot needs its AppArmor profile or `kernel.apparmor_restrict_unprivileged_userns=0`, see the [enroot requirements](https://github.com/NVIDIA/enroot/blob/main/doc/requirements.md).
+
+With the Slurm plugin [pyxis](https://github.com/NVIDIA/pyxis), the entrypoint of the image does not run by default. If the tools are missing from `PATH`, start the command through a login shell, which sets them up:
+
+```bash
+srun --container-image=/shared/iic-osic-tools.sqsh --container-mounts="$HOME/eda/designs:/foss/designs" bash -lc "ngspice -b /foss/designs/sim.spice"
+```
 
 ## 6. Support with Issues/Problems/Bugs
 

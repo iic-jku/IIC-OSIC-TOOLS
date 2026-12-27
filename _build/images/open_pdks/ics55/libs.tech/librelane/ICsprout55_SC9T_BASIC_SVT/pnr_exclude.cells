@@ -1,5 +1,6 @@
 # ICsprout55_SC9T_BASIC_SVT cells kept out of placement and resizing: the G*
-# spare cells (ECO gate array) and the bus holder.
+# spare cells (ECO gate array), the bus holder, and XNOR4X2, whose pin D has no
+# access point for the router (DRT-0073).
 BHDX1_9TSVT
 GAND2X1_9TSVT
 GAND2X2_9TSVT
@@ -66,3 +67,4 @@ GXNOR2X1_9TSVT
 GXNOR2X2_9TSVT
 GXOR2X1_9TSVT
 GXOR2X2_9TSVT
+XNOR4X2_9TSVT

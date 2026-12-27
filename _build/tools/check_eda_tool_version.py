@@ -4,7 +4,7 @@
 # them). Supports packages installed via PIP (PyPI), Cargo (crates.io),
 # and Gem (RubyGems).
 #
-# SPDX-FileCopyrightText: 2025-2026 Harald Pretl
+# SPDX-FileCopyrightText: 2025-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

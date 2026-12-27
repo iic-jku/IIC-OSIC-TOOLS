@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2024-2026 Harald Pretl
+# SPDX-FileCopyrightText: 2024-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -82,7 +82,7 @@ else
                     echo "profile set PYTHONPATH to: ${PYTHONPATH}"
                     exit 1
                 fi
-                python3 -c "import ngspyce, openEMS, pyopus" 2>&1 || {
+                python3 -c "import ngspyce, openEMS, pyopus, sak_drc" 2>&1 || {
                     echo "tool imports failed"
                     exit 1
                 }

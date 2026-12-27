@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ========================================================================
-# SPDX-FileCopyrightText: 2021-2026 Harald Pretl
-# Johannes Kepler University, Institute for Integrated Circuits
+# SPDX-FileCopyrightText: 2021-2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -207,7 +207,8 @@ if (len(sys.argv) == 2) or (len(sys.argv) == 3):
 else:
     print()
     print('sak-spice-model-red.py    SPICE model file reducer')
-    print('                          (c) 2021-2026 Harald Pretl, JKU')
+    print('                          (c) 2021-2027 Harald Pretl')
+    print('                          Johannes Kepler University, Department for Integrated Circuits')
     print()
     print('Usage: sak-spice-model-red <inputfile> [corner] (default corner = tt)')
     print()

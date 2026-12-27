@@ -2,7 +2,7 @@
 # ========================================================================
 # Switch PDKs (for IIC-OSIC-TOOLS)
 #
-# SPDX-FileCopyrightText: 2023-2026 Harald Pretl
+# SPDX-FileCopyrightText: 2023-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -90,6 +90,9 @@ else
 				;;
 			asap7)
 				export STD_CELL_LIBRARY="asap7sc7p5t"
+				;;
+			TR-1um)
+				export STD_CELL_LIBRARY="tr1um_os_sc_11t"
 				;;
 			*)
 				echo "[ERROR] No valid standard cell library selected!"

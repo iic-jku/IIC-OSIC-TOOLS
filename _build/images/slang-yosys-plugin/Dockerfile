@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -11,7 +11,7 @@ FROM ${TOOL_IMAGE_YOSYS} AS yosys
 FROM ${BASE_IMAGE_BUILD} AS slang-yosys-plugin
 
 ARG SLANG_YOSYS_PLUGIN_REPO_URL="https://github.com/povik/yosys-slang.git"
-ARG SLANG_YOSYS_PLUGIN_REPO_COMMIT="35b689f58d20de64b2ea5a933e1f48d1383de104"
+ARG SLANG_YOSYS_PLUGIN_REPO_COMMIT="906dd8b509830dda73465a04890592cbacf679ae"
 ARG SLANG_YOSYS_PLUGIN_NAME="slang-yosys-plugin"
 
 COPY --from=yosys	${TOOLS}    ${TOOLS}

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -180,6 +180,20 @@ target "cvc_rv" {
   }
   cache-from = tool_cache_from("cvc_rv")
   cache-to   = cache_to("cvc_rv")
+}
+
+target "davinci" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/davinci/Dockerfile"
+  tags       = [img("tool-davinci-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("davinci")
+  cache-to   = cache_to("davinci")
 }
 
 target "door" {
@@ -490,20 +504,6 @@ target "pulp-tools" {
   cache-to   = cache_to("pulp-tools")
 }
 
-target "pyopus" {
-  inherits   = ["base-tool"]
-  dockerfile = "images/pyopus/Dockerfile"
-  tags       = [img("tool-pyopus-latest")]
-  contexts = {
-    "ctx-base-dev"  = basedep("base-dev")
-  }
-  args = {
-    BASE_IMAGE_BUILD = "ctx-base-dev"
-  }
-  cache-from = tool_cache_from("pyopus")
-  cache-to   = cache_to("pyopus")
-}
-
 target "qflow" {
   inherits   = ["base-tool"]
   dockerfile = "images/qflow/Dockerfile"
@@ -558,6 +558,20 @@ target "riscv-gnu-toolchain" {
   }
   cache-from = tool_cache_from("riscv-gnu-toolchain")
   cache-to   = cache_to("riscv-gnu-toolchain")
+}
+
+target "sby-solvers" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/sby-solvers/Dockerfile"
+  tags       = [img("tool-sby-solvers-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("sby-solvers")
+  cache-to   = cache_to("sby-solvers")
 }
 
 target "slang" {
@@ -744,6 +758,22 @@ target "yosys" {
 
 # --- Tools that depend on other tool images -----------------------------------
 
+target "checkrtl-yosys-plugin" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/checkrtl-yosys-plugin/Dockerfile"
+  tags       = [img("tool-checkrtl-yosys-plugin-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+    "ctx-yosys"     = tooldep("yosys")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+    TOOL_IMAGE_YOSYS = "ctx-yosys"
+  }
+  cache-from = tool_cache_from("checkrtl-yosys-plugin")
+  cache-to   = cache_to("checkrtl-yosys-plugin")
+}
+
 target "gds3d" {
   inherits   = ["base-tool"]
   dockerfile = "images/gds3d/Dockerfile"
@@ -907,8 +937,10 @@ target "image-full" {
   # No default tag: the tags are set by the build scripts.
   contexts = {
     "ctx-base"                 = basedep("base")
+    "ctx-checkrtl-yosys-plugin" = tooldep("checkrtl-yosys-plugin")
     "ctx-covered"              = tooldep("covered")
     "ctx-cvc_rv"               = tooldep("cvc_rv")
+    "ctx-davinci"              = tooldep("davinci")
     "ctx-door"                 = tooldep("door")
     "ctx-fpga"                 = tooldep("fpga")
     "ctx-gaw3-xschem"          = tooldep("gaw3-xschem")
@@ -937,11 +969,11 @@ target "image-full" {
     "ctx-padring"              = tooldep("padring")
     "ctx-palace"               = tooldep("palace")
     "ctx-pulp-tools"           = tooldep("pulp-tools")
-    "ctx-pyopus"               = tooldep("pyopus")
     "ctx-qflow"                = tooldep("qflow")
     "ctx-qucs-s"               = tooldep("qucs-s")
     "ctx-rftoolkit"            = tooldep("rftoolkit")
     "ctx-riscv-gnu-toolchain"  = tooldep("riscv-gnu-toolchain")
+    "ctx-sby-solvers"          = tooldep("sby-solvers")
     "ctx-slang"                = tooldep("slang")
     "ctx-slang-yosys-plugin"   = tooldep("slang-yosys-plugin")
     "ctx-spicebind"            = tooldep("spicebind")
@@ -962,8 +994,10 @@ target "image-full" {
   }
   args = {
     BASE_IMAGE                     = "ctx-base"
+    TOOL_IMAGE_CHECKRTL_YOSYS_PLUGIN = "ctx-checkrtl-yosys-plugin"
     TOOL_IMAGE_COVERED             = "ctx-covered"
     TOOL_IMAGE_CVC_RV              = "ctx-cvc_rv"
+    TOOL_IMAGE_DAVINCI             = "ctx-davinci"
     TOOL_IMAGE_DOOR                = "ctx-door"
     TOOL_IMAGE_FPGA                = "ctx-fpga"
     TOOL_IMAGE_GAW3_XSCHEM         = "ctx-gaw3-xschem"
@@ -992,11 +1026,11 @@ target "image-full" {
     TOOL_IMAGE_PADRING             = "ctx-padring"
     TOOL_IMAGE_PALACE              = "ctx-palace"
     TOOL_IMAGE_PULP_TOOLS          = "ctx-pulp-tools"
-    TOOL_IMAGE_PYOPUS              = "ctx-pyopus"
     TOOL_IMAGE_QFLOW               = "ctx-qflow"
     TOOL_IMAGE_QUCS_S              = "ctx-qucs-s"
     TOOL_IMAGE_RFTOOLKIT           = "ctx-rftoolkit"
     TOOL_IMAGE_RISCV_GNU_TOOLCHAIN = "ctx-riscv-gnu-toolchain"
+    TOOL_IMAGE_SBY_SOLVERS         = "ctx-sby-solvers"
     TOOL_IMAGE_SLANG               = "ctx-slang"
     TOOL_IMAGE_SLANG_YOSYS_PLUGIN  = "ctx-slang-yosys-plugin"
     TOOL_IMAGE_SPICEBIND           = "ctx-spicebind"
@@ -1034,8 +1068,10 @@ group "images" {
 
 group "tools" {
   targets = [
+    "checkrtl-yosys-plugin",
     "covered",
     "cvc_rv",
+    "davinci",
     "door",
     "fpga",
     "gaw3-xschem",
@@ -1064,11 +1100,11 @@ group "tools" {
     "padring",
     "palace",
     "pulp-tools",
-    "pyopus",
     "qflow",
     "qucs-s",
     "rftoolkit",
     "riscv-gnu-toolchain",
+    "sby-solvers",
     "slang",
     "slang-yosys-plugin",
     "spicebind",
@@ -1098,6 +1134,7 @@ group "tools-level-1" {
   targets = [
     "covered",
     "cvc_rv",
+    "davinci",
     "door",
     "fpga",
     "gaw3-xschem",
@@ -1121,11 +1158,11 @@ group "tools-level-1" {
     "padring",
     "palace",
     "pulp-tools",
-    "pyopus",
     "qflow",
     "qucs-s",
     "rftoolkit",
     "riscv-gnu-toolchain",
+    "sby-solvers",
     "slang",
     "surelog",
     "surfer",
@@ -1143,7 +1180,7 @@ group "tools-level-1" {
 }
 
 group "tools-level-2" {
-  targets = ["ghdl-yosys-plugin", "open_pdks", "opencdc", "slang-yosys-plugin", "spike", "vacask"]
+  targets = ["checkrtl-yosys-plugin", "ghdl-yosys-plugin", "open_pdks", "opencdc", "slang-yosys-plugin", "spike", "vacask"]
 }
 
 group "tools-level-3" {

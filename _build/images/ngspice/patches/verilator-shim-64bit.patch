@@ -1,0 +1,34 @@
+diff --git a/src/xspice/verilog/verilator_shim.cpp b/src/xspice/verilog/verilator_shim.cpp
+index 19506f5..f6afa02 100644
+--- a/src/xspice/verilog/verilator_shim.cpp
++++ b/src/xspice/verilog/verilator_shim.cpp
+@@ -48,9 +48,9 @@ static unsigned char previous_output[outs + inouts];
+     return;                                \
+   } else {                                 \
+     if (val)                               \
+-      topp->name |= (1 << (msb - index));  \
++      topp->name |= (1ULL << (msb - index));  \
+     else                                   \
+-      topp->name &= ~(1 << (msb - index)); \
++      topp->name &= ~(1ULL << (msb - index)); \
+     return;                                \
+   }
+ 
+@@ -100,7 +100,7 @@ static void accept_input(struct co_info *pinfo,
+ 
+ #define VL_DATA(size, name, msb, lsb)        \
+   for (i = msb; i >= lsb; --i) {             \
+-    if (topp->name & (1 << i))               \
++    if (topp->name & (1ULL << i))            \
+       bit = 1;                               \
+     else                                     \
+       bit = 0;                               \
+@@ -133,7 +133,7 @@ static void step(struct co_info *pinfo)
+ 
+ #define VL_DATA(size, name, msb, lsb)        \
+   for (i = msb; i >= lsb; --i) {             \
+-    if (topp->name & (1 << i))               \
++    if (topp->name & (1ULL << i))            \
+       bit = 1;                               \
+     else                                     \
+       bit = 0;                               \
