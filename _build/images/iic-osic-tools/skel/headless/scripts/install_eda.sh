@@ -137,6 +137,38 @@ rm -rf "$PYOPUS_TMP"
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
 pip3 install $PIP_FLAGS --no-deps -e "${TOOLS}/kqcircuits/klayout_package/python"
 
+# Keep the editable metadata and kqc entry point. Replace the startup import
+# with a path that exposes only kqcircuits, leaving scripts and drc private.
+python3 - "${TOOLS}/kqcircuits" <<'PY'
+import base64
+import csv
+import hashlib
+import sys
+import sysconfig
+from pathlib import Path
+
+root = Path(sys.argv[1])
+site = root / "site"
+package = root / "klayout_package/python/kqcircuits"
+lib = Path(sysconfig.get_path("purelib"))
+record, = lib.glob("kqcircuits-*.dist-info/RECORD")
+with record.open(newline="") as stream:
+    rows = list(csv.reader(stream))
+entry, = (row for row in rows if row[0].startswith("__editable__.kqcircuits-") and row[0].endswith(".pth"))
+pth = lib / entry[0]
+if not package.is_dir() or "__editable___kqcircuits_" not in pth.read_text():
+    sys.exit("Unexpected KQCircuits editable install layout")
+site.mkdir()
+(site / "kqcircuits").symlink_to(package)
+data = f"{site}\n".encode()
+pth.write_bytes(data)
+# The finder stays installed but is no longer imported. Keep pip's file list valid.
+digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+entry[1:] = ["sha256=" + digest, str(len(data))]
+with record.open("w", newline="") as stream:
+    csv.writer(stream, lineterminator="\n").writerows(rows)
+PY
+
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
 # that opens the file with a plain open(), so with the PDKs' LIB pointing at
 # .lib.gz (see open_pdks/scripts/gzip_liberty.sh) OpenROAD.IRDropReport -- the

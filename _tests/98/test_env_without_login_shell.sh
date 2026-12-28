@@ -88,9 +88,6 @@ for var in sys.argv[1:]:
     if p is None:
         fail(f"{var} is not preset in the image.")
         continue
-    if var in ("PATH", "PYTHONPATH"):
-        # The order of the editable-install hook of KQCircuits has no effect.
-        l, c = (":".join(d for d in v.split(":") if "__path_hook__" not in d) for v in (l, c))
     if l != c:
         fail(f"The presets change {var} of a login shell:\n  with    {l}\n  without {c}")
     if var in ("PATH", "PYTHONPATH", "LD_LIBRARY_PATH"):
