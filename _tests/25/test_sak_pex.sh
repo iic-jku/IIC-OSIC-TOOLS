@@ -198,7 +198,7 @@ check "guard: PDKPATH not set"             8 env PDKPATH= "$SAK" -w "$W" "$D/$CE
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -w "$W" "$D/$CELL.gds"
 check "guard: magic not in PATH"           5 env PATH=/usr/bin:/bin "$SAK" -w "$W" "$D/$CELL.gds"
 
-# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+# long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
 SHORT=$(env PDK= "$SAK" -d -k -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
 LONG=$(env PDK= "$SAK" --debug -k --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
 LONG_EQ=$(env PDK= "$SAK" --debug -k --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
@@ -221,6 +221,12 @@ check "guard: long option behind the cell" 3 "$SAK" x --debug
 check "guard: letter then a dash"           3 "$SAK" -d-debug x
 check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+# a letter the script does not know (a newer one on an older image), one without its value or one behind the cell name stops the run
+check "guard: unknown letter"              3 "$SAK" -x -w "$W" "$D/$CELL.gds"
+check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -w '$W' '$D/$CELL.gds' 2>&1 | grep -q -F 'Unknown option -x'"
+check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
+check "guard: letter behind the cell"      3 "$SAK" -w "$W" "$D/$CELL.gds" -k
+check "guard: letter behind it is named"   0 bash -c "'$SAK' -w '$W' '$D/$CELL.gds' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
 
 # ============================================================================
 # ihp-sg13cmos5l

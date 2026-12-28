@@ -257,7 +257,7 @@ class Option(NamedTuple):
 def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[str, str]], list[str]]:
     """Split ``args`` into the options in their order, as (letter or --name, value), and the other arguments.
 
-    An option behind the first other argument would have no effect, so a long one is an error. A wrong letter only gives a warning.
+    An unknown option, one without its value and one behind the first other argument, where it would have no effect, are errors.
     """
     if not args:
         raise HelpRequest(ERR_NO_PARAM, "No arguments given")
@@ -289,8 +289,10 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
             elif has_value and not option.value:
                 option_error(ERR_NO_PARAM, f"Option --{name} takes no value")
             found.append((option.letter or f"--{name}", value))
-        elif rest or len(arg) < 2 or arg[0] != "-":
+        elif len(arg) < 2 or arg[0] != "-":
             rest.append(arg)
+        elif rest:
+            option_error(ERR_NO_PARAM, f"Option {arg} must be placed before the cell name")
         else:
             cluster = arg[1:]
             while cluster:
@@ -298,14 +300,14 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
                 if letter == "-":
                     option_error(ERR_NO_PARAM, f"Unknown option <{arg}> (--help lists the options)")
                 if letter not in letters:
-                    print(f"Illegal option -{letter}", file=sys.stderr)
+                    option_error(ERR_NO_PARAM, f"Unknown option -{letter} (--help lists the options)")
                 elif not letters[letter].value:
                     found.append((letter, ""))
                 elif cluster or queue:
                     found.append((letter, cluster or queue.pop(0)))
                     break
                 else:
-                    print(f"No arg for -{letter} option", file=sys.stderr)
+                    option_error(ERR_NO_PARAM, f"Option -{letter} needs a value")
     return found, rest
 
 

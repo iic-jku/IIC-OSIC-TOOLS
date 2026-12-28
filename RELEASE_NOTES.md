@@ -49,6 +49,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` also keep a KLayout PCell that Magic extracts as one device through a procedure of the PDK, such as `cap_cmomi` and `cap_cmomf` of `ihp-sg13cmos5l` placed in KLayout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling
 * [Fix] `sak-pex.sh` drops the ports of a kept device cell that no element of the cell uses, such as the substrate port Magic writes for a MoM capacitor, so such a subcircuit has no floating port
 * [Fix] `sak-pex.sh -s 0` also removes the `+` lines that continue the port list of the stripped `.subckt` line
+* [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with exit code 3 and name the option when a letter option is unknown, lacks its value or follows the cell name, instead of running on without it
 * [Fix] `openvaf` computes the derivatives of `atan2`, `hypot` and the real `%` and the Laplace filters given by roots (`laplace_zp`, `laplace_zd`, `laplace_np`) or with more zeros than poles correctly. Compile existing `.osdi` files of models that use them again
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] Magic DRC of `ihp-sg13g2` no longer reports a false `illegal_type_in_npn` error on `npn13G2L` and `npn13G2V`

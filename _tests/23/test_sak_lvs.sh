@@ -445,7 +445,7 @@ check "guard: STD_CELL_LIBRARY not set"    4 env STD_CELL_LIBRARY= "$SAK" -m -s 
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 check "guard: magic not in PATH"           8 env PATH=/usr/bin:/bin "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 
-# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+# long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
 SHORT=$(env PDK= "$SAK" -d -H -F 'a b' -B c1,c2 -D d1 -N x.tcl -J n1,n2 -W -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1); RC_SHORT=$?
 LONG=$(env PDK= "$SAK" --debug --hierarchical --flatten 'a b' --black-box c1,c2 --diode-models d1 --netgen-setup x.tcl --join-nets n1,n2 --wrapper --schematic "$D/$CELL.spice" --layout "$D/$CELL.gds" --cell "$CELL" --workdir "$W" 2>&1); RC_LONG=$?
 LONG_EQ=$(env PDK= "$SAK" --debug --hierarchical --flatten='a b' --black-box=c1,c2 --diode-models=d1 --netgen-setup=x.tcl --join-nets=n1,n2 --wrapper --schematic="$D/$CELL.spice" --layout="$D/$CELL.gds" --cell="$CELL" --workdir="$W" 2>&1); RC_EQ=$?
@@ -473,6 +473,13 @@ check "guard: long option behind the cell" 3 "$SAK" x --debug
 check "guard: letter then a dash"           3 "$SAK" -d-debug x
 check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+# a letter the script does not know (a newer one on an older image), one without its value or one behind the cell name stops the run
+check "guard: unknown letter"              3 "$SAK" -x -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W"
+check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2>&1 | grep -q -F 'Unknown option -x'"
+check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
+check "guard: letter behind the cell"      3 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' -k"
+check "guard: letter behind it is named"   0 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
+check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 
 # a run that produces no result has to end with exit 5, not with a verdict
 mkdir -p "$W/abort"
