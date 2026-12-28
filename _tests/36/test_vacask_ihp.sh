@@ -31,7 +31,6 @@ RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
 DEBUG=${DEBUG:-0}
 
-# not named ERROR, which sak-pdk-script.sh sets to 0
 FAILED=0
 WORKDIR=${RUNS_DIR}/${RAND}/36
 

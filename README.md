@@ -27,6 +27,7 @@ The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `g
   - [2. Installed PDKs](#2-installed-pdks)
   - [3. Installed Tools](#3-installed-tools)
     - [3.1 SAK commands with JSON output](#31-sak-commands-with-json-output)
+    - [3.2 Exit status and threads in batch jobs](#32-exit-status-and-threads-in-batch-jobs)
   - [4. Quick Launch for Designers](#4-quick-launch-for-designers)
     - [4.1 Customizing Environment](#41-customizing-environment)
     - [4.2 Using VNC and noVNC](#42-using-vnc-and-novnc)
@@ -423,6 +424,21 @@ except SakError as exc:
     print(exc.code, exc)
 ```
 
+### 3.2 Exit status and threads in batch jobs
+
+A direct tool call can exit with status 0 even when it reports an error. Check the exit status and the result of the current run.
+
+| Tool | Example with exit status 0 | How to check |
+|---|---|---|
+| Magic | A Tcl script fails or is missing with `magic -dnull -noconsole script.tcl`. | Run a guard script containing `if {[catch {source script.tcl} msg]} {puts stderr $msg; exit 1}`. Make sure the guard itself exists. |
+| Netgen | `netgen -batch lvs` reports a mismatch. | Require a fresh report with a positive match verdict. |
+| Icarus Verilog | `vvp` prints an error for a failed immediate assertion. | Use `assert (condition) else $fatal(1, "failed");`. |
+| KLayout | A DRC deck reports violations. | Check the items in a fresh `.lyrdb` and account for waivers. |
+
+For the SAK wrappers, check the JSON `status` field as described in section 3.1. Give Xschem a writable home directory. It can exit silently with status 1 if it cannot create `$HOME/.xschem`.
+
+`ngspice` evaluates BSIM4 and similar devices with 8 threads by default (`num_threads` in its `spinit`), and `OMP_NUM_THREADS` does not change that. To use another number, put e.g. `set num_threads=2` into the `.control` block before the analysis, or `set num_threads=1` for no extra threads.
+
 ## 4. Quick Launch for Designers
 
 Download and install **Docker** for your operating system:
@@ -441,6 +457,8 @@ The following start scripts are intended as helper scripts for local or small-sc
 All user data is persistently placed in the directory pointed to by the environment variable `DESIGNS` (the default is `$HOME/eda/designs` for Linux/macOS and `%USERPROFILE%\eda\designs` for Windows, respectively).
 
 If a file `.designinit` is put in this directory, it is sourced last when starting the Docker environment. In this way, users can adapt settings to their needs.
+
+In a container with a CPU quota (`docker run --cpus <n>`), programs still see all CPUs of the host, and one thread per CPU is much slower than one per CPU of the quota. A login shell therefore sets `OMP_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to the quota, rounded up, unless they already have a value. To choose the number yourself, set both, as OpenBLAS prefers its own variable. `OMP_NUM_THREADS` also changes the output of `nproc`. Commands started without a login shell do not get these defaults, so pass the values there, e.g. `docker exec -e OMP_NUM_THREADS=2 -e OPENBLAS_NUM_THREADS=2 <container> <command>`.
 
 ### 4.2 Using VNC and noVNC
 
