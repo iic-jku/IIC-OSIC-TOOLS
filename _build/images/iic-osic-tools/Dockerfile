@@ -25,6 +25,7 @@ ARG TOOL_IMAGE_KLAYOUT="registry.iic.jku.at:5000/iic-osic-tools:tool-klayout-lat
 ARG TOOL_IMAGE_KQCIRCUITS="registry.iic.jku.at:5000/iic-osic-tools:tool-kqcircuits-latest"
 ARG TOOL_IMAGE_MAGIC="registry.iic.jku.at:5000/iic-osic-tools:tool-magic-latest"
 ARG TOOL_IMAGE_NETGEN="registry.iic.jku.at:5000/iic-osic-tools:tool-netgen-latest"
+ARG TOOL_IMAGE_NETLISTSVG="registry.iic.jku.at:5000/iic-osic-tools:tool-netlistsvg-latest"
 ARG TOOL_IMAGE_NGSPICE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspice-latest"
 ARG TOOL_IMAGE_NGSPYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspyce-latest"
 ARG TOOL_IMAGE_NVC="registry.iic.jku.at:5000/iic-osic-tools:tool-nvc-latest"
@@ -80,6 +81,7 @@ FROM ${TOOL_IMAGE_KLAYOUT} AS klayout
 FROM ${TOOL_IMAGE_KQCIRCUITS} AS kqcircuits
 FROM ${TOOL_IMAGE_MAGIC} AS magic
 FROM ${TOOL_IMAGE_NETGEN} AS netgen
+FROM ${TOOL_IMAGE_NETLISTSVG} AS netlistsvg
 FROM ${TOOL_IMAGE_NGSPICE} AS ngspice
 FROM ${TOOL_IMAGE_NGSPYCE} AS ngspyce
 FROM ${TOOL_IMAGE_NVC} AS nvc
@@ -146,6 +148,7 @@ COPY --link --from=klayout                      ${TOOLS}/klayout                
 COPY --link --from=kqcircuits                   ${TOOLS}/kqcircuits             ${TOOLS}/kqcircuits/
 COPY --link --from=magic                        ${TOOLS}/magic                  ${TOOLS}/magic/
 COPY --link --from=netgen                       ${TOOLS}/netgen                 ${TOOLS}/netgen/
+COPY --link --from=netlistsvg                   ${TOOLS}/netlistsvg             ${TOOLS}/netlistsvg/
 COPY --link --from=ngspice                      ${TOOLS}/ngspice                ${TOOLS}/ngspice/
 COPY --link --from=ngspyce                      ${TOOLS}/ngspyce                ${TOOLS}/ngspyce/
 COPY --link --from=nvc                          ${TOOLS}/nvc                    ${TOOLS}/nvc/

@@ -90,6 +90,9 @@
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
   commit: 1.5.337
+- name: netlistsvg
+  repo: https://github.com/nturley/netlistsvg.git
+  commit: d3518f1b5c996a876b72a1a984bb39d3572c47dc
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
   commit: 5042bfdca21f452aa1dae3df3689ffdd09639081
