@@ -53,6 +53,13 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
+# The openEMS examples of the IHP PDKs import gds2openEMS. --no-deps, because it
+# requires openEMS and CSXCAD, which come from ${TOOLS}/openems (openEMS on PyPI is
+# only a placeholder that fails to build). Its other requirements come with the
+# packages below. It has to stay before setupEM: both install a stackupEditor
+# command, the last one wins, and the one of setupEM (for Palace) is kept.
+pip3 install $PIP_FLAGS --no-deps gds2openEMS==0.12.0
+
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead

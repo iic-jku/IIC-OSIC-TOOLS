@@ -87,6 +87,16 @@ else
     echo "[INFO] Test <setupEM without vtk> passed."
 fi
 
+# setupEM and gds2openEMS both install a stackupEditor command, install_eda.sh
+# keeps the one of setupEM.
+if ! grep -q "from setupEM" "$(command -v stackupEditor)" || ! python -c "import gds2openEMS"
+then
+    echo "[ERROR] Test <gds2openEMS next to setupEM> FAILED."
+    ERR=1
+else
+    echo "[INFO] Test <gds2openEMS next to setupEM> passed."
+fi
+
 # Clean up log file created by najaeda import
 rm -f naja_perf.log
 

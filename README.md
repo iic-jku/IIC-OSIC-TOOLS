@@ -269,6 +269,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [edalize](https://github.com/olofk/edalize) Python abstraction library for EDA tools
 - [fusesoc](https://github.com/olofk/fusesoc) package manager and build tools for SoC
 - [gaw3-xschem](https://github.com/StefanSchippers/xschem-gaw) waveform plot tool for `xschem`
+- [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) Python workflow from GDSII layouts to `openems` simulations, used by the openEMS examples of the IHP PDKs
 - [gds2palace](https://github.com/VolkerMuehlhaus/setupEM)/`setupEM` setup tools for `palace` EM simulation
 - [gds3d](https://github.com/trilomix/GDS3D) a 3D viewer for GDS files
 - [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (`sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l` and `asap7`)
