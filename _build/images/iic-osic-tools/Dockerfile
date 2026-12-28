@@ -196,7 +196,9 @@ COPY images/iic-osic-tools/skel /
 
 # Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons;
 # write the versions of the installed Python packages next to the tool version file (in a
-# login shell, since some packages are found only through the PYTHONPATH of the profile script)
+# login shell, since some packages are found only through the PYTHONPATH of the profile script);
+# compile the Python files of the PDKs and the SAK, as users cannot write bytecode there (a file
+# of a PDK that does not compile gives only a warning)
 #RUN git clone --depth=1 https://github.com/iic-jku/SKY130_SAR-ADC1.git ${EXAMPLES}/SKY130_SAR-ADC1 && \
 #    git clone --depth=1 https://github.com/iic-jku/SKY130_PLL1.git ${EXAMPLES}/SKY130_PLL1 && \
 #    git clone --depth=1 https://github.com/mabrains/Analog_blocks.git ${EXAMPLES}/SKY130_ANALOG-BLOCKS
@@ -219,6 +221,7 @@ RUN bash /headless/scripts/install_eda.sh && \
     update-desktop-database /usr/share/applications && \
     chmod -R 755 /foss/examples && \
     find /foss/examples -type f -not -name "*.sh" -exec chmod 644 {} \; && \
+    { python3 -m compileall -q -j 0 ${PDK_ROOT} ${TOOLS}/sak || echo "[WARNING] Some Python files of the PDKs or the SAK do not compile."; } && \
     chmod -R 755 /foss/tools/sak
 
 # Environment of a command started without a login shell (docker exec, a CI step,
@@ -231,7 +234,6 @@ RUN bash /headless/scripts/install_eda.sh && \
 ENV PATH=${TOOLS}/bin:${TOOLS}/sak:${PATH}:${TOOLS}/kactus2:${TOOLS}/klayout:${TOOLS}/osic-multitool \
     LD_LIBRARY_PATH=${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib \
     PYTHONPATH=/usr/lib/python312.zip:/usr/lib/python3.12:/usr/lib/python3.12/lib-dynload:/usr/local/lib/python3.12/dist-packages:${TOOLS}/kqcircuits/site:/usr/lib/python3/dist-packages:${TOOLS}/davinci/local/lib/python3.12/dist-packages:${TOOLS}/fpga/local/lib/python3.12/dist-packages:${TOOLS}/ngspyce/local/lib/python3.12/dist-packages:${TOOLS}/openems/local/lib/python3.12/dist-packages:${TOOLS}/yosys/share/yosys/python3:${TOOLS}/klayout/pymod:${TOOLS}/vacask/lib/vacask/python:${TOOLS}/sak:${TOOLS}/xezim/share/cocotb \
-    PYTHONPYCACHEPREFIX=/tmp/pycache \
     SAK=${TOOLS}/sak \
     UVM_HOME=${TOOLS}/verilator/share/uvm \
     _LLN_OVERRIDE_OPENROAD=${TOOLS}/openroad-librelane/bin/openroad \

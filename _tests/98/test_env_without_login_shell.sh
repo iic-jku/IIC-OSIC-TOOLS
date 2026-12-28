@@ -55,7 +55,7 @@ diff modules_plain.log modules_login.log || fail "Python finds other modules wit
 
 # The presets against the login shell, once started from the image environment
 # and once without the presets, which has to give the same result
-VARS=(PATH LD_LIBRARY_PATH PYTHONPATH PYTHONPYCACHEPREFIX SAK UVM_HOME _LLN_OVERRIDE_OPENROAD
+VARS=(PATH LD_LIBRARY_PATH PYTHONPATH SAK UVM_HOME _LLN_OVERRIDE_OPENROAD
     PDK PDKPATH STD_CELL_LIBRARY SPICE_USERINIT_DIR KLAYOUT_PATH)
 UNSET=()
 for VAR in "${VARS[@]}"; do
@@ -136,6 +136,49 @@ THREADS=$("${PLAIN[@]}" OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=5 bash -lc "$SHOW
 # Distrobox puts the PATH of the host in front of the one of the image
 WRAPPER=$("${PLAIN[@]}" bash -c 'PATH=/usr/local/bin:/usr/bin:/bin:$PATH exec bash -lc "command -v librelane"')
 [ "$WRAPPER" = /foss/tools/bin/librelane ] || fail "With other directories first in PATH, a login shell finds $WRAPPER instead of the librelane wrapper."
+
+# Python reads the bytecode installed with the image: no cache prefix by default,
+# and one given by the caller stays
+if "${PLAIN[@]}" printenv PYTHONPYCACHEPREFIX > /dev/null; then
+    fail "The image sets PYTHONPYCACHEPREFIX by default."
+fi
+# shellcheck disable=SC2016
+PREFIX=$("${PLAIN[@]}" bash -lc 'echo "<${PYTHONPYCACHEPREFIX+set}>"')
+[ "$PREFIX" = "<>" ] || fail "A login shell sets PYTHONPYCACHEPREFIX by default."
+# shellcheck disable=SC2016
+PREFIX=$("${PLAIN[@]}" PYTHONPYCACHEPREFIX=/tmp/mine bash -lc 'echo "<$PYTHONPYCACHEPREFIX>"')
+[ "$PREFIX" = "</tmp/mine>" ] || fail "A login shell replaces the PYTHONPYCACHEPREFIX of the caller with $PREFIX."
+
+# The Python files of the PDKs and the SAK have bytecode that fits the source
+# (its header holds the time and size of the source), unless they do not compile
+python3 -W ignore - "${PDK_ROOT:-/foss/pdks}" "${TOOLS:-/foss/tools}/sak" > bytecode.log << 'EOF'
+import os
+import struct
+import sys
+from importlib.util import cache_from_source
+
+sys.pycache_prefix = None
+for root in sys.argv[1:]:
+    for path, _, files in os.walk(root):
+        for name in (os.path.join(path, f) for f in files if f.endswith(".py")):
+            if not os.path.isfile(name):
+                continue
+            stat = os.stat(name)
+            fits = struct.pack("<III", 0, int(stat.st_mtime) & 0xFFFFFFFF, stat.st_size & 0xFFFFFFFF)
+            try:
+                with open(cache_from_source(name), "rb") as f:
+                    if f.read(16)[4:] == fits:
+                        continue
+            except OSError:
+                pass
+            try:
+                with open(name, "rb") as f:
+                    compile(f.read(), name, "exec")
+            except (SyntaxError, ValueError):
+                continue
+            print(name)
+EOF
+[ -s bytecode.log ] && fail "$(wc -l < bytecode.log) Python files of the PDKs or the SAK have no matching bytecode, e.g. $(head -n 1 bytecode.log)."
 
 if [ "$DEBUG" = 1 ]; then
     tr '\0' '\n' < plain.env

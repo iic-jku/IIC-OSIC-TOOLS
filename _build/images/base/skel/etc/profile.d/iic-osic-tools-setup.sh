@@ -119,7 +119,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # shellcheck disable=SC2086
     LD_LIBRARY_PATH="${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/gtkwave/lib/$(uname -m)-linux-gnu:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib" && export LD_LIBRARY_PATH
     export EDITOR="gedit"
-    export PYTHONPYCACHEPREFIX="/tmp/pycache"
     # KLayout writes its settings there. The packages of the image stay available through KLAYOUT_PATH if /headless is read-only.
     export KLAYOUT_HOME="/headless/.klayout"
     if [ ! -w "$KLAYOUT_HOME" ] && [ -w "$HOME" ]; then
