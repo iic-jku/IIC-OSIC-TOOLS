@@ -213,7 +213,27 @@ RUN bash /headless/scripts/install_eda.sh && \
     chmod -R 755 /foss/examples && \
     find /foss/examples -type f -not -name "*.sh" -exec chmod 644 {} \; && \
     chmod -R 755 /foss/tools/sak
-    
+
+# Environment of a command started without a login shell (docker exec, a CI step,
+# another entrypoint). These are the values that the profile script
+# (images/base/skel/etc/profile.d/iic-osic-tools-setup.sh) sets for the default PDK,
+# keep the two in sync (_tests/98 compares them). The order of PYTHONPATH matters:
+# with the tools first, "import klayout" finds another module. Left out is what depends
+# on the user, HOME or the architecture. This stays below the RUN steps, the build
+# does not need it.
+ENV PATH=${TOOLS}/bin:${TOOLS}/sak:${PATH}:${TOOLS}/kactus2:${TOOLS}/klayout:${TOOLS}/osic-multitool \
+    LD_LIBRARY_PATH=${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib \
+    PYTHONPATH=/usr/lib/python312.zip:/usr/lib/python3.12:/usr/lib/python3.12/lib-dynload:/usr/local/lib/python3.12/dist-packages:/usr/lib/python3/dist-packages:${TOOLS}/davinci/local/lib/python3.12/dist-packages:${TOOLS}/fpga/local/lib/python3.12/dist-packages:${TOOLS}/ngspyce/local/lib/python3.12/dist-packages:${TOOLS}/openems/local/lib/python3.12/dist-packages:${TOOLS}/yosys/share/yosys/python3:${TOOLS}/klayout/pymod:${TOOLS}/vacask/lib/vacask/python:${TOOLS}/sak:${TOOLS}/xezim/share/cocotb \
+    PYTHONPYCACHEPREFIX=/tmp/pycache \
+    SAK=${TOOLS}/sak \
+    UVM_HOME=${TOOLS}/verilator/share/uvm \
+    _LLN_OVERRIDE_OPENROAD=${TOOLS}/openroad-librelane/bin/openroad \
+    PDK=ihp-sg13g2 \
+    PDKPATH=${PDK_ROOT}/ihp-sg13g2 \
+    STD_CELL_LIBRARY=sg13g2_stdcell \
+    SPICE_USERINIT_DIR=${PDK_ROOT}/ihp-sg13g2/libs.tech/ngspice \
+    KLAYOUT_PATH=/headless/.klayout:${PDK_ROOT}/ihp-sg13g2/libs.tech/klayout:${PDK_ROOT}/ihp-sg13g2/libs.tech/klayout/tech
+
 # Metadata labels
 LABEL org.opencontainers.image.authors="Harald Pretl <harald.pretl@jku.at>; Georg Zachl <georg.zachl@jku.at>; Simon Dorrer <simon.dorrer@jku.at>" \
       org.opencontainers.image.url="https://github.com/iic-jku/iic-osic-tools" \

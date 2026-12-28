@@ -172,6 +172,11 @@ else
     ${CONTAINER_ENGINE} pull --quiet "$FULL_TAG" > /dev/null
 fi
 
+# Test 98 compares the environment preset in the image with the one of a login
+# shell. The tests run below the entrypoint, which has already changed it.
+mkdir -p "$HOST_RUNDIR/$RAND"
+${CONTAINER_ENGINE} image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$FULL_TAG" > "$HOST_RUNDIR/$RAND/image.env"
+
 # Create the test runner script
 cat <<EOL > "$CMD"
 #!/bin/bash

@@ -244,6 +244,8 @@ sak-pdk sky130A
 
 More options for selecting digital standard cell libraries are available; please check the PDK directories.
 
+Commands started without a login shell (`docker exec`, a CI step, `docker run --entrypoint`) find the tools and use the default PDK `ihp-sg13g2`. To use another PDK there, start the command in a login shell, e.g. `docker run --rm -e PDK=sky130A --entrypoint bash hpretl/iic-osic-tools:latest -lc '<command>'`. Without the login shell, `-e PDK=sky130A` changes only `PDK`, and `PDKPATH`, `STD_CELL_LIBRARY`, `SPICE_USERINIT_DIR` and `KLAYOUT_PATH` keep the values of `ihp-sg13g2`.
+
 ## 3. Installed Tools
 
 Below is a list of the current tools/PDKs already installed and ready to use:
