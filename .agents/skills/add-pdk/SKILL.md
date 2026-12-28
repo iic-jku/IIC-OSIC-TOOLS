@@ -29,7 +29,7 @@ A PDK is installed in the `open_pdks` image (`_build/images/open_pdks/`) into `$
 
 - `skel/foss/tools/sak/sak-pdk-script.sh`: the PDK in the selection logic, its default `STD_CELL_LIBRARY`, and `SPICE_USERINIT_DIR` (unset it when the PDK has no ngspice init file).
 - `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`: the same defaults for a container started with this PDK.
-- `sak-drc.sh`, `sak-lvs.sh` (and `sak-pex.sh` if supported): the engines the PDK has decks for. An engine without a deck refuses with a clear message (as Magic for `ics55` and `TR-1um`). `sak_tech.py` and `sak-render.py` where they hold per-PDK data.
+- `sak_drc.py`, `sak_lvs.py` (and `sak_pex.py` if supported) and `PDK_FAMILIES` in `sak_common.py`: the engines the PDK has decks for. An engine without a deck refuses with a clear message (as Magic for `ics55` and `TR-1um`). `sak_tech.py` and `sak-render.py` where they hold per-PDK data.
 - KLayout: the technology (`.lyt`) under `libs.tech/klayout/tech`, whose name a new layout picks up (test 78), PCell and cell libraries.
 - xschem: `xschemrc` and symbols. Simulators: model includes for ngspice, and VACASK or Xyce where supported.
 - LibreLane: a `config.tcl` per standard-cell library, and an example design if it helps users start.

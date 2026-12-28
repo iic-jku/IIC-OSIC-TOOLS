@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -11,7 +11,7 @@ FROM ${TOOL_IMAGE_YOSYS} AS yosys
 FROM ${BASE_IMAGE_BUILD} AS checkrtl-yosys-plugin
 
 ARG CHECKRTL_YOSYS_PLUGIN_REPO_URL="https://github.com/chipsalliance/uhdm2rtlil.git"
-ARG CHECKRTL_YOSYS_PLUGIN_REPO_COMMIT="65356c1c8fcfc6656b71681be549f59706ea65b5"
+ARG CHECKRTL_YOSYS_PLUGIN_REPO_COMMIT="76772abc83019778503c9fbfa148194477e5b22e"
 ARG CHECKRTL_YOSYS_PLUGIN_NAME="checkrtl-yosys-plugin"
 
 COPY --from=yosys	${TOOLS}    ${TOOLS}

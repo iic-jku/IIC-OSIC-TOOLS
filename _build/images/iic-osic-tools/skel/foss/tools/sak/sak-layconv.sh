@@ -2,8 +2,8 @@
 # ========================================================================
 # GDS<>OASIS conversion script using KLayout
 #
-# SPDX-FileCopyrightText: 2024-2026 Harald Pretl
-# Johannes Kepler University, Institute for Integrated Circuits
+# SPDX-FileCopyrightText: 2024-2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.

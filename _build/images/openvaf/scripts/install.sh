@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -27,6 +27,16 @@ rustup default stable
 git clone --filter=blob:none --no-checkout "${OPENVAF_REPO_URL}" "${OPENVAF_NAME}"
 cd "${OPENVAF_NAME}" || exit 1
 git checkout "${OPENVAF_REPO_COMMIT}"
+
+# Rust 1.101 rejects the import of transmute from std::intrinsics (https://github.com/OpenVAF-Reloaded/OpenVAF/issues/111).
+# The build stops here once the pinned commit has the fix, then drop this.
+for f in openvaf/basedb/src/lib.rs openvaf/hir/src/db.rs openvaf/mir_interpret/src/data.rs; do
+    if ! grep -q '^use std::intrinsics::transmute;$' "$f"; then
+        echo "[ERROR] $f no longer imports std::intrinsics::transmute, remove or adapt this workaround."
+        exit 1
+    fi
+    sed -i 's/^use std::intrinsics::transmute;$/use std::mem::transmute;/' "$f"
+done
 
 cargo update
 cargo build --release --features llvm18 --bin openvaf-r -j$(nproc)

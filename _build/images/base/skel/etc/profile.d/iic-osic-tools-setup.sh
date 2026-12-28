@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 # shellcheck shell=dash
@@ -77,6 +77,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
     export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
     export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    # the SAK modules (import sak_drc)
+    export PYTHONPATH=$PYTHONPATH:$SAK
     # cocotb runner backend of xezim (import xezim_runner)
     export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
 

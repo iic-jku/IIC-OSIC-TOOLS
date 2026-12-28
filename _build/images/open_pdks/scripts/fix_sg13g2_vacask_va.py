@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 """Teach VACASK's sg13g2tovc.py about the SG13G2 Verilog-A devices it misses.
@@ -7,7 +7,7 @@
 The converter compiles the Verilog-A models named in a hardcoded list:
 
     included_va_files = [
-        ( "r3_cmc/r3_cmc.va",     [ "-D__NGSPICE" ] ),
+        ( "r3_cmc/r3_cmc.va",     [ "-D__NGSPICE__" ] ),
         ...
     ]
 
@@ -47,7 +47,7 @@ import os
 import re
 import sys
 
-VA_OPTIONS = '[ "-D__NGSPICE" ]'
+VA_OPTIONS = '[ "-D__NGSPICE__" ]'
 VA_ENTRY = re.compile(r'^\s*\(\s*"([^"]+\.va)"', re.MULTILINE)
 PATCH_KEY = re.compile(r'^\s*"([^"]+)"\s*:', re.MULTILINE)
 PARAM = re.compile(r'^\s*\.param\s+(.*)$', re.IGNORECASE)

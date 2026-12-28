@@ -2,7 +2,7 @@
 # ========================================================================
 # Nets of a layout as graphs of conductor polygons joined by cuts
 #
-# SPDX-FileCopyrightText: 2026 Harald Pretl and Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl and Simon Dorrer
 # Johannes Kepler University, Department for Integrated Circuits
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

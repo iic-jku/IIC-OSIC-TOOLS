@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -44,7 +44,6 @@ fi
 
 PASS=0
 FAIL=0
-KNOWN=0
 
 # All tests of the suite run in parallel and share one console, so a test may
 # only report its verdict there. Per-case results go into the log; set
@@ -243,16 +242,13 @@ check "cmos5l: -m 3 full-RC"               0 "$SAK" -m 3 -w "$W" "$D/$CELL.gds"
 for m in 1 2; do
     check "cmos5l: -m $m MoM capacitor momh.mag"   0 "$SAK" -m $m -w "$W/mom/m$m" "$D/momh.mag"
     check "cmos5l: -m $m keeps the cap_cmomf"      0 grep -q '^X0 .* cap_cmomf ' "$W/mom/m$m/momh.pex.spice"
+    check "cmos5l: -m $m cap cell has c1 c2 only"  0 grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$W/mom/m$m/momh.pex.spice"
 done
-# KNOWN ISSUE: Magic 8.3.715 and 8.3.718 crash in the resistance extraction of a cell with a "device" property, so -m 3 of momh.mag and invmom.mag ends without a netlist,
-# and sak-pex.sh names the cause. With the crash avoided (extraction first, resistance afterwards, both in the result folder), the kept capacitor of invmom.mag split
-# the substrate net of the inverter: its NMOS got source and bulk on two nodes with 1520 Ohm between them, the capacitor's substrate pin a node of its own, and a
-# capacitor came out negative. So a pass needs the capacitor instance in both netlists, in invmom.mag between the inverter output and MINUS with its substrate pin on
-# the NMOS bulk, both transistors with bulk on source or drain and the two bulks apart, drain on the output, one gate net apart from the output, MINUS and the
-# bulks, and no negative capacitor or resistor.
-# Report the crash as known instead of failing, and say so when a fixed Magic passes.
-# see issue: https://github.com/RTimothyEdwards/magic/issues/612
-echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag and invmom.mag (known Magic crash)" >> "$LOG"
+# Magic before 8.3.720 crashed in the resistance extraction of a cell with a "device" property (RTimothyEdwards/magic#612), and with the crash avoided the kept
+# capacitor of invmom.mag split the substrate net of the inverter. So a pass needs the capacitor instance in both netlists, in invmom.mag between the inverter
+# output and MINUS, both transistors with bulk on source or drain and the two bulks apart, drain on the output, one gate net apart from the output, MINUS and
+# the bulks, and no negative capacitor or resistor. The capacitor cell keeps only c1 and c2, the substrate port Magic gives it reaches no element.
+echo "==== TEST: cmos5l: -m 3 MoM capacitor momh.mag and invmom.mag" >> "$LOG"
 "$SAK" -m 3 -w "$W/mom/m3" "$D/momh.mag" > "$W/mom/m3.out" 2>&1
 rc=$?
 "$SAK" -m 3 -w "$W/mom/m3inv" "$D/invmom.mag" > "$W/mom/m3inv.out" 2>&1
@@ -260,37 +256,37 @@ rcinv=$?
 cat "$W/mom/m3.out" "$W/mom/m3inv.out" >> "$LOG"
 NLINV=$W/mom/m3inv/invmom.pex.spice
 if [ "$rc" -eq 0 ] && [ "$rcinv" -eq 0 ] && grep -q '^X0 .* cap_cmomf ' "$W/mom/m3/momh.pex.spice" && grep -q '^X0 .* cap_cmomf ' "$NLINV" && \
+        grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$W/mom/m3/momh.pex.spice" && grep -q '^\.subckt cap_cmomf_UHRM2R c1 c2$' "$NLINV" && \
         awk '$NF == "cap_cmomf_UHRM2R" { n++; if ($2 != "PLUS" || $3 != "MINUS") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' "$W/mom/m3/momh.pex.spice" && \
-        awk '$NF == "cap_cmomf_UHRM2R" { nc++; c1 = $2; c2 = $3; cs = $4 }
+        awk '$NF == "cap_cmomf_UHRM2R" { nc++; c1 = $2; c2 = $3; if (NF != 4) bad = 1 }
              $6 ~ /^sg13_lv_[np]mos$/ { t = substr($6, 9, 1); nt[t]++; g[t] = $3; b[t] = $5
                  if ($2 == $5) d[t] = $4; else if ($4 == $5) d[t] = $2; else bad = 1 }
              $1 ~ /^[CcRr]/ && $4 ~ /^-/ { bad = 1 }
              END { y = "^xinv[.]Y([.]|$)"
-                   exit (!bad && nc == 1 && nt["n"] == 1 && nt["p"] == 1 && c2 == "MINUS" && cs == b["n"] && b["n"] != b["p"] && c1 ~ y && d["n"] ~ y && d["p"] ~ y &&
+                   exit (!bad && nc == 1 && nt["n"] == 1 && nt["p"] == 1 && c2 == "MINUS" && b["n"] != b["p"] && c1 ~ y && d["n"] ~ y && d["p"] ~ y &&
                          g["n"] == g["p"] && g["n"] != b["n"] && g["n"] != b["p"] && g["n"] !~ y && g["n"] != c2) ? 0 : 1 }' "$NLINV"; then
     PASS=$((PASS+1))
-    # worth surfacing on the console: the known-issue handling can now be removed
-    echo "[INFO] cmos5l: -m 3 keeps the cap_cmomf with a correct substrate net, Magic got fixed (RTimothyEdwards/magic#612)."
-elif [ "$rc" -eq 1 ] && [ "$rcinv" -eq 1 ] && grep -q 'device cell <cap_cmomf_UHRM2R>.*RTimothyEdwards/magic#612' "$W/mom/m3.out" && \
-        grep -q 'device cell <cap_cmomf_UHRM2R>.*RTimothyEdwards/magic#612' "$W/mom/m3inv.out"; then
-    KNOWN=$((KNOWN+1))
-    report "[KNOWN] cmos5l: -m 3 of a MoM capacitor crashes Magic (RTimothyEdwards/magic#612, not counted as failure)" 0
+    report "[PASS] cmos5l: -m 3 MoM capacitor" 0
 else
     FAIL=$((FAIL+1))
-    report "[FAIL] cmos5l: -m 3 MoM capacitor (exit $rc and $rcinv, expected 0 with the cap_cmomf kept and connected, the inverter intact and no negative capacitor or resistor, or the known Magic crash)" 1
+    report "[FAIL] cmos5l: -m 3 MoM capacitor (exit $rc and $rcinv, expected 0 with the cap_cmomf kept with c1 and c2 only and connected, the inverter intact and no negative capacitor or resistor)" 1
 fi
-# a Magic that dies by a signal in -m 3 while it extracts a cell that was not kept (an out-of-memory kill, say) is not blamed on magic#612, even after it extracted
-# a kept cell, and the failed run leaves no netlist, also none of an earlier run
+# a Magic that dies by a signal in -m 3 (an out-of-memory kill, say) leaves no netlist, also none of an earlier run
 mkdir -p "$W/killbin" "$W/kill"
-printf '#!/bin/sh\necho "sak-pex: device cells kept: cap_cmomf_UHRM2R"\necho "Processing cell cap_cmomf_UHRM2R for resistance extraction."\necho "Processing cell %s for resistance extraction."\nkill -KILL $$\n' "$CELL" > "$W/killbin/magic"
+printf '#!/bin/sh\nkill -KILL $$\n' > "$W/killbin/magic"
 chmod +x "$W/killbin/magic"
 echo "* netlist of an earlier run" > "$W/kill/$CELL.pex.spice"
-check "cmos5l: -m 3 killed Magic is no magic#612" 0 bash -c "PATH='$W/killbin':\$PATH '$SAK' -m 3 -w '$W/kill' '$D/$CELL.gds' > '$W/kill.out' 2>&1; [ \$? -eq 1 ] && grep -q 'No PEX netlist produced' '$W/kill.out' && ! grep -q 'magic#612' '$W/kill.out' && [ ! -f '$W/kill/$CELL.pex.spice' ]"
+check "cmos5l: -m 3 killed Magic leaves no netlist" 0 bash -c "PATH='$W/killbin':\$PATH '$SAK' -m 3 -w '$W/kill' '$D/$CELL.gds' > '$W/kill.out' 2>&1; [ \$? -eq 1 ] && grep -q 'No PEX netlist produced' '$W/kill.out' && [ ! -f '$W/kill/$CELL.pex.spice' ]"
 # the capacitor cell itself as the top cell is flattened as before
 check "cmos5l: capacitor cell as the top cell" 0 "$SAK" -w "$W/mom/top" "$D/cap_cmomf_UHRM2R.mag"
 check "cmos5l: top cell gives its coupling"    0 grep -q '^C0 c1 c2 ' "$W/mom/top/cap_cmomf_UHRM2R.pex.spice"
 check "cmos5l: -s 0 MoM capacitor mom.mag"      0 "$SAK" -s 0 -w "$W/mom" "$D/mom.mag"
 check "cmos5l: -s 0 keeps the capacitor cell"   0 bash -c "grep -q '^X0 .* cap_cmomf ' '$W/mom/mom.pex.spice' && grep -qi '^\.subckt cap_cmomf_' '$W/mom/mom.pex.spice' && ! grep -qi '^\.subckt mom ' '$W/mom/mom.pex.spice' && [ \$(grep -ci '^\.ends' '$W/mom/mom.pex.spice') -eq 1 ]"
+# the KLayout PCell of test 23 (momkl.gds), which Magic 8.3.720 extracts through SG13_dev::cap_cmomi_extract, stays a subcircuit in every mode as well
+for m in 1 2 3; do
+    check "cmos5l: -m $m KLayout PCell momkl.gds"   0 "$SAK" -m $m -w "$W/mom/kl$m" "$D/momkl.gds"
+    check "cmos5l: -m $m keeps the cap_cmomi"       0 bash -c "grep -q '^X0 c1 c2 cap_cmomi ' '$W/mom/kl$m/momkl.pex.spice' && grep -q '^\.subckt cap_cmomi[\$]0 c1 c2\$' '$W/mom/kl$m/momkl.pex.spice' && awk '\$NF == \"cap_cmomi\$0\" { n++; if (\$2 != \"PLUS\" || \$3 != \"MINUS\") bad = 1 } END { exit (n == 1 && !bad) ? 0 : 1 }' '$W/mom/kl$m/momkl.pex.spice'"
+done
 
 # ============================================================================
 # gf180mcuD
@@ -486,7 +482,7 @@ check "kpex gf180: SUB tied to VSS"           0 bash -c "grep -q 'created by KPE
 check "kpex gf180: -m 3 full-RC"              0 "$SAK" -k -m 3 -w "$W" "$D/$CELL.gds"
 check "kpex gf180: full-RC netlist written"   0 bash -c "grep -q 'created by KPEX' '$W/$CELL.pex.spice' && head -1 '$W/$CELL.pex.spice' | grep -q -- '--mode RC --reduce ticer'"
 
-# the sky130A inverter names its ground VGND, so the default -g VSS keeps the port sky130_gnd
+# The top-level well labels name the bulk ports, so -g must leave them separate from the supply rails.
 # shellcheck source=/dev/null
 source sak-pdk-script.sh sky130A > /dev/null 2>&1
 D=$DIR/sky130A
@@ -494,9 +490,11 @@ CELL=sky130_fd_sc_hd__inv_1
 W=$WORKDIR/kpex_sky130
 mkdir -p "$W"
 check "kpex sky130: default (C-coupled) GDS"  0 "$SAK" -k -w "$W" "$D/$CELL.gds"
-check "kpex sky130: no VSS, sky130_gnd kept"  0 bash -c "grep -qi '^\.subckt $CELL .*sky130_gnd' '$W/$CELL.pex.spice'"
+check "kpex sky130: inverter ports"            0 grep -q "^\.SUBCKT $CELL A VGND VNB VPB VPWR Y$" "$W/$CELL.pex.spice"
+check "kpex sky130: NMOS bulk on VNB"         0 grep -q '^X.* VNB sky130_fd_pr__nfet_' "$W/$CELL.pex.spice"
+check "kpex sky130: PMOS bulk on VPB"         0 grep -q '^X.* VPB sky130_fd_pr__pfet_' "$W/$CELL.pex.spice"
 check "kpex sky130: -m 3 -g VGND"             0 "$SAK" -k -m 3 -g VGND -w "$W" "$D/$CELL.gds"
-check "kpex sky130: sky130_gnd tied to VGND"  0 bash -c "grep -q 'created by KPEX' '$W/$CELL.pex.spice' && ! grep -v '^\*' '$W/$CELL.pex.spice' | grep -q 'sky130_gnd'"
+check "kpex sky130: -g VGND keeps VNB"        0 grep -q "^\.SUBCKT $CELL A VGND VNB VPB VPWR Y$" "$W/$CELL.pex.spice"
 check "kpex sky130: inverter without -u"      0 bash -c "'$SAK' -k -w '$W' '$D/$CELL.gds' > /dev/null && tail -n +2 '$W/$CELL.pex.spice' > '$W/no_u_body.spice'"
 check "kpex sky130: -u on the inverter, no warning" 0 bash -c "'$SAK' -k -u -w '$W' '$D/$CELL.gds' > '$W/u.out' && ! grep -q '^\[WARNING\] kpex kept' '$W/u.out'"
 check "kpex sky130: -u leaves mapped devices" 0 bash -c "head -1 '$W/$CELL.pex.spice' | grep -q -- '--blackbox y --unmapped-devices keep)$' && tail -n +2 '$W/$CELL.pex.spice' | grep -v '^\*' | cmp -s - <(grep -v '^\*' '$W/no_u_body.spice')"
@@ -512,6 +510,11 @@ check "kpex sky130: photodiode -u -m 1"       0 "$SAK" -k -u -m 1 -w "$W" "$D/$P
 check "kpex sky130: -u -m 1 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice'"
 check "kpex sky130: photodiode -u -m 3"       0 "$SAK" -k -u -m 3 -w "$W" "$D/$PD.gds"
 check "kpex sky130: -u -m 3 keeps it"         0 bash -c "grep -q '^D.*sky130_fd_pr__photodiode' '$W/$PD.pex.spice' && head -1 '$W/$PD.pex.spice' | grep -q -- '--mode RC --reduce ticer --blackbox y --unmapped-devices keep)$'"
+# The photodiode has no well label or VSS port. Only an explicit tie removes sky130_gnd.
+check "kpex sky130: no VSS, sky130_gnd kept"  0 grep -q "^\.SUBCKT $PD A C sky130_gnd$" "$W/$PD.pex.spice"
+check "kpex sky130: photodiode -g A"          0 "$SAK" -k -u -m 3 -g A -w "$W" "$D/$PD.gds"
+check "kpex sky130: sky130_gnd tied to A"     0 bash -c "head -1 '$W/$PD.pex.spice' | grep -q 'substrate port sky130_gnd tied to A)$' && grep -q '^\.SUBCKT $PD A C$' '$W/$PD.pex.spice' && ! grep -v '^\*' '$W/$PD.pex.spice' | grep -qw sky130_gnd"
+check "kpex sky130: C now couples to A"       0 grep -Eq '^C[^ ]* (A C|C A) ' "$W/$PD.pex.spice"
 check "kpex sky130: -u leaves no run dir"     0 bash -c "! ls -d '$W'/.pextmp_kpex_* 2>/dev/null"
 
 # ============================================================================
@@ -522,6 +525,6 @@ if [ "$FAIL" -ne 0 ]; then
     echo "[ERROR] Test <sak-pex.sh regression> FAILED! $PASS passed, $FAIL failed. Check the log file $LOG for details."
     exit 1
 else
-    echo "[INFO] Test <sak-pex.sh regression> passed ($PASS checks, $KNOWN known issue(s))."
+    echo "[INFO] Test <sak-pex.sh regression> passed ($PASS checks)."
     exit 0
 fi

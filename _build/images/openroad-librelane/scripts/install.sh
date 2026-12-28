@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -40,10 +40,6 @@ git clone --filter=blob:none --no-checkout "${OPENROAD_LIBRELANE_REPO_URL}" "${O
 cd "${OPENROAD_LIBRELANE_NAME}" || exit 1
 git checkout "${OPENROAD_LIBRELANE_REPO_COMMIT}"
 git submodule update --init --recursive --filter=blob:none
-
-# Keep the end point of rerouted wires with a non-default rule. Backport of
-# The-OpenROAD-Project/OpenROAD#12106, drop once the pinned tag contains it.
-git apply /images/openroad-librelane/patches/drt-variable-wire-end.patch
 
 # FindSWIG tries the name swig4.0 before swig and would pick /usr/bin/swig4.0
 cmake -B build \
