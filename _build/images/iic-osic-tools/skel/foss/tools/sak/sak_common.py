@@ -23,6 +23,7 @@
 
 """Options, PDK and layout lookup, tool runs and verdict output of the SAK DRC, LVS and PEX commands."""
 
+import contextlib
 import glob
 import gzip
 import json
@@ -103,6 +104,16 @@ def option_error(code: int, message: str) -> NoReturn:
     raise SakError(code, message, message)
 
 
+@contextlib.contextmanager
+def os_errors(code: int):
+    """Decorator for run(): an OSError (an unwritable result directory, a tool that cannot start) becomes a SakError with ``code``."""
+    try:
+        yield
+    except OSError as exc:
+        print(f"[ERROR] {exc}")
+        raise SakError(code, str(exc), str(exc)) from exc
+
+
 class JsonResult:
     """The one JSON object of a --json run, on the stdout the command was started with.
 
@@ -172,6 +183,17 @@ def finish_check(result: Result, as_json: JsonResult | None, no_result: int, goo
     return (0 if result.clean else 1), reason
 
 
+def open_std_streams() -> None:
+    """Open /dev/null in place of a closed stdin, stdout or stderr (2>&-), else the next opened file takes its number and gets the messages."""
+    for fd, name in enumerate(("stdin", "stdout", "stderr")):
+        try:
+            os.fstat(fd)
+        except OSError:
+            # the lowest free number, which is fd
+            os.set_inheritable(os.open(os.devnull, os.O_RDWR), True)
+            setattr(sys, name, open(fd, "w" if fd else "r", encoding="utf-8", closefd=False))  # pylint: disable=consider-using-with
+
+
 def run_command(tool: str, usage: str, run: Callable, finish: Callable, crash_code: int, json_reasons: dict[int, str] | None = None) -> NoReturn:
     """Run a command with the arguments of the process, and end the process with its exit code.
 
@@ -183,6 +205,7 @@ def run_command(tool: str, usage: str, run: Callable, finish: Callable, crash_co
     prog = os.environ.pop("SAK_PROG", "") or sys.argv[0]
     # as in a shell: a closed pipe (| head) ends the command quietly
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    open_std_streams()
     for stream in (sys.stdout, sys.stderr):
         # line by line, so that the messages keep their order with those of the tools
         stream.reconfigure(line_buffering=True, errors="surrogateescape")
@@ -207,10 +230,15 @@ def run_command(tool: str, usage: str, run: Callable, finish: Callable, crash_co
         code = 130
     except Exception as exc:  # pylint: disable=broad-except
         code, reason = crash_code, f"unexpected {type(exc).__name__}: {exc}"
-        print(f"[ERROR] {reason}")
+        # the messages themselves may be what fails (a full disk)
+        with contextlib.suppress(OSError):
+            print(f"[ERROR] {reason}")
     if result and not result.done:
         result.print_error(code, reason)
-    sys.stdout.flush()
+    try:
+        sys.stdout.flush()
+    except OSError:
+        code = crash_code
     sys.exit(code)
 
 
@@ -382,6 +410,14 @@ def need_tools(code: int, *tools: tuple[str, str]) -> None:
             error(code, f"{name} could not be found!")
 
 
+def result_dir(value: str) -> str:
+    """The result directory given with -w."""
+    if not value:
+        # an unset variable in a script, whose results would land in the current directory
+        option_error(ERR_NO_PARAM, "Option --workdir (-w) needs a directory, got an empty name")
+    return os.path.realpath(value)
+
+
 def current_dir() -> str:
     """The current directory as the shell names it, with the symlinks the user went through."""
     pwd = os.environ.get("PWD", "")
@@ -407,48 +443,44 @@ def decompress(source: str, target: str, code: int) -> str:
     return target
 
 
-# the characters between [ and ] of a glob pattern, a "]" right behind the "[" belongs to them
-GLOB_SET = re.compile(r"((?:\\.|[^\\])(?:\\.|[^\\\]])*)\]", flags=re.S)
-
-
 def glob_match(pattern: str, text: str) -> bool:
-    """True if ``text`` matches the glob ``pattern`` as Magic and the shell read it.
+    """True if ``text`` matches the glob ``pattern`` as Magic reads it, a port of Match() in its utils/match.c.
 
-    fnmatch does not do: there a backslash is no escape character.
+    fnmatch does not do: Magic takes a backslash as escape character, but not between [ and ], and a range also backwards ([z-a]).
     """
-    out, i = "", 0
-    while i < len(pattern):
-        char = pattern[i]
-        i += 1
+    p = t = 0
+    while p < len(pattern):
+        char = pattern[p]
         if char == "*":
-            out += ".*"
-        elif char == "?":
-            out += "."
-        elif char == "\\" and i < len(pattern):
-            out += re.escape(pattern[i])
-            i += 1
-        elif char == "[" and (m := GLOB_SET.match(pattern, i)):
-            out += _glob_set(m.group(1))
-            i = m.end()
-        else:
-            out += re.escape(char)
-    return re.fullmatch(out, text, flags=re.S) is not None
-
-
-def _glob_set(chars: str) -> str:
-    """The regular expression for the characters and ranges between [ and ]."""
-    items, i = [], 0
-    while i < len(chars):
-        if chars[i] == "\\" and i + 1 < len(chars):
-            i += 1
-        low = high = chars[i]
-        if i + 2 < len(chars) and chars[i + 1] == "-":
-            high = chars[i + 2]
-            i += 2
-        if low <= high:
-            items.append(f"{re.escape(low)}-{re.escape(high)}")
-        i += 1
-    return f"[{''.join(items)}]" if items else r"(?!)"
+            rest = pattern[p + 1:]
+            return not rest or any(glob_match(rest, text[i:]) for i in range(t, len(text)))
+        if t == len(text):
+            return False
+        if char == "[":
+            p += 1
+            while True:
+                if p == len(pattern) or pattern[p] == "]":
+                    return False
+                if pattern[p] == text[t]:
+                    break
+                if pattern[p + 1:p + 2] == "-":
+                    if p + 2 == len(pattern):
+                        return False
+                    low, high = sorted((pattern[p], pattern[p + 2]))
+                    if low <= text[t] <= high:
+                        break
+                    p += 2
+                p += 1
+            end = pattern.find("]", p)
+            p = end if end >= 0 else len(pattern)
+        elif char != "?":
+            if char == "\\":
+                p += 1
+            if pattern[p:p + 1] != text[t]:
+                return False
+        p += 1
+        t += 1
+    return t == len(text)
 
 
 # ========================================================================
@@ -490,6 +522,15 @@ def read_text(path: str) -> str:
         return ""
 
 
+def count_text(needle: str, *paths: str) -> int:
+    """How often ``needle``, a text within one line, occurs in the files. Reads by line, since the reports of a chip can take hundreds of MB."""
+    count = 0
+    for path in paths:
+        with contextlib.suppress(OSError), open(path, "rb") as fh:
+            count += sum(line.count(needle.encode()) for line in fh)
+    return count
+
+
 def write_text(path: str, text: str) -> None:
     """Write a text file."""
     with open(path, "w", **TEXT) as fh:
@@ -513,6 +554,23 @@ def has_line(text: str, pattern: str) -> bool:
 def shell_status(returncode: int) -> int:
     """The exit code as the shell gives it, 128 + n for signal n."""
     return 128 - returncode if returncode < 0 else returncode
+
+
+def terminate(proc: subprocess.Popen) -> None:
+    """Terminate a tool and the processes it started, e.g. the KLayout runs of run_drc.py, which would go on without it."""
+    children: dict[int, list[int]] = {}
+    for path in glob.glob("/proc/[0-9]*/stat"):
+        # <pid> (<name>) <state> <parent pid> ..., the name can hold blanks and parentheses
+        stat = read_text(path)
+        if ")" in stat:
+            children.setdefault(int(stat.rpartition(")")[2].split()[1]), []).append(int(stat.split()[0]))
+    below = list(children.get(proc.pid, []))
+    for pid in below:
+        below += children.get(pid, [])
+    proc.terminate()
+    for pid in below:
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
 
 
 class Jobs:
@@ -555,7 +613,7 @@ class Jobs:
                     print(chunk.decode("utf-8", "replace"), end="", flush=True)
                 return shell_status(proc.wait())
             except KeyboardInterrupt:
-                proc.terminate()
+                terminate(proc)
                 raise
 
     def start(self, func: Callable, *args) -> None:
@@ -604,7 +662,7 @@ class Jobs:
         with self._lock:
             self._stopped = True
             for proc in self._running:
-                proc.terminate()
+                terminate(proc)
 
 
 def log_exit_status(log: str, status: int) -> None:

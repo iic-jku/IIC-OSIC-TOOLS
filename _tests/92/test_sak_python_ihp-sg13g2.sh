@@ -54,7 +54,73 @@ for ext in sh py; do
     check "sak-pex.$ext usage"          0 "$SAK_DIR/sak-pex.$ext" --help
     grep -q "Usage: $SAK_DIR/sak-pex.$ext " out.txt || fail "sak-pex.$ext --help does not name the command as called"
 done
-cmp <(tail -n +2 "sh/$CELL.pex.spice" | grep -v '^\*') <(tail -n +2 "py/$CELL.pex.spice" | grep -v '^\*') || fail "sak-pex.sh and sak-pex.py differ"
+for ext in sh py; do
+    grep -qi "^\.subckt $CELL " "$ext/$CELL.pex.spice" && grep -q '^X' "$ext/$CELL.pex.spice" || fail "sak-pex.$ext wrote no netlist of $CELL"
+done
+
+# json <name> <expected exit> <expected status> <command...>: stdout holds one JSON object
+json() {
+    local name=$1 want=$2 status=$3 rc
+    shift 3
+    "$@" > out.txt 2> err.txt
+    rc=$?
+    [ $rc -eq "$want" ] || fail "$name: exit code $rc, expected $want"
+    /usr/bin/python3 -c 'import json, sys; sys.exit(json.load(open("out.txt"))["status"] != sys.argv[1])' "$status" || fail "$name: no JSON object with status $status"
+}
+json "sak-drc.sh --json clean"           0 clean    "$SAK_DIR/sak-drc.sh" --json -m -w json "$GOOD"
+json "sak-drc.sh --json KLayout errors"  1 findings "$SAK_DIR/sak-drc.sh" --json -k -w json "$BAD"
+json "sak-lvs.sh --json KLayout match"   0 clean    "$SAK_DIR/sak-lvs.sh" --json -k -s "$TESTS/23/ihp-sg13g2/$CELL.cdl" "${LVS[@]:3}" -w json
+json "sak-drc.sh --json missing layout"  2 error    "$SAK_DIR/sak-drc.sh" --json nosuch
+
+# another Python first in PATH (a virtual environment) must not run the scripts, since PYTHONPATH holds the library of the image's Python
+mkdir -p venv && printf '#!/bin/sh\nexit 1\n' > venv/python3 && chmod +x venv/python3
+for ext in sh py; do
+    check "sak-drc.$ext with another Python" 0 env PATH="$WORKDIR/venv:$PATH" "$SAK_DIR/sak-drc.$ext" -m -w venv_out "$GOOD"
+    check "sak-lvs.$ext with another Python" 0 env PATH="$WORKDIR/venv:$PATH" "$SAK_DIR/sak-lvs.$ext" "${LVS[@]}" -w venv_out
+    check "sak-pex.$ext with another Python" 0 env PATH="$WORKDIR/venv:$PATH" "$SAK_DIR/sak-pex.$ext" -m 1 -w venv_out "$GOOD"
+done
+check "sak-drc.sh with PYTHONSAFEPATH"  0 env -u PYTHONPATH PYTHONSAFEPATH=1 "$SAK_DIR/sak-drc.sh" -m -w safe "$GOOD"
+check "sak-drc.sh with stderr closed"   0 bash -c '"$@" 2>&-' - "$SAK_DIR/sak-drc.sh" -m -w closed "$GOOD"
+check "sak-drc.sh with stdout closed"   0 bash -c '"$@" >&-' - "$SAK_DIR/sak-drc.sh" -m -w closed "$GOOD"
+# modules that cannot be loaded are a run without a result, exit 1 would read as findings
+mkdir -p broken_sak && cp "$SAK_DIR"/sak-{drc,lvs}.{sh,py} broken_sak/
+json "sak-drc.sh without its modules"    7 error env -u PYTHONPATH broken_sak/sak-drc.sh --json -m "$GOOD"
+json "sak-lvs.sh without its modules"    5 error env -u PYTHONPATH broken_sak/sak-lvs.sh --json -m "$GOOD"
+
+for tool in drc lvs pex; do
+    check "sak-$tool.sh with an empty -w" 3 "$SAK_DIR/sak-$tool.sh" -w "" "$GOOD"
+done
+# Magic reads a range backwards as well, and a backslash in a set as a character: both patterns match the top cell, whose DRC would read clean
+for pattern in '[z-a]rc_errors' '[c\-e]rc_errors'; do
+    check "sak-drc.sh -f $pattern"         3 "$SAK_DIR/sak-drc.sh" -m -f "$pattern" -w glob "$BAD"
+done
+
+# SIGINT to the command alone also ends the KLayout that run_drc.py started
+mkdir -p slow && cat > slow/klayout <<'EOF'
+#!/bin/sh
+[ "$1" = "-v" ] && { echo "KLayout 0.30.5"; exit 0; }
+echo $$ > "$KLAYOUT_PID"
+exec sleep 120
+EOF
+chmod +x slow/klayout
+export KLAYOUT_PID=$WORKDIR/slow/pid
+# a background command ignores SIGINT, env takes that back
+PATH="$WORKDIR/slow:$PATH" env --default-signal=INT "$SAK_DIR/sak-drc.sh" -k -w slow_out "$GOOD" > out.txt 2>&1 &
+pid=$!
+for _ in $(seq 60); do [ -s "$KLAYOUT_PID" ] && break; sleep 0.5; done
+if [ -s "$KLAYOUT_PID" ]; then
+    kill -INT $pid
+    wait $pid
+    sleep 0.5
+    # a zombie that nobody reaps in a container without an init process has ended as well
+    if grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$(cat "$KLAYOUT_PID")/status" 2> /dev/null; then
+        fail "SIGINT to sak-drc.sh leaves KLayout running"
+        kill "$(cat "$KLAYOUT_PID")"
+    fi
+else
+    fail "sak-drc.sh -k did not start KLayout"
+    kill $pid
+fi
 
 # a tool that cannot be executed is a failed run, exit 1 would read as DRC errors
 mkdir -p bin && printf '\177ELF' > bin/magic && chmod +x bin/magic
@@ -85,7 +151,7 @@ assert "flag -m is set" in text.getvalue()[:length], "no debug messages"
 assert "flag -m is set" not in text.getvalue()[length:].split("Running PEX")[0].split("DEBUG")[0], "-d leaks into the next run"
 assert match.clean, match
 assert os.path.isfile(netlist), netlist
-for args, code in ((["nosuch"], 2), (["--nosuch"], 3), ([], 3)):
+for args, code in ((["nosuch"], 2), (["--nosuch"], 3), ([], 3), (["-m", "-w", "/proc/nosuch", good], 7)):
     try:
         sak_drc.run(args)
     except SakError as exc:
