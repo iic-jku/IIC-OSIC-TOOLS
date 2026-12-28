@@ -127,6 +127,34 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export SHELL=/bin/bash
     export UVM_HOME="${TOOLS}/verilator/share/uvm"
 
+    # With a CPU quota (docker run --cpus), OpenMP and OpenBLAS still start one
+    # thread per visible CPU, which is much slower than one per CPU of the quota.
+    # Reads the limit of cgroup v2, or of v1, and changes nothing without one.
+    _iic_math_threads() {
+        local q='' period='' dir threads cpus
+        if [ -r /sys/fs/cgroup/cpu.max ]; then
+            IFS=' ' read -r q period 2>/dev/null < /sys/fs/cgroup/cpu.max || return 0
+        else
+            for dir in /sys/fs/cgroup/cpu /sys/fs/cgroup/cpu,cpuacct /sys/fs/cgroup/cpuacct,cpu; do
+                [ -r "$dir/cpu.cfs_quota_us" ] && [ -r "$dir/cpu.cfs_period_us" ] || continue
+                read -r q 2>/dev/null < "$dir/cpu.cfs_quota_us" || return 0
+                read -r period 2>/dev/null < "$dir/cpu.cfs_period_us" || return 0
+                break
+            done
+        fi
+        case "$q" in ''|0*|*[!0-9]*) return 0 ;; esac
+        case "$period" in ''|0*|*[!0-9]*) return 0 ;; esac
+        # Rounded up. nproc obeys OMP_NUM_THREADS, so ask it without.
+        threads=$(( (q - 1) / period + 1 ))
+        cpus=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc) || return 0
+        if [ "$threads" -gt 0 ] && [ "$threads" -lt "$cpus" ]; then
+            export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$threads}"
+            export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-$threads}"
+        fi
+    }
+    _iic_math_threads
+    unset -f _iic_math_threads
+
     # LibreLane's Odb steps run `openroad -python`, which only the CMake build
     # openroad-librelane supports. The librelane wrapper in $TOOLS/bin puts it
     # first on PATH, but `python3 -m librelane` and the Python API bypass the

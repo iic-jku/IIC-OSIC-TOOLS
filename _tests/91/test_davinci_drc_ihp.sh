@@ -12,7 +12,6 @@ fi
 # test output is kept out of the bind-mounted source tree (see run_integration_tests.sh)
 RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
-# not named ERROR, which sak-pdk-script.sh sets to 0
 FAILED=0
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CELLS=$DIR/../24
