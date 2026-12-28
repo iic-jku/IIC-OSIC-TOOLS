@@ -62,6 +62,9 @@ only_localhost() {
 "${FRESH[@]}" "$STARTUP" bash -c 'command -v klayout' > "$WORKDIR/command.log" 2>&1 || fail "A command without --skip does not run."
 "${FRESH[@]}" "$STARTUP" --unknown > "$WORKDIR/unknown.log" 2>&1 && fail "An unknown option is accepted."
 
+# start_enroot.sh passes both variables if IIC_OSIC_TOOLS_QUIET is set
+"${FRESH[@]}" IIC_OSIC_TOOLS_QUIET=1 IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER=1 "$STARTUP" --skip true > "$WORKDIR/quiet.log" 2>&1 || fail "The entrypoint stops with IIC_OSIC_TOOLS_QUIET and IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER."
+
 # /sys is mounted read-only, for root as well
 "${FRESH[@]}" HOME=/sys "$STARTUP" --vnc --wait > "$WORKDIR/home.log" 2>&1 && fail "VNC starts without a writable home."
 grep -q "home directory /sys is not writable" "$WORKDIR/home.log" || fail "No message about the unwritable home."

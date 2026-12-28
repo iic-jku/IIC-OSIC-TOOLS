@@ -20,7 +20,10 @@ if [ -n "${IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER}" ] && ! getent passwd "$USER_ID" >
     IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER=""
 fi
 if [ -n "${IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER}" ]; then
-    [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] nss_wrapper disabled via IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER."
+    # No `[ ... ] && echo` here: as the last command it would return 1 when quiet, and ui_startup.sh sources this file with `set -e`.
+    if [ -z "${IIC_OSIC_TOOLS_QUIET}" ]; then
+        echo "[INFO] nss_wrapper disabled via IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER."
+    fi
 elif [[ "$USER_ID" != "0" ]]; then
     if [ -z "${HOME}" ]; then
         echo "[ERROR] HOME is not set; cannot generate nss_wrapper passwd entry."
