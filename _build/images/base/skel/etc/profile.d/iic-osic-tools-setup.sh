@@ -88,9 +88,12 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export SAK=$TOOLS/sak
     # /usr/local/sbin is already part of the image's default PATH, so do not
     # prepend it again here (it would show up twice).
-    if ! _path_has "$PATH" "$TOOLS/bin"; then
-        export PATH=$TOOLS/bin:$SAK:$PATH
-    fi
+    # The tools have to come first. Distrobox puts the PATH of the host in front of
+    # the one of the image, and /usr/local/bin/librelane would hide the wrapper.
+    case "$PATH" in
+        "$TOOLS/bin:$SAK:"*) ;;
+        *) export PATH=$TOOLS/bin:$SAK:$PATH ;;
+    esac
 
     # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
     # entries appended below extend (rather than shadow) the system modules.

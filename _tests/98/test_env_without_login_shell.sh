@@ -109,6 +109,10 @@ P=/foss/pdks/sky130A
 [ "$OTHER" = "$P sky130_fd_sc_hd $P/libs.tech/ngspice /headless/.klayout:$P/libs.tech/klayout:$P/libs.tech/klayout/tech" ] \
     || fail "A login shell with PDK=sky130A keeps settings of the default PDK: $OTHER"
 
+# Distrobox puts the PATH of the host in front of the one of the image
+WRAPPER=$("${PLAIN[@]}" bash -c 'PATH=/usr/local/bin:/usr/bin:/bin:$PATH exec bash -lc "command -v librelane"')
+[ "$WRAPPER" = /foss/tools/bin/librelane ] || fail "With other directories first in PATH, a login shell finds $WRAPPER instead of the librelane wrapper."
+
 if [ "$DEBUG" = 1 ]; then
     tr '\0' '\n' < plain.env
 fi
