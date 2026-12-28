@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -53,16 +53,6 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
-# version-hold: librelane
-# librelane 3.1.0rc1 hangs Verilator.Lint when Yosys writes more than a pipe
-# buffer while it blackboxes the cell models (70 kB for ics55, test 59). Lift
-# the hold with a release that fixes librelane/librelane#1097.
-
-# version-hold: pyopus
-# The demos and docs below come from the doc-demo tarball of the installed
-# version, and fides.fe.uni-lj.si/pyopus/download/ has none for 0.17.1 yet
-# (404 on 2026-12-11, #532). Lift the hold once that folder is published.
-
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
@@ -74,52 +64,65 @@ pip3 install $PIP_FLAGS \
 	chipify==0.2.3 \
 	ciel==3.3.0 \
 	cocotb==2.1.0 \
+	cocotb-coverage==2.0 \
 	cocotbext-ams==0.1.0 \
+	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
 	fusesoc==2.4.7 \
-	gds2palace==0.15.0 \
+	gds2palace==0.18.0 \
 	gdsfactory==9.51.0 \
 	gdspy==1.6.13 \
 	jsonschema2md==1.7.0 \
-	kpex==0.15.0 \
+	kpex==0.17.0 \
 	kpex-plugin-elmer==0.3.1 \
-	kpex-plugin-gmsh==0.3.1 \
-	kpex-plugin-kqcircuits==0.4.0 \
-	kpex-plugin-palace==0.4.1 \
+	kpex-plugin-gmsh==0.4.1 \
+	kpex-plugin-kqcircuits==0.5.0 \
+	kpex-plugin-palace==0.5.1 \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
-	librelane==3.1.0.dev8 \
-	najaeda==0.8.5 \
-	prep-ic==0.2.2 \
+	librelane==3.1.1 \
+	najaeda==0.8.13 \
+	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
-	pyopus==0.17 \
+	pyopus==0.17.2 \
 	pyrtl==1.0.3 \
 	pyuvm==5.0.0 \
 	pyverilog==1.3.0 \
-	qutip==5.3.1 \
+	qutip==5.4.0 \
+	romgen==0.2.0 \
 	"schemdraw[svgmath]==0.23" \
 	scikit-rf==2.3.0 \
-	setupEM==0.24.0 \
+	setupEM==0.28.0 \
 	setuptools-git-versioning==3.2.2 \
-	siliconcompiler==0.39.1 \
+	siliconcompiler==0.39.2 \
 	snp2le==0.2.2 \
-	spicelib==1.6.4 \
+	spicelib==1.6.5 \
 	spyci==1.0.2 \
 	versiontag==1.2.0
 
-# The PyOPUS wheel holds neither the demos nor the HTML docs. Upstream publishes
-# both as a tarball per release.
+# The PyOPUS wheel holds neither the demos nor the HTML docs. Take the demos from
+# the source distribution and build the docs from it: upstream's doc-demo tarball
+# is not published for every release (none for 0.17.1 and 0.17.2). Sphinx and its
+# theme live in a throwaway venv, HOME keeps the caches of the imported packages
+# out of /headless.
 echo "[INFO] Installing PyOPUS demos and documentation"
 PYOPUS_VER=$(pip3 show pyopus | awk '/^Version:/{print $2}')
 [ -n "$PYOPUS_VER" ] || { echo "[ERROR] pyopus not installed"; exit 1; }
 PYOPUS_TMP=$(mktemp -d)
-wget --no-verbose --tries=5 -O "$PYOPUS_TMP/doc-demo.tar.gz" \
-	"https://fides.fe.uni-lj.si/pyopus/download/${PYOPUS_VER}/pyopus-${PYOPUS_VER}-doc-demo.tar.gz"
-tar xzf "$PYOPUS_TMP/doc-demo.tar.gz" -C "$PYOPUS_TMP" --strip-components=1 \
-	--no-same-owner --exclude=__pycache__
+wget --no-verbose --tries=5 -O "$PYOPUS_TMP/sdist.tar.gz" \
+	"https://files.pythonhosted.org/packages/source/p/pyopus/pyopus-${PYOPUS_VER}.tar.gz"
+mkdir "$PYOPUS_TMP/src"
+tar xzf "$PYOPUS_TMP/sdist.tar.gz" -C "$PYOPUS_TMP/src" --strip-components=1 --no-same-owner
+python3 -m venv --system-site-packages "$PYOPUS_TMP/venv"
+"$PYOPUS_TMP/venv/bin/pip" install sphinx sphinx_rtd_theme
+(
+	cd "$PYOPUS_TMP/src/docsrc"
+	HOME="$PYOPUS_TMP" LC_ALL=C PYOPUS_NOGUI=1 QT_QPA_PLATFORM=offscreen \
+		"$PYOPUS_TMP/venv/bin/python" -m sphinx -b html -d "$PYOPUS_TMP/doctrees" . "$PYOPUS_TMP/html"
+)
 mkdir -p "${TOOLS}/pyopus"
-mv "$PYOPUS_TMP/demo" "${TOOLS}/pyopus/demo"
-mv "$PYOPUS_TMP/docsrc/_build/html" "${TOOLS}/pyopus/doc"
+mv "$PYOPUS_TMP/src/demo" "${TOOLS}/pyopus/demo"
+mv "$PYOPUS_TMP/html" "${TOOLS}/pyopus/doc"
 chmod -R u=rwX,go=rX "${TOOLS}/pyopus"
 rm -rf "$PYOPUS_TMP"
 
@@ -147,11 +150,12 @@ patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelan
 python3 -m py_compile "$LIBRELANE_TOOLBOX"
 
 # librelane runs its Yosys scripts with plain python3 as soon as a pyosys
-# module is importable there, and pip installs a pyosys wheel as a dependency
-# of nl2bench (fault-dft). That wheel has no ghdl and slang plugins and is not
-# the Yosys built for the image, so make librelane prefer "yosys -y" (see the
-# patch header). Test 07 fails without this. Like the patch above, it stops
-# the build when a librelane bump changes the patched code.
+# module is importable there. A pyosys wheel has no ghdl and slang plugins and
+# is not the Yosys built for the image, so make librelane prefer "yosys -y"
+# (see the patch header). The wheel came in through nl2bench (fault-dft), which
+# is gone, so the patch now only guards against a package pulling it in again.
+# Like the patch above, it stops the build when a librelane bump changes the
+# patched code.
 echo "[INFO] Patching librelane to prefer the Yosys binary over the pyosys wheel"
 patch -p0 --batch -r - -d "$LIBRELANE_SITE" < /headless/scripts/patches/librelane-pyosys-prefer-yosys-binary.patch
 python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
@@ -241,17 +245,6 @@ python3 -m venv --system-site-packages /foss/tools/vlsirtools
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir --ignore-requires-python \
 	git+https://github.com/dan-fritchman/Hdl21
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir "protobuf>=6"
-
-# fault-dft 0.9.4 ships wheels for CPython 3.8 to 3.13 only (compiled Swift
-# parts, no sdist), so it cannot go into the system Python 3.14 of Ubuntu 26.04.
-# Keep it in its own venv: uv fetches a managed 3.12 interpreter into the tool
-# tree, where every user can read it. Drop this block once fault-dft publishes
-# a cp314 wheel (https://github.com/AUCOHL/Fault/issues/67).
-echo "[INFO] Installing Fault (fault-dft) in a Python 3.12 venv"
-UV=/foss/tools/uv/bin/uv
-UV_PYTHON_INSTALL_DIR=/foss/tools/fault-dft/python "$UV" venv --python 3.12 /foss/tools/fault-dft/venv
-# A PYTHONPATH of the system Python would break the 3.12 builds of the dependencies.
-env -u PYTHONPATH "$UV" pip install --no-cache --python /foss/tools/fault-dft/venv/bin/python fault-dft==0.9.4
 
 # Setup Qucs-S for IHP SG13G2
 echo "[INFO] Setting up Qucs-S for IHP SG13G2"

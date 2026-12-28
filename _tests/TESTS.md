@@ -75,7 +75,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 30       | xdg-mime defaults (every design file type resolves to its intended application, and covers all of sak-open.py)                  |
 | 31       | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) (DRC, LVS, PEX) with ihp-sg13cmos5l         |
 | 32       | [AMS chip template](https://github.com/iic-jku/ihp-sg13cmos5l-ams-chip-template) with ihp-sg13cmos5l                            |
-| 33       | FPGA place-and-route flows (an iCE40 and an ECP5 blinky through synthesis, place-and-route and bitstream packing)               |
+| 33       | FPGA place-and-route flows (an iCE40, ECP5, GateMate and Gowin blinky through synthesis, place-and-route and bitstream packing) |
 | 34       | KLayout GUI DRC/LVS run directory patch of both IHP PDKs (resolved against the layout file, `%top_cell%` placeholder)           |
 | 35       | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) PEX bench (Magic, kpex 2.5D) with all PDKs  |
 | 36       | VACASK model conversion of both IHP PDKs (corner sections and xschem symbol load, MOSCAP/MoM/svaricap/Schottky against ngspice) |
@@ -101,7 +101,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 56       | `sak-gds-info.py` reports layers, bounding box, cell tree and labels of a layout and rejects missing files and ambiguous top cells |
 | 57       | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children and flags lost jobs      |
 | 58       | `sak-render.py` keeps its default output, renders a `--bbox` region and reports files, region and scale with `--json`          |
-| 59       | LibreLane with ics55 (counter), KLayout DRC with `sak-drc -k`, KLayout LVS with `sak-lvs -k` that matches the design and rejects a changed connection |
+| 59       | LibreLane with ics55 (counter) with OpenRCX extraction, post-PnR STA and IR drop report, KLayout DRC with `sak-drc -k`, KLayout LVS with `sak-lvs -k` that matches the design and rejects a changed connection |
 | 60       | ASAP7 BSIM-CMG models in ngspice, Xyce and VACASK against the per-fin targets of the ASAP7 paper, xschem testbenches and the VACASK example |
 | 61       | KLayout LVS of the ASAP7 RVT standard cells against their CDL (known mismatches listed), a wrong fin count, and the DRC deck on INVx1 |
 | 62       | LibreLane example of ASAP7 (8-bit counter at 1 GHz) with KLayout LVS of the final GDS and a negative LVS check                  |
@@ -119,6 +119,19 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 74       | PyOPUS with VACASK and ihp-sg13g2: the Miller OTA demo in two corners on MPI workers (`mpi4py`), with `$DESIGNS` and the run dir in `PARALLEL_MIRRORED_STORAGE` |
 | 75       | `vacask` loads the OpenMP build of OpenBLAS and runs a transient with one thread, called from `PATH`, by its own path and with an empty environment, and a harmonic balance with one thread by default and two with `-b 2`, counted from `/proc` during the run |
 | 76       | EZ130 8T standard cells in `ihp-sg13g2` and `ihp-sg13cmos5l`: views present and links intact, each PDK with only the technology LEF of its own metal stack, OpenROAD reads technology LEF, cell LEF and Liberty |
-| 77       | TR-1um: `sak-pdk TR-1um`, an xschem inverter testbench of the PDK symbols netlisted and simulated with ngspice, KLayout DRC and LVS of standard cells, with a failing LVS against a netlist with a wrong device width and a DRC that has to report `M1.W1` for a narrow M1 strip, and `sak-drc.sh` and `sak-lvs.sh` (Magic refused, KLayout with `-k`, JSON results) |
+| 77       | TR-1um: `sak-pdk TR-1um`, an xschem inverter testbench of the PDK symbols netlisted and simulated with ngspice, KLayout DRC and LVS of standard cells, with a failing LVS against a netlist with a wrong device width and a DRC that has to report `M1.W1` for a narrow M1 strip, and `sak-drc.sh` and `sak-lvs.sh` (Magic refused, KLayout with `-k` on a netlist and a schematic, JSON results) |
 | 78       | KLayout initial technology of all PDKs: a new layout in the GUI gets the technology of the active PDK |
 | 79       | `nwell.6` of the installed `sky130A_mr.drc`: the repair of `install_ciel.sh` is in place, and a real violation is reported in a plain cell and not in the excluded IO cell |
+| 80       | `sak-verilog2sym.py` writes the xschem symbols of a netlist and of RTL, rejects changed symbols and unsupported ports, and the RTL symbol connects every bit to its port in `ngspice` with Icarus Verilog and Verilator |
+| 81       | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes ports that are open on purpose |
+| 82       | ngspice BSIM4 4.5 to 4.8: the STI stress mobility (SA, SB, `ku0`) survives the `mulu0` multiplier, guards `_build/images/ngspice/patches/bsim4-mulu0-stress.patch` |
+| 83       | OpenROAD flow scripts with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch and tie cells): RTL to GDS, OpenRCX rules of all five corners, antenna diode class, KLayout LVS and DRC |
+| 84       | ngspice `d_cosim` with Verilator passes every bit of input and output ports of 32, 33 and 64 bits, also with used heap memory, guards `cm-event-alloc-zero.patch` and `verilator-shim-64bit.patch` in `_build/images/ngspice/patches/` |
+| 85       | `sak-check-analog-nets.py` reports an analog net that reaches a standard cell or a gate primitive (also through an `assign`, a declaration with a value or a positional pin), was renamed, is tied to a constant, is left open or enters a module of the file, skips entries that name an instance, and passes nets between pads, macros and ports |
+| 86       | `sak-ihp-info-json.py` writes the die size, top cell, PDK commit and process of a chip into `info.json`, and refuses a layout without prBoundary, with shapes outside it or without a closed seal ring 32.2 um inside it, and placeholders, credentials and malformed options |
+| 87       | Container entrypoint on a shared network (enroot): two VNC sessions with their own display and ports, localhost-only listeners, the JupyterLab token, commands without `--skip` and the error for an unwritable home |
+| 88       | `romgen` builds a 64 x 8 ROM for `ihp-sg13g2` and `ihp-sg13cmos5l` with DRC, LVS, timing characterization and content check, and the content check of the finished layout rejects a changed binary file |
+| 89       | `sby` proves a correct property and finds the counterexample of a wrong one, with a VCD trace, with yices, bitwuzla and z3 (engine `smtbmc`) and rIC3 (engines `aiger` and `btor`) |
+| 90       | `cocotbext-axi` (AXI-Lite master and RAM) and `cocotb-coverage` (constrained random data and a cover point) in a `cocotb` test with Icarus Verilog |
+| 91       | DaVinci DRC (`sak-drc.sh -i`) finds the same violated rules as KLayout for `ihp-sg13g2` and `ihp-sg13cmos5l`, passes exactly the rule groups of each `-l` level and of `-R`, the rule values and `-j` to the deck (checked with a stub deck), and refuses a wrong top cell, a broken layout, a run whose verdict line is missing or disagrees with its exit code or markers, and other PDKs |
+| 92       | `sak-drc`, `sak-lvs` and `sak-pex` give the same result as `.sh` command, as `.py` command and imported into a Python program (several runs in one process, errors as `SakError`), and a run that fails to start its tool never reads as clean. Also the `--json` object, another Python first in `PATH`, closed output streams, an interrupted run and `-f` patterns that match the top cell |

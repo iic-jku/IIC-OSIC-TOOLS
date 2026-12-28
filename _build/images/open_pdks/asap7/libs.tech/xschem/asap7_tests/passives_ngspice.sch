@@ -1,5 +1,5 @@
 v {xschem version=3.4.8RC file_version=1.3
-* SPDX-FileCopyrightText: 2026 Harald Pretl
+* SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 * Johannes Kepler University, Department for Integrated Circuits
 * SPDX-License-Identifier: Apache-2.0
 }

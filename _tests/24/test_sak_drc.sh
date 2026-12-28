@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -45,6 +45,11 @@ fi
 
 PASS=0
 FAIL=0
+
+# a rule name ending in R (e.g. Pad.fR_M1, Pad.d1R) is a recommended rule. A report names every rule that ran, also one without a finding.
+REC='<name>[^<]*R(_[A-Za-z0-9]+)?</name>'
+# the other rule names of the given reports, one per line
+others() { cat "$@" 2>/dev/null | grep -o "<name>[^<]*</name>" | grep -v -E "$REC" | sort -u; }
 
 # All tests of the suite run in parallel and share one console, so a test may
 # only report its verdict there. Per-case results go into the log; set
@@ -156,6 +161,19 @@ check "ihp: -g finds known errors"         1 "$SAK" -g -w "$W/err" "$D/drc_error
 # chip-level density checks that a single standard cell fails by design)
 check "ihp: -k macro (default level)"      0 "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "ihp: klayout report written"        0 bash -c "ls '$W/$CELL.klayout.drc'/*.lyrdb > /dev/null 2>&1"
+check "ihp: macro checks Pad.fR_M1"        0 bash -c "grep -q -F '<name>Pad.fR_M1</name>' '$W/$CELL.klayout.drc'/*.lyrdb"
+# -R leaves out the recommended rules
+check "ihp: -k -R macro"                   0 "$SAK" -k -R -w "$W/rec" "$D/$CELL.gds"
+check "ihp: -R macro has no recommended"   0 bash -c "! find '$W/rec/$CELL.klayout.drc' -name '*.lyrdb' -exec grep -q -E '$REC' {} +"
+others "$W/$CELL.klayout.drc"/*.lyrdb > "$W/rules.macro"
+others "$W/rec/$CELL.klayout.drc"/*.lyrdb > "$W/rules.macro_R"
+check "ihp: -R keeps the other macro rules" 0 bash -c "[ -s '$W/rules.macro' ] && diff '$W/rules.macro' '$W/rules.macro_R'"
+# a pad cell that fails only recommended rules (Pad.fR_TM2 of the main deck, Pad.aR and Pad.bR of the extra rules and of Magic), so -R turns the KLayout verdict
+check "ihp: -k pad fails Pad.fR"           1 "$SAK" -k -w "$W/pad" "$D/pad_recommended.gds"
+check "ihp: -k -R pad is clean"            0 "$SAK" -k -R -w "$W/pad_R" "$D/pad_recommended.gds"
+check "ihp: -g pad is clean"               0 "$SAK" -g -w "$W/pad" "$D/pad_recommended.gds"
+check "ihp: -m -R pad keeps Pad.bR"        1 "$SAK" -m -R -w "$W/pad_R" "$D/pad_recommended.gds"
+check "ihp: Magic reports Pad.bR"          0 grep -q -F "(Pad.bR)" "$W/pad_R/pad_recommended.magic.drc/pad_recommended.magic.drc.rpt"
 check "ihp: -k -l precheck"                0 "$SAK" -k -l precheck -w "$W" "$D/$CELL.gds"
 check "ihp: -k -l regular reports density" 1 "$SAK" -k -l regular -w "$W" "$D/$CELL.gds"
 check "ihp: -k GDS.GZ"                     0 "$SAK" -k -w "$W/gz" "$W/gz/$CELL.gds.gz"
@@ -164,6 +182,17 @@ check "ihp: -b runs both engines"          0 "$SAK" -b -w "$W" "$D/$CELL.gds"
 # KLayout process limit: -j 1 runs the four regular parts (main, extra rules, density, antenna) one after another, each with its own report. Above -j 4 the rule deck is split into one process per rule table.
 check "ihp: -k -l regular -j 1 density"    1 "$SAK" -k -l regular -j 1 -w "$W/j1" "$D/$CELL.gds"
 check "ihp: -j 1 ran every regular part"   0 bash -c "for p in . maximal density antenna; do ls '$W/j1/$CELL.klayout.drc'/\$p/*.lyrdb > /dev/null 2>&1 || exit 1; done"
+check "ihp: -j 1 main checks Pad.fR_M1"    0 bash -c "grep -q -F '<name>Pad.fR_M1</name>' '$W/j1/$CELL.klayout.drc'/*.lyrdb"
+check "ihp: -j 1 extra rules check Pad.d1R" 0 bash -c "grep -q -F '<name>Pad.d1R</name>' '$W/j1/$CELL.klayout.drc/maximal'/*.lyrdb"
+# -R reaches every part, the extra-rules deck included
+check "ihp: -k -l regular -j 1 -R density" 1 "$SAK" -k -l regular -j 1 -R -w "$W/j1R" "$D/$CELL.gds"
+check "ihp: -j 1 -R ran every regular part" 0 bash -c "for p in . maximal density antenna; do ls '$W/j1R/$CELL.klayout.drc'/\$p/*.lyrdb > /dev/null 2>&1 || exit 1; done"
+check "ihp: -j 1 -R has no recommended"    0 bash -c "! find '$W/j1R/$CELL.klayout.drc' -name '*.lyrdb' -exec grep -q -E '$REC' {} +"
+for p in . maximal density antenna; do
+    others "$W/j1/$CELL.klayout.drc/$p"/*.lyrdb > "$W/rules.j1.${p#.}"
+    others "$W/j1R/$CELL.klayout.drc/$p"/*.lyrdb > "$W/rules.j1R.${p#.}"
+done
+check "ihp: -j 1 -R keeps the other rules" 0 bash -c "for p in '' maximal density antenna; do [ -s '$W/rules.j1.'\$p ] && diff '$W/rules.j1.'\$p '$W/rules.j1R.'\$p || exit 1; done"
 check "ihp: -k -j 8 splits the tables"     0 "$SAK" -k -j 8 -w "$W/j8" "$D/$CELL.gds"
 
 # valid gdscheck runs (macro runs the core suite and is clean, the precheck and
@@ -257,6 +286,35 @@ check "guard: magic not in PATH"           4 env PATH=/usr/bin:/bin "$SAK" -m -w
 check "guard: klayout not in PATH"         4 env PATH=/usr/bin:/bin "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w "$W" "$D/$CELL.gds"
 
+# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+SHORT=$(env PDK= "$SAK" -d -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
+check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
+check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
+check "long options: mixed DRC run"        0 "$SAK" -c --engine=klayout --level precheck -w "$W" "$D/$CELL.gds"
+# --engine has no letter of its own. With the tools missing in PATH, the message names the first tool of the selected engine, which must be the one of the engine letter.
+for pair in -m:magic -k:klayout -g:gdscheck -i:davinci; do
+    SHORT=$(env PATH=/usr/bin:/bin "$SAK" "${pair%%:*}" -w "$W" "$D/$CELL.gds" 2>&1)
+    LONG=$(env PATH=/usr/bin:/bin "$SAK" --engine "${pair#*:}" -w "$W" "$D/$CELL.gds" 2>&1)
+    check "long options: --engine ${pair#*:} is ${pair%%:*}" 0 [ "$SHORT" = "$LONG" ]
+done
+# both engines: with stand-ins for the tools of Magic, KLayout is the missing one
+mkdir -p "$W/fake"
+for tool in magic; do printf '#!/bin/sh\nexit 0\n' > "$W/fake/$tool"; chmod +x "$W/fake/$tool"; done
+for engine in magic,klayout klayout,magic; do
+    check "long options: --engine $engine needs KLayout too" 0 bash -c "env PATH='$W/fake':/usr/bin:/bin '$SAK' --engine $engine -w '$W' '$D/$CELL.gds' 2>&1 | grep -qi klayout"
+done
+check "long options: --help"                    0 "$SAK" --help
+check "guard: unknown long option"         3 "$SAK" --no-such-option x
+check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
+check "guard: long option without value"   3 "$SAK" --workdir
+check "guard: value for a long flag"       3 "$SAK" --debug=1 x
+check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: letter then a dash"           3 "$SAK" -d-debug x
+check "guard: --engine without value"      3 "$SAK" --engine
+check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
 # code 3 of a run that left rules unchecked for lack of memory, gdscheck 0.1,
 # which exits 0 even on violations, a PDK it has no rules for (it has them for
@@ -285,6 +343,9 @@ check "ihp: -g -j 3 run"                   0 env PATH="$STUB:$PATH" STUB_ARGS="$
 check "ihp: -j 3 gives gdscheck 3 threads" 0 grep -q -w -e "--threads 3" "$W/stub/args_j3"
 check "ihp: -g run without -j"             0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_default" "$SAK" -g -w "$W/stub" "$D/$CELL.gds"
 check "ihp: gdscheck counts its threads"   0 grep -q -w -e "--threads 0" "$W/stub/args_default"
+# no gdscheck level suite holds the recommended rules, so -R keeps the suite
+check "ihp: -g -R -l regular run"          0 env PATH="$STUB:$PATH" STUB_ARGS="$W/stub/args_R" "$SAK" -g -R -l regular -w "$W/stub" "$D/$CELL.gds"
+check "ihp: -R keeps the main suite"       0 grep -q -w -e "--suite main" "$W/stub/args_R"
 
 # ============================================================================
 # ihp-sg13cmos5l
@@ -300,6 +361,12 @@ mkdir -p "$W"
 
 check "cmos5l: -m GDS"                     0 "$SAK" -m -w "$W" "$D/$CELL.gds"
 check "cmos5l: -k macro (default level)"   0 "$SAK" -k -w "$W" "$D/$CELL.gds"
+check "cmos5l: macro checks Pad.fR_M1"     0 bash -c "grep -q -F '<name>Pad.fR_M1</name>' '$W/$CELL.klayout.drc'/*.lyrdb"
+check "cmos5l: -k -R macro"                0 "$SAK" -k -R -w "$W/rec" "$D/$CELL.gds"
+check "cmos5l: -R macro has no recommended" 0 bash -c "! find '$W/rec/$CELL.klayout.drc' -name '*.lyrdb' -exec grep -q -E '$REC' {} +"
+# the pad cell of ihp-sg13g2 on TopMetal1, since ihp-sg13cmos5l has no TopMetal2
+check "cmos5l: -k pad fails Pad.fR"        1 "$SAK" -k -w "$W/pad" "$D/pad_recommended.gds"
+check "cmos5l: -k -R pad is clean"         0 "$SAK" -k -R -w "$W/pad_R" "$D/pad_recommended.gds"
 check "cmos5l: -k -l precheck"             0 "$SAK" -k -l precheck -w "$W" "$D/$CELL.gds"
 check "cmos5l: -k -l regular density"      1 "$SAK" -k -l regular -w "$W" "$D/$CELL.gds"
 check "cmos5l: -b runs both engines"       0 "$SAK" -b -w "$W" "$D/$CELL.gds"
@@ -381,6 +448,8 @@ check "sky130: -k -l regular"              0 "$SAK" -k -l regular -w "$W/reg" "$
 check "sky130: regular adds density"       0 bash -c "[ -f '$W/reg/$CELL.klayout.drc.density.xml' ]"
 check "sky130: -b combines the verdicts"   1 "$SAK" -b -w "$W" "$D/$CELL.gds"
 check "sky130: -k -l regular -j 1"         0 "$SAK" -k -l regular -j 1 -w "$W/reg1" "$D/$CELL.gds"
+# the sky130 decks have no recommended rules, -R changes nothing
+check "sky130: -k -l regular -R"           0 "$SAK" -k -l regular -R -w "$W/regR" "$D/$CELL.gds"
 # the pin check exits non-zero when it finds something, that is a finding (exit 1), not a failed run (exit 7)
 check "sky130: -k reports a pin finding"   1 "$SAK" -k -w "$W/pin" "$D/sky130_pin_without_drawing.gds"
 check "sky130: -g reports tap errors"      1 "$SAK" -g -w "$W" "$D/$CELL.gds"

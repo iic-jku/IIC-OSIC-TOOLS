@@ -4,10 +4,58 @@ This document summarizes the most important changes of the individual releases o
 
 ## 2027.01
 
+* [Adding] `sak-verilog2sym.py`, which writes the xschem symbol of a digital macro from its Verilog ports and checks an existing one against them: the symbol of the hardened netlist (pins bound by `sim_pinname` for `sak-pin-reorder.py`) and, with `--rtl`, the symbol that simulates the RTL in `ngspice` through `d_cosim`
+* [Adding] `sak-check-pex-ports.py`, which fails an extracted netlist with a port that lost its devices (not every lost net, see `-h`) or without any circuit
+* [Adding] `sak-check-analog-nets.py`, which fails a flat gate-level netlist whose analog nets (`RSZ_DONT_TOUCH_LIST` and `RSZ_DONT_TOUCH_RX` of a LibreLane configuration, or named) reach a standard cell or a gate primitive, were renamed by synthesis, are tied to a constant or left open, or enter a module it does not follow
+* [Adding] `sak-ihp-info-json.py`, which writes the `doc/info.json` of an IHP Open-Silicon MPW design, with the die size, top cell, PDK commit and process read from the layout and the container instead of the placeholders of `gen_structure.py`, and refuses a layout whose seal ring is not a closed ring 32.2 um inside the die, as well as placeholder values
+* [Adding] an OpenROAD-flow-scripts platform and OpenRCX rules for `ics55`: set `PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and `PLATFORM = ics55` (see `$PDK_ROOT/ics55/README.md`)
+* [Adding] `start_enroot.sh`, which starts the shell, X11, VNC and JupyterLab modes with [enroot](https://github.com/NVIDIA/enroot), without Docker or Podman (see README section 5.3)
+* [Adding] the container variables `IIC_OSIC_TOOLS_LOCALHOST_ONLY`, which binds VNC, noVNC and JupyterLab to localhost, and `JUPYTER_TOKEN`, which protects JupyterLab
+* [Adding] [`romgen`](https://github.com/iic-jku/romgen), which generates mask ROM macros for `ihp-sg13g2` and `ihp-sg13cmos5l` from a binary file, with all views for LibreLane (alpha version, not proven in silicon)
+* [Adding] FPGA place-and-route for Cologne Chip GateMate and Gowin with `nextpnr-himbaechel`, and their bitstream tools `gmpack` and `gowin_pack` (issue #563)
+* [Adding] solvers for `sby`: `bitwuzla` and `z3` for the engine `smtbmc`, and `rIC3` for the engines `aiger` and `btor`, which had no solver (issue #567)
+* [Adding] the `cocotb` libraries `cocotbext-axi` (AXI, AXI-Lite, AXI-Stream and APB models) and `cocotb-coverage` (functional coverage and constrained random, issue #567)
+* [Adding] [`davinci`](https://github.com/IHP-GmbH/davinci), a DRC engine that is much faster than KLayout on large layouts, with rule decks for `ihp-sg13g2` and `ihp-sg13cmos5l`: run `sak-drc.sh -i` or `davinci-drc-ihp` (issue #566)
+* [Adding] long options for `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh`, e.g. `--engine klayout --level precheck`, next to the single letters, which stay valid (see `--help`)
+* [Adding] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, the Python versions of `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh`, whose `.sh` names stay and take the same options. Python programs can import them as `sak_drc`, `sak_lvs` and `sak_pex` (see README)
+* [Update] `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh` stop at a corrupt gzipped layout and at an empty `-w`, end the started tools on Ctrl-C, and no longer exit with `1` (findings) on an internal error of the DRC or LVS script. The PEX netlist header gives the start of the run in 24 h format
+* [Update] LibreLane with `ics55` extracts parasitics with OpenRCX and runs the post-route STA and the IR drop report on them. Remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps` of an existing design to use them
+* [Update] `librelane` `3.1.1` with the OpenROAD of LibreLane's own fork (`26.4.post6`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
+* [Update] `pyopus` `0.17.2` with GUI and measurement fixes, command line control of tabs and tasks in the GUI (`pyog`), and parallel runs under a user ID without a passwd entry
+* [Update] `TR-1um`: upstream moved the ngspice models from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines with the old path. The PDK now has a `.spiceinit`, which `sak-pdk TR-1um` selects, and its `xschemrc` writes netlists to `simulation/` next to the schematic
+* [Update] `sak-drc.sh -R` leaves out the recommended rules (advisory, such as `Pad.fR` and `Pad.d1R`) that the KLayout and DaVinci decks of `ihp-sg13g2` and `ihp-sg13cmos5l` check at `-l macro` and `-l regular`. Magic still checks its own (`Pad.aR` and `Pad.bR`)
+* [Update] `ics55`: the Verilog primitives of the SVT, HVT and LVT cells have different names, so one simulation can use cells of several threshold voltages
+* [Update] `kpex` `0.17.0` (was `0.15.0`) runs field solvers on layouts (`kpex extract --field-solver`), writes netlists again from saved results (`--from-result`), imports Gerber fabrication data and speeds up 2.5D extraction on large layouts (`--jobs`)
+* [Update] `kpex` corrects the resistance of bends and contact pads and resolves the resistance between adjacent contacts, so extracted resistances can change
+* [Update] `kpex-plugin-palace` `0.5.1` and `kpex-plugin-kqcircuits` `0.5.0` provide field solvers for `kpex extract --field-solver`, and `kpex-plugin-gmsh` `0.4.1` meshes circuit boards inside grounded enclosures
+* [Update] `ihp-sg13cmos5l` from the `dev` branch of IHP-Open-PDK: the main, maximal, antenna and density decks of the KLayout DRC run about twice as fast on a filled chip
+* [Update] `vacask -n <n>` also loads the devices in parallel, not only evaluates them (default one thread), and `vacask` saves accounting statistics with the results (`save stat(<name>)`)
+* [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, and its functions are also available in the Command Line
+* [Update] various tool and Python package version bumps
 * [Changing] the image is based on Ubuntu 26.04 LTS (was 24.04), with Python 3.14 (was 3.12), GCC 15, CMake 4, Boost 1.90 and OpenMPI 5: Python virtual environments and compiled extensions made for the previous image need to be recreated
 * [Changing] `pygame` is now `pygame-ce`, which keeps the import name `pygame`
-* [Changing] Fault (`fault-dft`) runs in its own Python 3.12 environment, as it ships no wheel for Python 3.14
+* [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
+* [Changing] `kpex` writes a separate 2.5D port for each pin label, including the `sky130A` well pins `VNB` and `VPB`, and orders ports by the matched schematic pins with `--schematic`. Check positional subcircuit calls
+* [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself
+* [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail (as far as the PDK has the rule): the space between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia1 and TopVia2 cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] `vacask` rejects `.osdi` files with an OSDI version other than 0.5. Compile the Verilog-A sources again with the `openvaf` of this image
+* [Remove] `fault` (`fault-dft`), the design-for-testing (DFT) tool, which has reached end of life
 * [Remove] the `libparse` Python package, which no longer installs on the new base
+* [Fix] `sak-drc.sh -f` and `sak-lvs.sh -F` refuse a pattern with a backward range (`[z-a]`) that matches the top cell, and `sak-drc.sh -f` also one with a backslash in a set. Magic then checked an empty cell, which read as clean
+* [Fix] `ngspice` BSIM4 (4.5 to 4.8) applies the STI stress (`sa`, `sb`) and well-proximity mobility of a device, which the `mulu0` multiplier overwrote for every device, with or without `mulu0` (backport of the upstream fix, issue #546). This is not new in `ngspice-47`: images from `2023.03` (`ngspice-39`) to `2026.12` are affected. In `sky130A`, the drain current of devices with `sa` and `sb` above 0 changes, by 2 to 12 % at 0.265 um and full gate drive, which includes the SPICE netlist of the IO cells (`sky130_fd_io`). Devices with `sa=0 sb=0`, the default of the xschem symbols, do not change, and neither do `gf180mcuD` and the IHP PDKs
+* [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit, which happened without a message depending on the memory contents (issue #549)
+* [Fix] `ngspice` `d_cosim` with Verilator passes all bits of input and output ports of 33 to 64 bits. Rebuild existing libraries with `ngspice vlnggen` (issue #550)
+* [Fix] `ics55`: routing no longer stops with `DRT-0073` on the cell `XNOR4X2`, which is now excluded in LibreLane
+* [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to the VNC server of its own session
+* [Fix] `sak-run-summary.py` reports a LibreLane run as not finished (exit 1) when it was stopped with `--to` or `--reproducible`, or its last `--last-run` session did not reach its end, instead of as finished or as an unsupported LibreLane version (issue #558)
+* [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` keep a cell whose `device` property names a device type, such as `cap_cmomf` of `ihp-sg13cmos5l` drawn in Magic, when they flatten the layout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling. The PEX netlist now has the device, but no capacitance from its plates to the substrate. Full RC (`sak-pex.sh -m 3`) of such a cell works with the Magic `8.3.720` of this image, earlier versions crash on it. A run of `sak-pex.sh` that fails in the extraction also leaves no netlist of an earlier run in the result folder
+* [Fix] `sak-lvs.sh` without `-H` and `sak-pex.sh` also keep a KLayout PCell that Magic extracts as one device through a procedure of the PDK, such as `cap_cmomi` and `cap_cmomf` of `ihp-sg13cmos5l` placed in KLayout. Before, they dissolved it into bare shapes, so LVS found no device and PEX gave only the metal coupling
+* [Fix] `sak-pex.sh` drops the ports of a kept device cell that no element of the cell uses, such as the substrate port Magic writes for a MoM capacitor, so such a subcircuit has no floating port
+* [Fix] `sak-pex.sh -s 0` also removes the `+` lines that continue the port list of the stripped `.subckt` line
+* [Fix] `openvaf` computes the derivatives of `atan2`, `hypot` and the real `%` and the Laplace filters given by roots (`laplace_zp`, `laplace_zd`, `laplace_np`) or with more zeros than poles correctly. Compile existing `.osdi` files of models that use them again
+* [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
+* [Fix] Magic DRC of `ihp-sg13g2` no longer reports a false `illegal_type_in_npn` error on `npn13G2L` and `npn13G2V`
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (all bits of `d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`), 91 (`davinci`) and 92 (Python interface of the SAK DRC, LVS and PEX commands)
 
 ## 2026.12
 

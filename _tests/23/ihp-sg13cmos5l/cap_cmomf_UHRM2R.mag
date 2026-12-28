@@ -1,0 +1,129 @@
+magic
+tech ihp-sg13cmos5l
+magscale 1 2
+timestamp 1797939715
+<< checkpaint >>
+rect -2002 -2002 3002 3002
+<< metal1 >>
+rect 0 849 66 1000
+rect 110 999 1000 1000
+rect 110 959 148 999
+rect 892 959 1000 999
+rect 110 958 1000 959
+rect 0 111 1 849
+rect 41 111 66 849
+rect 0 42 66 111
+rect 110 42 142 922
+rect 178 78 210 958
+rect 246 42 278 922
+rect 314 78 346 958
+rect 382 42 414 922
+rect 450 78 482 958
+rect 518 42 550 922
+rect 586 78 618 958
+rect 654 42 686 922
+rect 722 78 754 958
+rect 790 42 822 922
+rect 858 78 890 958
+rect 934 889 1000 958
+rect 934 151 959 889
+rect 999 151 1000 889
+rect 0 41 890 42
+rect 0 1 148 41
+rect 852 1 890 41
+rect 0 0 890 1
+rect 934 0 1000 151
+<< via1 >>
+rect 148 959 892 999
+rect 1 111 41 849
+rect 959 151 999 889
+rect 148 1 852 41
+<< metal2 >>
+rect 0 999 151 1000
+rect 889 999 1000 1000
+rect 0 959 148 999
+rect 892 959 1000 999
+rect 0 931 1000 959
+rect 959 889 1000 931
+rect 0 849 916 889
+rect 84 767 959 807
+rect 41 685 916 725
+rect 84 603 959 643
+rect 41 521 916 561
+rect 84 439 959 479
+rect 41 357 916 397
+rect 84 275 959 315
+rect 41 193 916 233
+rect 84 111 1000 151
+rect 0 69 41 111
+rect 0 41 1000 69
+rect 0 1 148 41
+rect 852 1 1000 41
+rect 0 0 151 1
+rect 849 0 1000 1
+<< via2 >>
+rect 151 999 889 1000
+rect 151 960 889 999
+rect 0 111 1 849
+rect 1 111 40 849
+rect 960 151 999 889
+rect 999 151 1000 889
+rect 151 1 849 40
+rect 151 0 849 1
+<< metal3 >>
+rect 0 849 69 1000
+rect 111 960 151 1000
+rect 889 960 1000 1000
+rect 40 111 69 849
+rect 0 40 69 111
+rect 111 40 151 918
+rect 193 82 233 960
+rect 275 40 315 918
+rect 357 82 397 960
+rect 439 40 479 918
+rect 521 82 561 960
+rect 603 40 643 918
+rect 685 82 725 960
+rect 767 40 807 918
+rect 849 82 889 960
+rect 931 889 1000 960
+rect 931 151 960 889
+rect 0 0 151 40
+rect 849 0 889 40
+rect 931 0 1000 151
+<< via3 >>
+rect 151 960 889 1000
+rect 0 111 40 849
+rect 960 151 1000 889
+rect 151 0 849 40
+<< metal4 >>
+rect 0 960 151 1000
+rect 889 960 1000 1000
+rect 0 931 1000 960
+rect 960 889 1000 931
+rect 0 849 918 889
+rect 82 767 960 807
+rect 40 685 918 725
+rect 82 603 960 643
+rect 40 521 918 561
+rect 82 439 960 479
+rect 40 357 918 397
+rect 82 275 960 315
+rect 40 193 918 233
+rect 82 111 1000 151
+rect 0 69 40 111
+rect 0 40 1000 69
+rect 0 0 151 40
+rect 849 0 1000 40
+<< labels >>
+rlabel via3 2 500 2 500 0 c1
+port 3 nsew
+rlabel via3 500 998 500 998 0 c2
+port 4 nsew
+<< properties >>
+string device csubckt cap_cmomf 0 0 1 1 w=5.000u l=5.000u mmin=1 mmax=4 subblock=0 mm_ok=1 c1 0 0 c2 0 0
+string FIXED_BBOX 0 0 1000 1000
+string gencell cap_cmomf
+string library sg13cmos5l
+string parameters w 5 l 5 value 9.28 class capacitor mmin metal1 mmax metal4 square 1 subblock 0 lmin 2.00 wmin 2.00 lmax 100.0 wmax 100.0
+<< end >>

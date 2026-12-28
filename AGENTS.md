@@ -31,7 +31,7 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `_build/tool_metadata.yml`: repo URL and pinned commit or tag per tool, shipped in the image as `/tool_metadata.yml`.
 - `_build/tools/`: version helper scripts (see Version bumps). `_build/devcontainer/`: devcontainer image.
 - `_tests/NN/`: one regression test per numbered directory, runner `_tests/run_integration_tests.sh`.
-- Repo root: `start_{vnc,x,shell,jupyter}.{sh,bat}` (start a container on a user's machine), `install.{sh,ps1,bat}` (prerequisites installer), `eda_server_*.sh` (multi-user server), `RELEASE_NOTES.md`, `KNOWN_ISSUES.md`.
+- Repo root: `start_{vnc,x,shell,jupyter}.{sh,bat}` (start a container on a user's machine), `start_enroot.sh` (the same modes with enroot), `install.{sh,ps1,bat}` (prerequisites installer), `eda_server_*.sh` (multi-user server), `RELEASE_NOTES.md`, `KNOWN_ISSUES.md`.
 
 ## Building
 
@@ -81,7 +81,7 @@ python3 tools/check_eda_tool_version.py                 # list newer pip, cargo 
 python3 tools/check_eda_tool_version.py -u -t cocotb --dry-run   # preview, then run without --dry-run to write the pin (without -t: every package)
 ```
 
-- Commit pins move to the head of the upstream default branch (or of the branch named by an optional `branch:` key, e.g. `openvaf`), tag pins to the newest tag with the same prefix. The helpers need PyYAML, and `check_eda_tool_version.py` also needs `requests` and `packaging`.
+- Commit pins move to the head of the upstream default branch (or of the branch named by an optional `branch:` key, e.g. `davinci-ihp`), tag pins to the newest tag with the same prefix. The helpers need PyYAML, and `check_eda_tool_version.py` also needs `requests` and `packaging`.
 - pip, cargo and gem packages: pinned in `install_eda.sh`, checked and bumped with `check_eda_tool_version.py` (commands above). Its default input `_build/tool_eda.sh` is a git symlink to `install_eda.sh`. On a checkout without symlink support, pass `images/iic-osic-tools/skel/headless/scripts/install_eda.sh` explicitly.
 - Comments next to a pin record why it is held (e.g. `openroad-librelane` in `tool_metadata.yml`). Read them before bumping.
 - A held pin also carries a marker that keeps it out of `-u`: a `# version-hold: <pkg> ...` line in `install_eda.sh`, a `hold: <reason>` key on the entry in `tool_metadata.yml`. Check mode still lists the newer version, marked held. Remove the marker together with the hold.
@@ -113,6 +113,8 @@ IIC_TEST_NO_PULL=1 ./run_integration_tests.sh <registry>/iic-osic-tools:<tag>   
 - Build and install scripts use `set -e`. Messages start with `[INFO]`, `[WARNING]` or `[ERROR]`.
 - Clone only what the build needs. A pinned commit gets `git clone --filter=blob:none --no-checkout`, then `git checkout <commit>`: this keeps the commits that `git describe` and version scripts read, but fetches file contents only for the pinned commit. Without `--no-checkout`, the clone first checks out the default branch and fetches its file contents too. A tag or branch whose history nothing reads gets `git clone --depth 1 --branch <ref>`. `git submodule update --init` gets `--filter=blob:none` too. A plain full clone needs a comment saying why.
 - The start scripts share most of their logic. A fix in one usually belongs in all four `.sh` scripts, and in the `.bat` twins where Windows behaves the same (e.g. `33a07842`). `DRY_RUN=1` prints their container commands instead of running them. Do not run the start or build scripts as root (README section 4).
+- A new option of `sak-drc.sh`, `sak-lvs.sh` or `sak-pex.sh` gets a long name only, no letter: add an `Option("<name>")` (with `value=True` if it takes a value) to `OPTIONS` of `sak_drc.py`, `sak_lvs.py` or `sak_pex.py`, handle it in `Settings` as `--engine`, and add it to `USAGE`. The existing letters stay for compatibility.
+- The code of these three commands is in the importable modules `sak_drc.py`, `sak_lvs.py` and `sak_pex.py`, what they share is in `sak_common.py`. `sak-<name>.py` only starts the module, and `sak-<name>.sh` starts `sak-<name>.py`, since users and scripts call the `.sh` names. A module keeps the state of a run in objects, not in globals, so that a Python program can call `run()` several times.
 - `_build/tool_eda.sh` and `sak/iic-*.sh` are git symlinks (the `iic-*` names are compatibility aliases of `sak-*`). Edit the target files and keep the links.
 - A workaround carries a comment naming the upstream issue or commit it waits for, so the release pass can tell when it can go.
 - Commit subjects are short and imperative (`Fix Spike build failing on -Werror with -Os`), the body says why.

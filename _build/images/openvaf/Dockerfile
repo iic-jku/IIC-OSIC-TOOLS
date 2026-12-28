@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -7,11 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS openvaf
 ARG OPENVAF_REPO_URL="https://github.com/arpadbuermen/OpenVAF.git"
-# Pinned to branch mb-experimental (OSDI 0.5): master emits OSDI 0.4, which
-# drops absdelay(), so every delay in VACASK is silently zero (see
-# https://github.com/iic-jku/IIC-OSIC-TOOLS/issues/375). Return to master once
-# it emits OSDI 0.5, and drop the branch key in tool_metadata.yml with it.
-ARG OPENVAF_REPO_COMMIT="cdade27062f1c5f77024698001614827b73842cd"
+ARG OPENVAF_REPO_COMMIT="1b6858d4c04532ff3766d3191bdd0e6814e556ae"
 ARG OPENVAF_NAME="openvaf"
 ENV OPENVAF_NAME=${OPENVAF_NAME}
 RUN --mount=type=bind,source=images/openvaf,target=/images/openvaf \

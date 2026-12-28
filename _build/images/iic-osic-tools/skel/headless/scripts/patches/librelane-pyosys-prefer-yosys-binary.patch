@@ -5,9 +5,9 @@ PyosysStep.get_launch_info() runs the synthesis scripts with the plain Python
 interpreter whenever "from pyosys import libyosys" works there, and only falls
 back to "yosys -y" otherwise.
 
-The image has both: the Yosys built from source, with the ghdl and slang
-plugins, and a pyosys wheel that pip installs as a dependency of nl2bench
-(fault-dft). The wheel is another Yosys build without plugins, so the
+The image had both: the Yosys built from source, with the ghdl and slang
+plugins, and a pyosys wheel that pip installed as a dependency of nl2bench
+(fault-dft, since removed). The wheel is another Yosys build without plugins, so the
 VHDLClassic flow stops in its first step with
 
     ERROR: Can't load module `./ghdl': .../pyosys/share/plugins/ghdl.so:

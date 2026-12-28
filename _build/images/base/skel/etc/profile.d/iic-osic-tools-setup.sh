@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 # shellcheck shell=dash
@@ -70,11 +70,15 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
     # entries appended below extend (rather than shadow) the system modules.
     PYTHONPATH=$(python3 -c "import sys; print(':'.join(x for x in sys.path if x))") && export PYTHONPATH
+    _path_add_tool_python "davinci"
+    _path_add_tool_python "fpga"
     _path_add_tool_python "ngspyce"
     _path_add_tool_python "openems"
     export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
     export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
     export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    # the SAK modules (import sak_drc)
+    export PYTHONPATH=$PYTHONPATH:$SAK
     # cocotb runner backend of xezim (import xezim_runner)
     export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
 
@@ -88,7 +92,11 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     LD_LIBRARY_PATH="${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/gtkwave/lib/$(uname -m)-linux-gnu:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib" && export LD_LIBRARY_PATH
     export EDITOR="gedit"
     export PYTHONPYCACHEPREFIX="/tmp/pycache"
+    # KLayout writes its settings there. The packages of the image stay available through KLAYOUT_PATH if /headless is read-only.
     export KLAYOUT_HOME="/headless/.klayout"
+    if [ ! -w "$KLAYOUT_HOME" ] && [ -w "$HOME" ]; then
+        export KLAYOUT_HOME="$HOME/.klayout"
+    fi
     export SHELL=/bin/bash
     export UVM_HOME="${TOOLS}/verilator/share/uvm"
 
@@ -149,8 +157,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
         # digital-only PDK without SPICE models
         ics55) unset SPICE_USERINIT_DIR ;;
-        # no ngspice init file, the models are in libs.tech/spice/models
-        TR-1um) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning

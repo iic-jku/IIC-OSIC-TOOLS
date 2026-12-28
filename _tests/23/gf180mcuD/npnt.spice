@@ -1,0 +1,4 @@
+* npn_05p00x05p00 with the pins C, B, E and S
+.subckt npnt C B E S
+XQ1 C B E S npn_05p00x05p00
+.ends

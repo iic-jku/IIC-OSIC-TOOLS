@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -445,6 +445,35 @@ check "guard: STD_CELL_LIBRARY not set"    4 env STD_CELL_LIBRARY= "$SAK" -m -s 
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 check "guard: magic not in PATH"           8 env PATH=/usr/bin:/bin "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 
+# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+SHORT=$(env PDK= "$SAK" -d -H -F 'a b' -B c1,c2 -D d1 -N x.tcl -J n1,n2 -W -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug --hierarchical --flatten 'a b' --black-box c1,c2 --diode-models d1 --netgen-setup x.tcl --join-nets n1,n2 --wrapper --schematic "$D/$CELL.spice" --layout "$D/$CELL.gds" --cell "$CELL" --workdir "$W" 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug --hierarchical --flatten='a b' --black-box=c1,c2 --diode-models=d1 --netgen-setup=x.tcl --join-nets=n1,n2 --wrapper --schematic="$D/$CELL.spice" --layout="$D/$CELL.gds" --cell="$CELL" --workdir="$W" 2>&1); RC_EQ=$?
+check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "4/$LONG" ]
+check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
+check "long options: mixed LVS run"        0 "$SAK" --engine klayout -s "$D/$CELL.cdl" --layout="$D/$CELL.gds" --cell "$CELL" -w "$W"
+# --engine has no letter of its own. With the tools missing in PATH, the message names the first tool of the selected engine, which must be the one of the engine letter.
+for pair in -m:magic -k:klayout; do
+    SHORT=$(env PATH=/usr/bin:/bin "$SAK" "${pair%%:*}" -s "$D/inv.sch" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1)
+    LONG=$(env PATH=/usr/bin:/bin "$SAK" --engine "${pair#*:}" -s "$D/inv.sch" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1)
+    check "long options: --engine ${pair#*:} is ${pair%%:*}" 0 [ "$SHORT" = "$LONG" ]
+done
+# both engines: with stand-ins for the tools of Magic, KLayout is the missing one
+mkdir -p "$W/fake"
+for tool in magic netgen; do printf '#!/bin/sh\nexit 0\n' > "$W/fake/$tool"; chmod +x "$W/fake/$tool"; done
+for engine in magic,klayout klayout,magic; do
+    check "long options: --engine $engine needs KLayout too" 0 bash -c "env PATH='$W/fake':/usr/bin:/bin '$SAK' --engine $engine -s '$D/inv.sch' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2>&1 | grep -qi klayout"
+done
+check "long options: --help"                    0 "$SAK" --help
+check "guard: unknown long option"         3 "$SAK" --no-such-option x
+check "guard: abbreviated long option"     3 "$SAK" --work "$W" x
+check "guard: long option without value"   3 "$SAK" --workdir
+check "guard: value for a long flag"       3 "$SAK" --debug=1 x
+check "guard: long option behind the cell" 3 "$SAK" x --debug
+check "guard: letter then a dash"           3 "$SAK" -d-debug x
+check "guard: --engine without value"      3 "$SAK" --engine
+check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+
 # a run that produces no result has to end with exit 5, not with a verdict
 mkdir -p "$W/abort"
 echo "this is not a GDS file" > "$W/abort/$CELL.gds"
@@ -478,6 +507,34 @@ mutate mm_ok "$SPICE" "$W/classes/mm_ok.spice" '/^X/s/$/ mm_ok=1/' &&
     check "cmos5l: -m SPICE with mm_ok=1"  0 "$SAK" -m -s "$W/classes/mm_ok.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W/classes"
 lvs_schematic "cmos5l" 's/^w=0.74u$/w=1.48u/'
 
+# cap_cmomf: Magic extracts the cell of a MoM capacitor from its "device" property, so the flat mode has to keep that cell.
+# mom holds it in the top cell, momh two levels down in mommid.
+for c in mom momh; do
+    check "cmos5l: -m MoM capacitor $c.mag"       0 "$SAK" -m -s "$D/$c.spice" -l "$D/$c.mag" -c "$c" -w "$W/mom"
+    check "cmos5l: $c keeps the cap_cmomf"        0 grep -q '^X0 .* cap_cmomf ' "$W/mom/$c.magic.lvs/$c.ext.spc"
+done
+check "cmos5l: momh flattens mommid"          0 bash -c "! grep -qi '^\.subckt mommid ' '$W/mom/momh.magic.lvs/momh.ext.spc'"
+mkdir -p "$W/mom/wide"
+mutate w "$D/mom.spice" "$W/mom/wide/mom.spice" 's/w=5e-6/w=10e-6/' &&
+    check "cmos5l: -m MoM capacitor of twice the width" 1 "$SAK" -m -s "$W/mom/wide/mom.spice" -l "$D/mom.mag" -c mom -w "$W/mom/wide"
+check "cmos5l: twice the width is a property error" 0 bash -c "grep -q '^Final result: Circuits match uniquely\\.\$' '$W/mom/wide/mom.magic.lvs/mom.lvs.out' && grep -q '^Property errors were found\\.' '$W/mom/wide/mom.magic.lvs/mom.lvs.out'"
+check "cmos5l: -m -H MoM capacitor mom.mag"     0 "$SAK" -m -H -s "$D/mom.spice" -l "$D/mom.mag" -c mom -w "$W/mom/H"
+# read-only files, as a PDK library cell or a .mag that another Magic has locked: Magic takes no property on such a cell until it is made writeable
+mkdir -p "$W/mom/ro"
+cp "$D"/mom.mag "$D"/cap_cmomf_UHRM2R.mag "$W/mom/ro/" && chmod a-w "$W/mom/ro"/*.mag
+check "cmos5l: -m MoM capacitor, read-only .mag" 0 "$SAK" -m -s "$D/mom.spice" -l "$W/mom/ro/mom.mag" -c mom -w "$W/mom/ro/run"
+# the capacitor cell itself as the top cell is flattened as before, so the layout netlist has no device and the run gives a verdict
+printf '.subckt cap_cmomf_UHRM2R c1 c2\nXC1 c1 c2 cap_cmomf w=5e-6 l=5e-6 mmin=1 mmax=4 subblock=0 m=1 mm_ok=1\n.ends\n' > "$W/mom/cap.spice"
+check "cmos5l: -m capacitor cell as the top cell" 1 "$SAK" -m -s "$W/mom/cap.spice" -l "$D/cap_cmomf_UHRM2R.mag" -c cap_cmomf_UHRM2R -w "$W/mom/top"
+# cap_cmomi as a KLayout PCell read from GDS (momkl.gds): Magic 8.3.720 extracts it through SG13_dev::cap_cmomi_extract of the PDK, not from a "device" property,
+# so the flat mode has to keep that cell as well
+check "cmos5l: -m KLayout PCell momkl.gds"        0 "$SAK" -m -s "$D/momkl.spice" -l "$D/momkl.gds" -c momkl -w "$W/mom/kl"
+check "cmos5l: momkl keeps the cap_cmomi"         0 grep -q '^X0 .* cap_cmomi ' "$W/mom/kl/momkl.magic.lvs/momkl.ext.spc"
+mkdir -p "$W/mom/klwide"
+mutate w "$D/momkl.spice" "$W/mom/klwide/momkl.spice" 's/w=5e-6/w=10e-6/' &&
+    check "cmos5l: -m KLayout PCell of twice the width" 1 "$SAK" -m -s "$W/mom/klwide/momkl.spice" -l "$D/momkl.gds" -c momkl -w "$W/mom/klwide"
+check "cmos5l: twice the PCell width is a property error" 0 bash -c "grep -q '^Final result: Circuits match uniquely\\.\$' '$W/mom/klwide/momkl.magic.lvs/momkl.lvs.out' && grep -q '^Property errors were found\\.' '$W/mom/klwide/momkl.magic.lvs/momkl.lvs.out'"
+
 # ============================================================================
 # gf180mcuD
 # ============================================================================
@@ -501,6 +558,10 @@ SED_SPICE=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s
 SED_CDL=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s/$/ m=2/' [model]='s/nfet_05v0/nfet_03v3/')
 lvs_error_classes "gf180" "w"
 lvs_schematic "gf180" 's/^W=0.82u$/W=1.64u/'
+
+# npn_05p00x05p00 is a library cell with the property "device primitive" that labels its four pins twelve times. The flat mode extracts it from its layers.
+check "gf180: -m npn library cell npnt.mag"      0 "$SAK" -m -s "$D/npnt.spice" -l "$D/npnt.mag" -c npnt -w "$W/npn"
+check "gf180: npn stays a four-pin device"       0 bash -c "grep -q '^X0 C B E S npn_05p00x05p00\$' '$W/npn/npnt.magic.lvs/npnt.ext.spc' && [ \$(grep -c 'npn_05p00x05p00' '$W/npn/npnt.magic.lvs/npnt.ext.spc') -eq 1 ]"
 
 # an NMOS with 4 fingers: one device with nf=4 in the schematic, four parallel devices in the layout, which the KLayout
 # deck folds into one only with combine=true. With the width doubled both engines still have to fail.
