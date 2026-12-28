@@ -55,7 +55,7 @@ diff modules_plain.log modules_login.log || fail "Python finds other modules wit
 
 # The presets against the login shell, once started from the image environment
 # and once without the presets, which has to give the same result
-VARS=(PATH LD_LIBRARY_PATH PYTHONPATH PYTHONPYCACHEPREFIX SAK UVM_HOME _LLN_OVERRIDE_OPENROAD
+VARS=(PATH LD_LIBRARY_PATH PYTHONPATH SAK UVM_HOME _LLN_OVERRIDE_OPENROAD
     PDK PDKPATH STD_CELL_LIBRARY SPICE_USERINIT_DIR KLAYOUT_PATH)
 UNSET=()
 for VAR in "${VARS[@]}"; do
@@ -112,6 +112,18 @@ P=/foss/pdks/sky130A
 # Distrobox puts the PATH of the host in front of the one of the image
 WRAPPER=$("${PLAIN[@]}" bash -c 'PATH=/usr/local/bin:/usr/bin:/bin:$PATH exec bash -lc "command -v librelane"')
 [ "$WRAPPER" = /foss/tools/bin/librelane ] || fail "With other directories first in PATH, a login shell finds $WRAPPER instead of the librelane wrapper."
+
+# Python reads the bytecode installed with the image: no cache prefix by default,
+# and one given by the caller stays
+if "${PLAIN[@]}" printenv PYTHONPYCACHEPREFIX > /dev/null; then
+    fail "The image sets PYTHONPYCACHEPREFIX by default."
+fi
+# shellcheck disable=SC2016
+PREFIX=$("${PLAIN[@]}" bash -lc 'echo "<${PYTHONPYCACHEPREFIX+set}>"')
+[ "$PREFIX" = "<>" ] || fail "A login shell sets PYTHONPYCACHEPREFIX by default."
+# shellcheck disable=SC2016
+PREFIX=$("${PLAIN[@]}" PYTHONPYCACHEPREFIX=/tmp/mine bash -lc 'echo "<$PYTHONPYCACHEPREFIX>"')
+[ "$PREFIX" = "</tmp/mine>" ] || fail "A login shell replaces the PYTHONPYCACHEPREFIX of the caller with $PREFIX."
 
 if [ "$DEBUG" = 1 ]; then
     tr '\0' '\n' < plain.env

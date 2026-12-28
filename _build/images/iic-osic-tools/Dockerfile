@@ -231,7 +231,6 @@ RUN bash /headless/scripts/install_eda.sh && \
 ENV PATH=${TOOLS}/bin:${TOOLS}/sak:${PATH}:${TOOLS}/kactus2:${TOOLS}/klayout:${TOOLS}/osic-multitool \
     LD_LIBRARY_PATH=${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib \
     PYTHONPATH=/usr/lib/python312.zip:/usr/lib/python3.12:/usr/lib/python3.12/lib-dynload:/usr/local/lib/python3.12/dist-packages:/usr/lib/python3/dist-packages:${TOOLS}/davinci/local/lib/python3.12/dist-packages:${TOOLS}/fpga/local/lib/python3.12/dist-packages:${TOOLS}/ngspyce/local/lib/python3.12/dist-packages:${TOOLS}/openems/local/lib/python3.12/dist-packages:${TOOLS}/yosys/share/yosys/python3:${TOOLS}/klayout/pymod:${TOOLS}/vacask/lib/vacask/python:${TOOLS}/sak:${TOOLS}/xezim/share/cocotb \
-    PYTHONPYCACHEPREFIX=/tmp/pycache \
     SAK=${TOOLS}/sak \
     UVM_HOME=${TOOLS}/verilator/share/uvm \
     _LLN_OVERRIDE_OPENROAD=${TOOLS}/openroad-librelane/bin/openroad \
