@@ -319,6 +319,7 @@ check "guard: unknown letter"              3 "$SAK" -x -m -w "$W" "$D/$CELL.gds"
 check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -w '$W' '$D/$CELL.gds' 2>&1 | grep -q -F 'Unknown option -x'"
 check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
 check "guard: letter behind the cell"      3 "$SAK" -m -w "$W" "$D/$CELL.gds" -k
+check "guard: letter behind it is named"   0 bash -c "'$SAK' -m -w '$W' '$D/$CELL.gds' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
 check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -w '$W' '$D/$CELL.gds' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
