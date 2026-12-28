@@ -189,6 +189,9 @@ COPY tool_metadata.yml /
 # for the EDA formats, so both databases are rebuilt in the RUN below -- the
 # base image compiled them before this skeleton existed, which left the EDA
 # globs out of mime.cache entirely (a .sch resolved as text/plain).
+# COPY keeps the modes of the build context. With a umask of 027 on the build host
+# /usr/share/pixmaps was closed to users, with the icons of all packages in it, so the
+# RUN below opens it again.
 COPY images/iic-osic-tools/skel /
 
 # Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons;
@@ -211,6 +214,7 @@ RUN bash /headless/scripts/install_eda.sh && \
     find /usr/share -type f -name "*.desktop" -exec chmod 644 {} \; && \
     find /usr/share -type f -name "iic*" -exec chmod 644 {} \; && \
     chmod 644 /usr/share/applications/mimeapps.list && \
+    chmod -R a+rX /usr/share/pixmaps && \
     update-mime-database /usr/share/mime && \
     update-desktop-database /usr/share/applications && \
     chmod -R 755 /foss/examples && \
