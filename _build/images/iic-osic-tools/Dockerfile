@@ -194,7 +194,9 @@ COPY tool_metadata.yml /
 # RUN below opens it again.
 COPY images/iic-osic-tools/skel /
 
-# Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons
+# Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons;
+# write the versions of the installed Python packages next to the tool version file (in a
+# login shell, since some packages are found only through the PYTHONPATH of the profile script)
 #RUN git clone --depth=1 https://github.com/iic-jku/SKY130_SAR-ADC1.git ${EXAMPLES}/SKY130_SAR-ADC1 && \
 #    git clone --depth=1 https://github.com/iic-jku/SKY130_PLL1.git ${EXAMPLES}/SKY130_PLL1 && \
 #    git clone --depth=1 https://github.com/mabrains/Analog_blocks.git ${EXAMPLES}/SKY130_ANALOG-BLOCKS
@@ -204,7 +206,8 @@ RUN bash /headless/scripts/install_eda.sh && \
     find ${EXAMPLES} -type d -name .git -prune -exec rm -rf {} + && \
     bash /headless/scripts/install_klayout.sh && \
     bash /headless/scripts/install_links.sh && \
-    chmod 755 /tool_metadata.yml && \
+    IIC_OSIC_TOOLS_QUIET=1 bash -lc 'python3 -m pip list --format=freeze --disable-pip-version-check' > /tool_metadata_python.txt && \
+    chmod 644 /tool_metadata.yml /tool_metadata_python.txt && \
     chmod -R 777 /headless && \
     find /headless -type f -not -name "*.sh" -exec chmod 666 {} \; && \
     chmod -R 777 /headless/.local/share/veryl && \
