@@ -346,6 +346,10 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [yosys](https://github.com/YosysHQ/yosys) Verilog synthesis tool (with GHDL plugin for VHDL synthesis and Slang plugin for SystemVerilog synthesis), incl. `eqy` (equivalence checker), `sby` (formal verification), and `mcy` (mutation coverage)
 - RF toolkit with [FastHenry2](https://github.com/ediloren/FastHenry2), [FasterCap](https://github.com/iic-jku/FasterCap), [openEMS](https://github.com/thliebig/openEMS), and [scikit-rf](https://github.com/scikit-rf/scikit-rf).
 
+Further KLayout packages can be installed with `Tools > Manage Packages` in KLayout. They go to `/headless/.klayout/salt` in the container, so they are lost when the container is removed. A package that is not part of the image but may be useful:
+
+- [klayout-NAT](https://github.com/flagar0/klayout_nat) (Netlist Aware Toolkit) runs the DRC on every save (`ihp-sg13g2`), runs a Magic PEX from a panel (`ihp-sg13g2` and `sky130A`), places an `xschem` netlist as PCells and shows ratsnest lines between the placed devices (both `ihp-sg13g2`). The DRC on save and the PEX can be slow on larger layouts.
+
 The KPEX exporter plugins write inputs for external tools. The KQCircuits exporter writes simulation scripts, GDS geometry and excitation maps for the bundled KQCircuits toolkit. The Elmer solver executables are not installed.
 
 `kpex calibrate` prepares, solves and collects calibration cases. New solves require FasterCap `6.4.0` or newer, while saved `6.3.0` reports can still be collected.
