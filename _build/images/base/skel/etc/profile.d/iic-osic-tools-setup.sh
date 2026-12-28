@@ -10,11 +10,19 @@
 # passwd entry with /bin/sh for the container UID), and a syntax error aborts
 # `sh -l`, which PyOPUS spawns to read the environment (pyopus/misc/env.py).
 
+# True if directory $2 is in the list $1. The image presets PATH and PYTHONPATH.
+_path_has() {
+    case ":$1:" in
+        *":$2:"*) return 0 ;;
+    esac
+    return 1
+}
+
 _path_add_tool() {
     local tool_name=$1
     local d
     for d in "$TOOLS/$tool_name" ; do
-        if [ -d "${d}" ]; then
+        if [ -d "${d}" ] && ! _path_has "$PATH" "${d%/}"; then
             export PATH=$PATH:${d%/}
         fi
     done
@@ -24,7 +32,7 @@ _path_add_tool_custom() {
     local custom_path=$1
     local d
     for d in "$TOOLS/$custom_path/" ; do
-        if [ -d "${d}" ]; then
+        if [ -d "${d}" ] && ! _path_has "$PATH" "${d%/}"; then
             export PATH=$PATH:${d%/}
         fi
     done
@@ -35,9 +43,15 @@ _path_add_tool_python() {
     local d
     for d in "$TOOLS/$tool_name"/local/lib/python3*/dist-packages ; do
         if [ -d "${d}" ]; then
-            export PYTHONPATH=$PYTHONPATH:${d}
+            _pythonpath_add "${d}"
         fi
     done
+}
+
+_pythonpath_add() {
+    if ! _path_has "$PYTHONPATH" "$1"; then
+        export PYTHONPATH=$PYTHONPATH:$1
+    fi
 }
 
 _add_resolution() {
@@ -58,6 +72,15 @@ _add_resolution() {
 }
 
 if [ -z "${FOSS_INIT_DONE+x}" ]; then
+    # For commands started without a shell, the image presets the values of this
+    # script for the default PDK (ENV in _build/images/iic-osic-tools/Dockerfile,
+    # keep the two in sync, _tests/98 compares them). Drop the presets that depend
+    # on the PDK, or they would stay after `-e PDK=<other>` or `-e PDK_ROOT=<dir>`.
+    [ "${PDKPATH}" = "/foss/pdks/ihp-sg13g2" ] && unset PDKPATH
+    [ "${STD_CELL_LIBRARY}" = "sg13g2_stdcell" ] && unset STD_CELL_LIBRARY
+    [ "${SPICE_USERINIT_DIR}" = "/foss/pdks/ihp-sg13g2/libs.tech/ngspice" ] && unset SPICE_USERINIT_DIR
+    [ "${KLAYOUT_PATH}" = "/headless/.klayout:/foss/pdks/ihp-sg13g2/libs.tech/klayout:/foss/pdks/ihp-sg13g2/libs.tech/klayout/tech" ] && unset KLAYOUT_PATH
+
     _path_add_tool          "kactus2"
     _path_add_tool          "klayout"
     _path_add_tool_custom   "osic-multitool"
@@ -65,7 +88,12 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export SAK=$TOOLS/sak
     # /usr/local/sbin is already part of the image's default PATH, so do not
     # prepend it again here (it would show up twice).
-    export PATH=$TOOLS/bin:$SAK:$PATH
+    # The tools have to come first. Distrobox puts the PATH of the host in front of
+    # the one of the image, and /usr/local/bin/librelane would hide the wrapper.
+    case "$PATH" in
+        "$TOOLS/bin:$SAK:"*) ;;
+        *) export PATH=$TOOLS/bin:$SAK:$PATH ;;
+    esac
 
     # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
     # entries appended below extend (rather than shadow) the system modules.
@@ -74,13 +102,13 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     _path_add_tool_python "fpga"
     _path_add_tool_python "ngspyce"
     _path_add_tool_python "openems"
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    _pythonpath_add "$TOOLS/yosys/share/yosys/python3"
+    _pythonpath_add "$TOOLS/klayout/pymod"
+    _pythonpath_add "$TOOLS/vacask/lib/vacask/python"
     # the SAK modules (import sak_drc)
-    export PYTHONPATH=$PYTHONPATH:$SAK
+    _pythonpath_add "$SAK"
     # cocotb runner backend of xezim (import xezim_runner)
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
+    _pythonpath_add "$TOOLS/xezim/share/cocotb"
 
     # Add local directories in $HOME so the user can upgrade PIP packages.
     PYTHON_VERSION=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")

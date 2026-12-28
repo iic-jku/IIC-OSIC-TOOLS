@@ -140,4 +140,5 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 95       | `spicebind`: Icarus Verilog drives an RC low-pass in ngspice, its voltage after one time constant is right and its output switches the digital block back |
 | 96       | `cocotbext-ams`: the same loop of a digital block and an RC low-pass in a `cocotb` test with Icarus Verilog and ngspice |
 | 97       | openEMS line example of ihp-sg13g2 with `gds2openEMS`: the FDTD run writes an S-parameter file with low loss and reflection at 10 GHz |
+| 98       | Environment of a command started without a login shell (`docker exec`, a CI step): tools and Python modules are found, the values preset in the image agree with the profile script, `PDK=sky130A` leaves no setting of the default PDK, and the tools stay first in `PATH` if other directories were put in front (Distrobox) |
 | 99       | Access rights: tools, PDKs and shared data are readable for every user, and nothing outside the intended places is writable for everyone |
