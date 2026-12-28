@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 # ========================================================================
 # PEX (Parasitic Extraction) for Open-Source IC Design
 #
@@ -23,7 +23,13 @@
 
 """PEX with Magic or the kpex 2.5D engine, the command."""
 
-import sak_pex
+import os
+import sys
+
+# also with PYTHONSAFEPATH set, and before another copy of the modules in PYTHONPATH
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import sak_pex  # noqa: E402  pylint: disable=wrong-import-position
 
 if __name__ == "__main__":
     sak_pex.main()

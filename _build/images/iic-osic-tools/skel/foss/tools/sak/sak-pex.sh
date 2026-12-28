@@ -21,11 +21,13 @@
 # Runs sak-pex.py from the same directory. This is the name that users, scripts and the alias iic-pex.sh call.
 # ========================================================================
 
-if ! command -v python3 > /dev/null; then
-	echo "[ERROR] python3 could not be found!"
+# The Python of the image, not the first one in PATH: PYTHONPATH holds its standard library, so in a virtual environment with another version even "import re" fails.
+PYTHON=/usr/bin/python3
+if [ ! -x "$PYTHON" ]; then
+	echo "[ERROR] $PYTHON could not be found!"
 	exit 5
 fi
 
 # the name for the usage text
 export SAK_PROG="$0"
-exec python3 "$(dirname "$(realpath "$0")")/sak-pex.py" "$@"
+exec "$PYTHON" "$(dirname "$(realpath "$0")")/sak-pex.py" "$@"
