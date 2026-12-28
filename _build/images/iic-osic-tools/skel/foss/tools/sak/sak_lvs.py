@@ -37,9 +37,9 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, NO_MAGIC, TEXT, Debug, Jobs, JsonResult, Option, Result,
-    check_top_cell, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
-    option_error, parse_options, pdk_environment, pdk_family, finish_check, read_text, remove, remove_matching,
-    run_command, tcl_flatten, tcl_read_gds, write_lines, write_text)
+    check_top_cell, count_text, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
+    option_error, os_errors, parse_options, pdk_environment, pdk_family, finish_check, read_text, remove, remove_matching,
+    result_dir, run_command, tcl_flatten, tcl_read_gds, write_lines, write_text)
 
 ERR_LVS_MISMATCH = 1
 ERR_FILE_NOT_FOUND = 2
@@ -215,7 +215,7 @@ class Settings:
         elif flag == "W":
             self.wrapper = True
         elif flag == "w":
-            self.workdir = os.path.realpath(value)
+            self.workdir = result_dir(value)
         elif flag == "s":
             self.schematic = given_path(value)
             # the extension of the file only, not an occurrence somewhere in the path
@@ -903,9 +903,10 @@ class Lvs:
             # the deck fails the comparison on the port mismatches that -J and -W accept, so the verdict comes from the report itself
             return all([klayout_xref_verdict(report, opts.wrapper, opts.joins, self.top) for report in reports])
         # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
-        return any("Congratulations! Netlists match" in read_text(path) for path in files_below(self.klayout_dir, ""))
+        return count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
 
 
+@os_errors(ERR_NO_RESULT)
 def run(args: list[str], _prog: str = "") -> Result:
     """Run LVS and return the result. ``args`` are the arguments of the command without --json, see the usage.
 

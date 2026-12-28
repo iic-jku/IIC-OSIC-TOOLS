@@ -37,8 +37,8 @@ import time
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, TEXT, Debug, Jobs, JsonResult, Option,
-    cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error,
-    parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, run_command,
+    cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
+    parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, result_dir, run_command,
     tcl_flatten, tcl_read_gds, write_lines, write_text)
 
 ERR_GENERAL = 1
@@ -151,7 +151,7 @@ class Settings:
             elif flag == "n":
                 self.name = value
             elif flag == "w":
-                self.workdir = os.path.realpath(value)
+                self.workdir = result_dir(value)
             elif flag == "c":
                 self.cthresh = value
             elif flag == "S":
@@ -571,6 +571,7 @@ class Pex:
         remove_matching(self.dir, "*.ext", *(["*.nodes", "*.sim"] if opts.mode == 3 else []))
 
 
+@os_errors(ERR_GENERAL)
 def run(args: list[str], prog: str = "sak-pex.py") -> str:
     """Extract a netlist and return its path. ``args`` are the arguments of the command, see the usage.
 

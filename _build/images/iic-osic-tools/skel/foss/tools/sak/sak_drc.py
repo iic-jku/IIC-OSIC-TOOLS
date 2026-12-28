@@ -40,9 +40,9 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, GDS_EXT, IHP, MAG_EXT, NO_MAGIC, Debug, Jobs, JsonResult, Option, Result,
-    cell_of_layout, check_top_cell, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
-    log_exit_status, magic_command, need_tools, new_dir, option_error, parse_options, pdk_environment, pdk_family, read_text,
-    remove, remove_matching, run_command, tcl_read_gds, write_lines)
+    cell_of_layout, check_top_cell, count_text, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
+    log_exit_status, magic_command, need_tools, new_dir, option_error, os_errors, parse_options, pdk_environment, pdk_family, read_text,
+    remove, remove_matching, result_dir, run_command, tcl_read_gds, write_lines)
 
 ERR_DRC = 1
 ERR_FILE_NOT_FOUND = 2
@@ -193,7 +193,7 @@ class Settings:
             elif flag == "p":
                 self.pdk_flatglob = True
             elif flag == "w":
-                self.workdir = os.path.realpath(value)
+                self.workdir = result_dir(value)
 
         if self.level not in LEVELS:
             error(ERR_NO_PARAM, f"Unknown KLayout/gdscheck/DaVinci DRC level <{self.level}> (expected precheck, macro, or regular)!")
@@ -321,7 +321,7 @@ def first_words(*command: str) -> list[str]:
 
 def items(*reports: str) -> int:
     """The violations in KLayout reports: each is one <item>, regardless of its geometry type (edge pair, polygon, edge, ...)."""
-    return sum(read_text(report).count("<item>") for report in reports)
+    return count_text("<item>", *reports)
 
 
 class Drc:
@@ -467,7 +467,7 @@ class Drc:
         if not os.path.isfile(report):
             error(ERR_NO_OUTPUT, f"Magic DRC produced no report, see <{self.magic_dir}/{self.cell}.magic.drc.log>!")
         self.reports.append(report)
-        if "COUNT: 0" in read_text(report):
+        if count_text("COUNT: 0", report):
             print("[INFO] Magic DRC is clean!")
         else:
             self._found(f"Magic DRC errors found! Check <{report}>!")
@@ -718,7 +718,7 @@ class Drc:
         if not os.path.isfile(report):
             error(ERR_NO_OUTPUT, f"gdscheck DRC run failed (no report produced), see <{log}>!")
         self.reports.append(report)
-        waived = read_text(report).count("<tags>waived</tags>")
+        waived = count_text("<tags>waived</tags>", report)
         if status == 0:
             print("[INFO] gdscheck DRC is clean!")
             if waived:
@@ -781,6 +781,7 @@ class Drc:
         self.reports += reports
 
 
+@os_errors(ERR_NO_OUTPUT)
 def run(args: list[str], _prog: str = "") -> Result:
     """Run DRC and return the result. ``args`` are the arguments of the command without --json, see the usage.
 

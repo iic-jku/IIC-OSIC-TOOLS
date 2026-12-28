@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 # ========================================================================
 # DRC (Design Rule Check) for Open-Source IC Design
 #
@@ -23,7 +23,20 @@
 
 """DRC with Magic, KLayout, gdscheck and DaVinci, the command."""
 
-import sak_drc
+import os
+import sys
+
+# also with PYTHONSAFEPATH set, and before another copy of the modules in PYTHONPATH
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+try:
+    import sak_drc
+except Exception as exc:  # pylint: disable=broad-except
+    # Python itself would exit with 1, the code for findings
+    print(f"[ERROR] The modules of sak-drc cannot be loaded with {sys.executable}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    if "--json" in sys.argv:
+        print('{"schema": 1, "tool": "sak-drc", "status": "error", "error": "the modules of sak-drc cannot be loaded", "exit_code": 7, "input": []}')
+    sys.exit(7)
 
 if __name__ == "__main__":
     sak_drc.main()
