@@ -109,6 +109,33 @@ P=/foss/pdks/sky130A
 [ "$OTHER" = "$P sky130_fd_sc_hd $P/libs.tech/ngspice /headless/.klayout:$P/libs.tech/klayout:$P/libs.tech/klayout/tech" ] \
     || fail "A login shell with PDK=sky130A keeps settings of the default PDK: $OTHER"
 
+# Compare the login defaults with the quota and the CPU affinity of the test.
+QUOTA=$("${PLAIN[@]}" python3 - <<'PY'
+import os
+from pathlib import Path
+
+root = Path("/sys/fs/cgroup")
+try:
+    if (root / "cpu.max").is_file():
+        q, period = map(int, (root / "cpu.max").read_text().split())
+    else:
+        cpu = next(root / d for d in ("cpu", "cpu,cpuacct", "cpuacct,cpu")
+                   if (root / d / "cpu.cfs_quota_us").is_file() and (root / d / "cpu.cfs_period_us").is_file())
+        q = int((cpu / "cpu.cfs_quota_us").read_text())
+        period = int((cpu / "cpu.cfs_period_us").read_text())
+    if q > 0 and period > 0 and (count := -(-q // period)) < len(os.sched_getaffinity(0)):
+        print(count)
+except (OSError, StopIteration, ValueError):
+    pass
+PY
+) || fail "Could not determine the CPU quota."
+# shellcheck disable=SC2016
+SHOW='echo "<${OMP_NUM_THREADS-unset},${OPENBLAS_NUM_THREADS-unset}>"'
+THREADS=$("${PLAIN[@]}" bash -lc "$SHOW")
+[ "$THREADS" = "<${QUOTA:-unset},${QUOTA:-unset}>" ] || fail "With quota <$QUOTA> the login shell gave $THREADS."
+THREADS=$("${PLAIN[@]}" OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=5 bash -lc "$SHOW")
+[ "$THREADS" = "<3,5>" ] || fail "The login shell changed the requested thread counts to $THREADS."
+
 # Distrobox puts the PATH of the host in front of the one of the image
 WRAPPER=$("${PLAIN[@]}" bash -c 'PATH=/usr/local/bin:/usr/bin:/bin:$PATH exec bash -lc "command -v librelane"')
 [ "$WRAPPER" = /foss/tools/bin/librelane ] || fail "With other directories first in PATH, a login shell finds $WRAPPER instead of the librelane wrapper."
