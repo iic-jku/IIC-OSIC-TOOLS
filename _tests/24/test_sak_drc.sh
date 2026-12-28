@@ -385,6 +385,24 @@ sed -e 's/sg13g2_io/sg13cmos5l_io/g' -e 's/sg13g2_IOPadVss/sg13cmos5l_IOPadVss/g
 IO_DIR=$W/io klayout -b -r "$W/io/cut.py" >> "$LOG" 2>&1
 check "cmos5l: IO pad fails without -p"    1 "$SAK" -m -w "$W/io" "$W/io/sg13cmos5l_IOPadVss.gds"
 check "cmos5l: IO pad is clean with -p"    0 "$SAK" -m -p -w "$W/io_p" "$W/io/sg13cmos5l_IOPadVss.gds"
+# a bond pad in a subcell under an empty top cell, as the chip template draws it: Magic's Slt.c exempts TopMetal1 under Passiv and dfpad
+# (IHP-GmbH/IHP-Open-PDK#1465), so the pad must pass while the bare plate fails, which drc catchup finds in the subcell
+mkdir -p "$W/slt"
+cat > "$W/slt/plates.py" <<'PY'
+import klayout.db as db
+for name, layers in (("slt_pad", ((126, 0), (9, 0), (41, 0))), ("slt_plate", ((126, 0),))):
+    ly = db.Layout()
+    ly.dbu = 0.001
+    top, sub = ly.create_cell(name), ly.create_cell(name + "_sub")
+    for layer in layers:
+        sub.shapes(ly.layer(*layer)).insert(db.Box(0, 0, 40000, 40000))
+    top.insert(db.CellInstArray(sub.cell_index(), db.Trans()))
+    ly.write(name + ".gds")
+PY
+(cd "$W/slt" && python3 plates.py >> "$LOG" 2>&1)
+check "cmos5l: -m passes a bond pad"       0 "$SAK" -m -w "$W/slt" "$W/slt/slt_pad.gds"
+check "cmos5l: -m fails a bare plate"      1 "$SAK" -m -w "$W/slt" "$W/slt/slt_plate.gds"
+check "cmos5l: Magic reports Slt.c"        0 grep -q -F "(Slt.c)" "$W/slt/slt_plate.magic.drc/slt_plate.magic.drc.rpt"
 
 # ============================================================================
 # gf180mcuD
