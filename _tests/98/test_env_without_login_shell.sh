@@ -125,6 +125,37 @@ PREFIX=$("${PLAIN[@]}" bash -lc 'echo "<${PYTHONPYCACHEPREFIX+set}>"')
 PREFIX=$("${PLAIN[@]}" PYTHONPYCACHEPREFIX=/tmp/mine bash -lc 'echo "<$PYTHONPYCACHEPREFIX>"')
 [ "$PREFIX" = "</tmp/mine>" ] || fail "A login shell replaces the PYTHONPYCACHEPREFIX of the caller with $PREFIX."
 
+# The Python files of the PDKs and the SAK have bytecode that fits the source
+# (its header holds the time and size of the source), unless they do not compile
+python3 -W ignore - "${PDK_ROOT:-/foss/pdks}" "${TOOLS:-/foss/tools}/sak" > bytecode.log << 'EOF'
+import os
+import struct
+import sys
+from importlib.util import cache_from_source
+
+sys.pycache_prefix = None
+for root in sys.argv[1:]:
+    for path, _, files in os.walk(root):
+        for name in (os.path.join(path, f) for f in files if f.endswith(".py")):
+            if not os.path.isfile(name):
+                continue
+            stat = os.stat(name)
+            fits = struct.pack("<III", 0, int(stat.st_mtime) & 0xFFFFFFFF, stat.st_size & 0xFFFFFFFF)
+            try:
+                with open(cache_from_source(name), "rb") as f:
+                    if f.read(16)[4:] == fits:
+                        continue
+            except OSError:
+                pass
+            try:
+                with open(name, "rb") as f:
+                    compile(f.read(), name, "exec")
+            except (SyntaxError, ValueError):
+                continue
+            print(name)
+EOF
+[ -s bytecode.log ] && fail "$(wc -l < bytecode.log) Python files of the PDKs or the SAK have no matching bytecode, e.g. $(head -n 1 bytecode.log)."
+
 if [ "$DEBUG" = 1 ]; then
     tr '\0' '\n' < plain.env
 fi
