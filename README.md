@@ -213,7 +213,7 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * The KLayout PCell library `ASAP7` with a PCell for every device that has a model (`nmos`, `pmos`, `ncap`, `pcap`, `rm`, `rtfr`, `cmom`) and the body contacts `ptap` and `ntap`. `libs.tech/klayout/python/asap7_layout.py` writes the same cells from the command line. `mm=1` on a FinFET or on `rtfr` adds mismatch (assumed coefficients).
 * More for analog design, all **IIC-OSIC-TOOLS additions with assumed parameters**: gate lengths of 24, 28, 36, 60 and 80 nm next to the 20 nm of ASAP7, the 1.8 V IO FinFETs `nmos18_rvt` and `pmos18_rvt` (80, 160 or 240 nm, targets from the Intel 22 nm SoC process), LVS with body nets (`-rd body=true`), a netlist with wire capacitances and resistances for simulation (`-rd pex=<file>`, `-rd pex_res=true`), a pad plate, the junction diodes `ndio` and `pdio` and the vertical PNP `pnp` (for bandgap references and ESD diodes), and the routed example `libs.tech/klayout/python/asap7_example.py`.
 * xschem symbols in `libs.tech/xschem/asap7` with inverter testbenches for ngspice and Xyce, and a VACASK example in `libs.tech/vacask/examples`.
-* A KLayout technology, the DRC deck of [ASAP7_for_KLayout](https://github.com/laurentc2/ASAP7_for_KLayout) (`libs.tech/klayout/drc/asap7.lydrc`) and an LVS deck written for the image (`libs.tech/klayout/lvs/asap7.lvs`). The LVS deck compares FinFETs by gate length and fin count, and top-level pins by name. In a design the standard cells are compared at transistor level, except a list of cells whose layouts split or reorder transistor stacks against their CDL, which KLayout does not reduce. Those are compared as black boxes. There is no Magic technology, so `sak-drc.sh --engine klayout` and `sak-lvs.sh --engine klayout` run the KLayout decks for asap7, and a Magic run is refused, as for `ics55`.
+* A KLayout technology, the DRC deck of [ASAP7_for_KLayout](https://github.com/laurentc2/ASAP7_for_KLayout) (`libs.tech/klayout/drc/asap7.lydrc`) and an LVS deck written for the image (`libs.tech/klayout/lvs/asap7.lvs`). The LVS deck compares FinFETs by gate length and fin count, and top-level pins by name. In a design the standard cells are compared at transistor level, except a list of cells whose layouts split or reorder transistor stacks against their CDL, which KLayout does not reduce. Those are compared as black boxes. There is no Magic technology, so `sak-drc.py --engine klayout` and `sak-lvs.py --engine klayout` run the KLayout decks for asap7, and a Magic run is refused, as for `ics55`.
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
@@ -228,7 +228,7 @@ export STD_CELL_LIBRARY=tr1um_os_sc_11t
 export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 ```
 
-[TR-1um](https://github.com/OpenSUSI/TR-1um) is the NDA-free 1 um 5 V CMOS PDK of Tokai Rika, published by OpenSUSI under Apache-2.0. `$PDK_ROOT/TR-1um` holds the xschem symbols (MOSFETs, resistors, capacitor, diodes, ESD and pad frame, `xschemrc` with DRC checks of the device sizes), the ngspice models (BSIM3, `.include $PDK_ROOT/TR-1um/libs.tech/ngspice/models/ip62_models`), the KLayout technology `TR-1um` with PCells, cell libraries and DRC and LVS decks for the drawing layers (`libs.tech/klayout/tech/drc/run.drc`, `libs.tech/klayout/tech/lvs/run.lvs`), and the 11-track standard cells `tr1um_os_sc_11t` (GDS, LEF, Liberty, Verilog, SPICE, xschem). `sak-drc.sh --engine klayout` and `sak-lvs.sh --engine klayout` run the KLayout decks. There is no Magic technology, so a Magic run is refused as for `ics55`, and there is no LibreLane configuration. The original Tokai Rika kit `openIP62` and the documentation stay in the upstream repository.
+[TR-1um](https://github.com/OpenSUSI/TR-1um) is the NDA-free 1 um 5 V CMOS PDK of Tokai Rika, published by OpenSUSI under Apache-2.0. `$PDK_ROOT/TR-1um` holds the xschem symbols (MOSFETs, resistors, capacitor, diodes, ESD and pad frame, `xschemrc` with DRC checks of the device sizes), the ngspice models (BSIM3, `.include $PDK_ROOT/TR-1um/libs.tech/ngspice/models/ip62_models`), the KLayout technology `TR-1um` with PCells, cell libraries and DRC and LVS decks for the drawing layers (`libs.tech/klayout/tech/drc/run.drc`, `libs.tech/klayout/tech/lvs/run.lvs`), and the 11-track standard cells `tr1um_os_sc_11t` (GDS, LEF, Liberty, Verilog, SPICE, xschem). `sak-drc.py --engine klayout` and `sak-lvs.py --engine klayout` run the KLayout decks. There is no Magic technology, so a Magic run is refused as for `ics55`, and there is no LibreLane configuration. The original Tokai Rika kit `openIP62` and the documentation stay in the upstream repository.
 
 Probably the best way to switch between PDKs is to use the command `sak-pdk`. When called without arguments a list of installed PDKs is shown. To e.g. switch to IHP enter
 
@@ -264,7 +264,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [cocotbext-axi](https://github.com/alexforencich/cocotbext-axi) AXI, AXI-Lite, AXI-Stream and APB models for `cocotb`
 - [covered](https://github.com/hpretl/verilog-covered) Verilog code coverage
 - [cvc](https://github.com/d-m-bailey/cvc) circuit validity checker (ERC)
-- [davinci](https://github.com/IHP-GmbH/davinci) fast DRC engine of IHP with a [rule deck](https://github.com/IHP-GmbH/davinci_IHP_PDK) for `ihp-sg13g2` and `ihp-sg13cmos5l` (run `sak-drc.sh --engine davinci` or `davinci-drc-ihp`), with a KLayout report database as output
+- [davinci](https://github.com/IHP-GmbH/davinci) fast DRC engine of IHP with a [rule deck](https://github.com/IHP-GmbH/davinci_IHP_PDK) for `ihp-sg13g2` and `ihp-sg13cmos5l` (run `sak-drc.py --engine davinci` or `davinci-drc-ihp`), with a KLayout report database as output
 - [door](https://github.com/IHP-GmbH/Door) Design Open Object Repository (formerly LibMan), design library manager to manage cells and views, also started as `libman`
 - [edalize](https://github.com/olofk/edalize) Python abstraction library for EDA tools
 - [fusesoc](https://github.com/olofk/fusesoc) package manager and build tools for SoC
@@ -381,8 +381,8 @@ The SAK commands in `$TOOLS/sak` that summarize results can print one JSON objec
 - `sak-gds-info.py`: layers, bounding box, cell tree and labels of a GDS2 or OASIS layout (`--layers`, `--cells`, `--labels`, `-c`, `--depth`, `--bbox`).
 - `sak-run-summary.py`: timing (worst slack and violation counts, also per corner), checks, area and step run times of a LibreLane run directory.
 - `sak-job.py`: starts a long command detached from the shell and asks for it later (`start`, `status`, `wait`, `tail`, `cancel`, `list`). Its `status` is `ok` for a finished job, `running`, `failed` (also for a cancelled job) or `error` (lost job, unknown ID), and `state` names the exact state.
-- `sak-drc.sh` and `sak-lvs.sh`: `--json` prints the summary of `sak-report.py` for the reports of the run.
-  Both and `sak-pex.sh` have a long option for every letter, e.g. `--engine klayout --level precheck` for `-k -l precheck`, and `--help` lists them.
+- `sak-drc.py` and `sak-lvs.py`: `--json` prints the summary of `sak-report.py` for the reports of the run.
+  Both and `sak-pex.py` have a long option for every letter, e.g. `--engine klayout --level precheck` for `-k -l precheck`, and `--help` lists them.
   The three commands are also available as `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, and as Python modules (see below).
 - `sak-render.py`: `--json` lists the written images, and `--bbox=<x1,y1,x2,y2>` renders a region given in um.
 - `sak-via-redundancy.py`: the single vias and contacts whose failure opens a net, that is, the only cut between two parts of a net that both reach a device, a pad, a label of the top cell or a black-box pin, each with a room test for a second cut. `-b` leaves cells out as black boxes and keeps their pin shapes (in a leaf cell grown to the metal they sit on), and the report names the black boxes that drop a connection the parent makes (a cell without pin shapes under a dangling cut, parent metal on a cell's metal outside its pins).
@@ -392,13 +392,13 @@ Both read the conductors and cuts as the KLayout LVS deck of the PDK derives the
 
 Without `--json` the commands print a short text. With `--json` stdout holds exactly one JSON object and all other messages go to stderr, also on errors. The object has the fields `schema`, `tool`, `input` (path and modification time of every input) and `status`, and paths are given as on the command line. An error object has `status` `error`, an `error` text and the `exit_code`.
 The exit codes of `sak-report.py`, `sak-gds-info.py`, `sak-run-summary.py`, `sak-job.py` and `sak-current-density.py` are `0` for clean, `1` for findings, `2` for input that is missing, unreadable, truncated or stale, and `3` for wrong usage. `sak-via-redundancy.py` reports its findings with `0`, since a single cut without room is often the right layout, and exits with `1` only with `--strict` when a reported cut has room for a second one. `sak-job.py` adds `4` for a job that is still running, so `sak-job.py wait <id> && next-step` never goes on after a timeout.
-`sak-drc.sh`, `sak-lvs.sh` and `sak-render.py` keep their own exit codes with `--json`, and the `status` field of the JSON object carries the verdict. If the report summary contradicts the verdict of `sak-drc.sh` or `sak-lvs.sh`, they print an error object.
+`sak-drc.py`, `sak-lvs.py` and `sak-render.py` keep their own exit codes with `--json`, and the `status` field of the JSON object carries the verdict. If the report summary contradicts the verdict of `sak-drc.py` or `sak-lvs.py`, they print an error object.
 Commands that list items cap the lists at 20 entries, `--max <n>` changes the cap (`0` for no cap), and the object states `cap` and the full count. `sak-report.py --newer-than <file>` exits with `2` for a report older than `<file>` instead of reporting a stale result.
 
 ```bash
-sak-drc.sh --json --engine magic inverter      # DRC with Magic, JSON result on stdout
+sak-drc.py --json --engine magic inverter      # DRC with Magic, JSON result on stdout
 sak-report.py --json --max 0 inverter.klayout.drc/*.lyrdb
-sak-job.py start -n drc -- sak-drc.sh --engine klayout inverter
+sak-job.py start -n drc -- sak-drc.py --engine klayout inverter
 sak-job.py wait <id> --timeout 600
 ```
 
