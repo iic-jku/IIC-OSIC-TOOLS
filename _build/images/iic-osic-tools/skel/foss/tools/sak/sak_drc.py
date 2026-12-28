@@ -420,10 +420,18 @@ class Drc:
             "set oscale [cif scale out]",
             f"set cell_name {self.cell}",
             "select top cell",
+            # drc listall why drops a marker outside the box, such as the one beside a too narrow wire on the cell edge: grow the box beyond the DRC halo, the farthest a rule reaches (150 um on the IHP PDKs)
+            "box grow c 200um",
             "drc euclidean on",
             "drc style drc(full)",
             "drc check",
             "set drcresult [drc listall why]",
+            # drc check only queues the subcells, so the list misses their errors under a top cell without shapes of its own.
+            # drc catchup checks them, but took about 10 times as long on the 64x64 SRAM of ihp-sg13g2, so it runs only when the list is empty and there are subcells.
+            "if {$drcresult eq {} && [cellname list children $cell_name] ne {}} {",
+            "  drc catchup",
+            "  set drcresult [drc listall why]",
+            "}",
             "set count 0",
             'puts $fout "$cell_name"',
             f'puts $fout "{rule}"',
