@@ -112,7 +112,7 @@ RUN set -eu; \
         { echo "ERROR: $JUPYTER_STATIC/favicons/favicon.ico not found - jupyter_server layout changed?" >&2; exit 1; }; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicon.ico "$JUPYTER_STATIC/favicon.ico"; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicons/*.ico "$JUPYTER_STATIC/favicons/"; \
-    chmod -R a+rX "$JUPYTER_STATIC"
+    chmod -R a+rX "$JUPYTER_STATIC" /usr/share/iic-osic-tools
 
 # Finalize setup/install
 WORKDIR ${DESIGNS}
