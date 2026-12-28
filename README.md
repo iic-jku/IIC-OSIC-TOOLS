@@ -442,6 +442,8 @@ All user data is persistently placed in the directory pointed to by the environm
 
 If a file `.designinit` is put in this directory, it is sourced last when starting the Docker environment. In this way, users can adapt settings to their needs.
 
+In a container with a CPU quota (`docker run --cpus <n>`), programs still see all CPUs of the host, and one thread per CPU is much slower than one per CPU of the quota. A login shell therefore sets `OMP_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to the quota, rounded up, unless they already have a value. To choose the number yourself, set both, as OpenBLAS prefers its own variable. `OMP_NUM_THREADS` also changes the output of `nproc`. Commands started without a login shell do not get these defaults, so pass the values there, e.g. `docker exec -e OMP_NUM_THREADS=2 -e OPENBLAS_NUM_THREADS=2 <container> <command>`.
+
 ### 4.2 Using VNC and noVNC
 
 This mode is recommended for remote operation on a separate server or if you prefer the convenience of a full desktop environment. To start it up, you can use (in a Bash/Unix shell):
