@@ -445,7 +445,7 @@ check "guard: STD_CELL_LIBRARY not set"    4 env STD_CELL_LIBRARY= "$SAK" -m -s 
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 check "guard: magic not in PATH"           8 env PATH=/usr/bin:/bin "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL"
 
-# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+# long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
 SHORT=$(env PDK= "$SAK" -d -H -F 'a b' -B c1,c2 -D d1 -N x.tcl -J n1,n2 -W -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" 2>&1); RC_SHORT=$?
 LONG=$(env PDK= "$SAK" --debug --hierarchical --flatten 'a b' --black-box c1,c2 --diode-models d1 --netgen-setup x.tcl --join-nets n1,n2 --wrapper --schematic "$D/$CELL.spice" --layout "$D/$CELL.gds" --cell "$CELL" --workdir "$W" 2>&1); RC_LONG=$?
 LONG_EQ=$(env PDK= "$SAK" --debug --hierarchical --flatten='a b' --black-box=c1,c2 --diode-models=d1 --netgen-setup=x.tcl --join-nets=n1,n2 --wrapper --schematic="$D/$CELL.spice" --layout="$D/$CELL.gds" --cell="$CELL" --workdir="$W" 2>&1); RC_EQ=$?

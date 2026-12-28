@@ -198,7 +198,7 @@ check "guard: PDKPATH not set"             8 env PDKPATH= "$SAK" -w "$W" "$D/$CE
 check "guard: unsupported PDK"             6 env PDK=nonexistent_pdk "$SAK" -w "$W" "$D/$CELL.gds"
 check "guard: magic not in PATH"           5 env PATH=/usr/bin:/bin "$SAK" -w "$W" "$D/$CELL.gds"
 
-# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+# long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
 SHORT=$(env PDK= "$SAK" -d -k -m 3 -s 0 -n my_pex -S x.cdl -R none -g "" -u -w "$W" x 2>&1); RC_SHORT=$?
 LONG=$(env PDK= "$SAK" --debug -k --mode 3 --subcircuit 0 --name my_pex --schematic x.cdl --reduce none --substrate-net "" --keep-unmapped --workdir "$W" x 2>&1); RC_LONG=$?
 LONG_EQ=$(env PDK= "$SAK" --debug -k --mode=3 --subcircuit=0 --name=my_pex --schematic=x.cdl --reduce=none --substrate-net="" --keep-unmapped --workdir="$W" x 2>&1); RC_EQ=$?
