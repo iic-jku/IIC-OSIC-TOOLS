@@ -122,13 +122,17 @@ test_digital() {
     echo "module wide (input [159:0] a, b, output [159:0] y, z); genvar i; generate for (i = 0; i < 160; i = i + 1) begin assign y[i] = a[i] ^ b[i]; assign z[i] = a[i] & b[159-i]; end endgenerate endmodule" > wide.v
     yosys -q -p "read_verilog wide.v; hierarchy -top wide; proc; opt; write_json wide.json" > yosys_wide.log 2>&1 || fail "yosys cannot write the netlist with wide buses."
 
+    # Constants at inout pins, also next to signals (issue #621)
+    echo "(* blackbox *) module blk (inout a, b, inout [3:0] c, input d, output q); endmodule module tied (inout [1:0] w, output y); blk u (.a(1'b0), .b(1'b0), .c({2'b10, w}), .d(1'b1), .q(y)); endmodule" > tied.v
+    yosys -q -p "read_verilog tied.v; hierarchy -top tied; proc; opt; write_json tied.json" > yosys_tied.log 2>&1 || fail "yosys cannot write the netlist with constants at inout pins."
+
     # Two inputs that share a bit (nturley/netlistsvg issue #110), with names that are wider than their symbols
     echo '{"modules": {"shared": {"attributes": {"top": 1}, "cells": {}, "ports": {
         "a_long_name_of_a_single_input": {"direction": "input", "bits": [2]},
         "a_long_name_of_an_input_bus": {"direction": "input", "bits": [2, 3]},
         "a_long_name_of_an_output": {"direction": "output", "bits": [2]}}}}}' > shared.json
 
-    for NETLIST in rtl gates wide shared; do
+    for NETLIST in rtl gates wide tied shared; do
         # The check needs a wire at every pin, also from the constants
         netlistsvg "$NETLIST.json" --no-fuse -o "$NETLIST.svg" > "$NETLIST.log" 2>&1
         if [ ! -s "$NETLIST.svg" ]; then
@@ -139,7 +143,7 @@ test_digital() {
             fail "The drawing of $NETLIST.json differs from the netlist."
             head -n 5 "check_$NETLIST.log"
         }
-        [ "$NETLIST" = wide ] || [ "$NETLIST" = shared ] && continue
+        [ "$NETLIST" = wide ] || [ "$NETLIST" = tied ] || [ "$NETLIST" = shared ] && continue
         python3 - "$NETLIST.svg" << 'EOF' || fail "The drawing of $NETLIST.json lacks a polarity."
 import sys
 import xml.etree.ElementTree as ET
