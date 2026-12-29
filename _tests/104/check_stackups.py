@@ -32,8 +32,8 @@ def routing_layers(pdk):
 
 
 def build_line(pdk, tool, workflow, pairs):
-    xml = Path("/foss/examples/em-stackups") / tool / f"{pdk}.xml"
-    print(f"[INFO] Checking {xml}")
+    xml = Path("/foss/examples/em-stackups") / f"{pdk}.xml"
+    print(f"[INFO] Checking {xml} with {tool}")
     layers = ET.parse(xml).findall("ELayers/Layers/Layer")
     actual = {layer.attrib["Name"]: (int(layer.attrib["Layer"]), int(layer.get("Datatype", 0)))
               for layer in layers}
@@ -50,6 +50,16 @@ def build_line(pdk, tool, workflow, pairs):
     for lower, upper in zip(stack, stack[1:]):
         if not math.isclose(lower.zmax, upper.zmin):
             raise ValueError(f"{xml}: {lower.name} and {upper.name} do not meet")
+
+    # Die and air thickness are variables that a model script can override.
+    nominal = {d.name: d.thickness for d in dielectrics.dielectrics}
+    _, thinned, _ = workflow.stackup_reader.read_substrate(
+        str(xml), variable_overrides={"total_thickness": 100, "air_thickness": 50})
+    changed = {d.name: d.thickness for d in thinned.dielectrics}
+    back_end = nominal["Oxide"] + nominal["Nitride"]
+    if not (math.isclose(nominal["Substrate"] + back_end, 200) and math.isclose(nominal["AIR"], 100)
+            and math.isclose(changed["Substrate"] + back_end, 100) and math.isclose(changed["AIR"], 50)):
+        raise ValueError(f"{xml}: total_thickness or air_thickness is not applied")
 
     sim = workflow.simulation_setup
     fdtd = tool == "openems"

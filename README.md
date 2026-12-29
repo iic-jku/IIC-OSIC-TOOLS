@@ -274,7 +274,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [gaw3-xschem](https://github.com/StefanSchippers/xschem-gaw) waveform plot tool for `xschem`
 - [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) Python workflow from GDSII layouts to `openems` simulations, used by the openEMS examples of the IHP PDKs
 - [gds2palace](https://github.com/VolkerMuehlhaus/setupEM)/`setupEM` setup tools for `palace` EM simulation
-  - [Nominal routing stackups](_build/images/iic-osic-tools/skel/foss/examples/em-stackups/README.md) for `sky130A` and `gf180mcuD` are in `/foss/examples/em-stackups/openems/` and `/foss/examples/em-stackups/palace/`. They have not been validated against silicon.
+  - [Nominal routing stackups](_build/images/iic-osic-tools/skel/foss/examples/em-stackups/README.md) for `sky130A` and `gf180mcuD` are in `/foss/examples/em-stackups/`, one file per process for `gds2openEMS` and `gds2palace`. They have not been validated against silicon.
 - [gds3d](https://github.com/trilomix/GDS3D) a 3D viewer for GDS files
 - [gdscheck](https://github.com/aesc-silicon/gdscheck) Rust DRC engine for GDSII layouts, with rules in YAML decks and a KLayout-compatible report database as output (`sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l` and `asap7`)
 - [gdsfactory](https://github.com/gdsfactory/gdsfactory) Python library for GDS generation

@@ -4,7 +4,13 @@ SPDX-FileCopyrightText: 2026 IIC-OSIC-TOOLS contributors
 SPDX-License-Identifier: Apache-2.0
 -->
 <Stackup schemaVersion="3.2">
-  <!-- sky130A Native GDS purposes. Requires per-layer Datatype support. Routing only. See LAYERS.md. -->
+  <!-- sky130A for gds2openEMS and gds2palace. Native GDS purposes. Requires per-layer Datatype support. Routing only. See LAYERS.md. -->
+  <!-- Variables and limits need format 3.2. Override them with read_substrate(file, variable_overrides={...}). -->
+  <Variables>
+    <Variable Name="air_thickness" Value="100" Min="1" Description="air above the passivation, assumed computational clearance" />
+    <Variable Name="total_thickness" Value="200" Min="10" Description="die thickness including the back end, assumed thinning" />
+    <Variable Name="bulk_thickness" Value="=total_thickness-7.2611" />
+  </Variables>
   <Materials>
     <Material Name="LI" Type="Conductor" Conductivity="781250" Color="428ccd" />
     <Material Name="Mcon" Type="Conductor" Conductivity="1265022" Color="d39143" /> <!-- Assumed uniform plug including contact resistance -->
@@ -24,10 +30,10 @@ SPDX-License-Identifier: Apache-2.0
   </Materials>
   <ELayers LengthUnit="um">
     <Dielectrics>
-      <Dielectric Name="AIR" Reference="Nitride" ReferenceEdge="Top" Material="AIR" Thickness="100" /> <!-- Assumed computational clearance -->
+      <Dielectric Name="AIR" Reference="Nitride" ReferenceEdge="Top" Material="AIR" Thickness="=air_thickness" />
       <Dielectric Name="Nitride" Reference="Oxide" ReferenceEdge="Top" Material="Nitride" Thickness="0.54" /> <!-- Assumed flat at over-metal height -->
       <Dielectric Name="Oxide" Reference="Substrate" ReferenceEdge="Top" Material="Oxide" Thickness="6.7211" /> <!-- Assumed planar IMD including passivation oxide -->
-      <Dielectric Name="Substrate" Material="Substrate" Thickness="200" /> <!-- Assumed thinning -->
+      <Dielectric Name="Substrate" Material="Substrate" Thickness="=bulk_thickness" /> <!-- total_thickness minus Oxide and Nitride -->
     </Dielectrics>
     <Layers>
       <Layer Name="Metal5" Type="conductor" Reference="Substrate" ReferenceEdge="Top" Material="Metal5" Layer="72" Datatype="20" Zmin="5.3711" Zmax="6.6311" />
