@@ -21,7 +21,7 @@
   commit: 1.0.4
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
-  commit: fa787b5926ec94ec0cf506c1d99e2361a2b6216a
+  commit: f469bb7bbbc15c439c721ceec40ef40366573715
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
@@ -49,7 +49,7 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: 15705ba0074aa2229aab18e5806138785887d7ee
+  commit: 7ecc9275422ac429d3fd8f1621de9676030c8422
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
   commit: 3ee701cbcbbe5f97ea0820cf25312e8fec38a64e
@@ -71,7 +71,7 @@
   commit: 037a1b97086ef8425bdd9379e38f6aada4f327e7
 - name: iverilog
   repo: https://github.com/steveicarus/iverilog.git
-  commit: 4a7b090907c04d5574134229436fa85a3174d3b3
+  commit: 65cd48ee4aabcf2dff5ecec0534e9185783ca1ec
 - name: kactus2
   repo: https://github.com/kactus2/kactus2dev.git
   commit: v3.14.2
@@ -96,7 +96,7 @@
   branch: iic-jku
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: a746d13bee4a3a98eba2a9d9603c3fba69eafa6d
+  commit: ad890a9a615457438250af3f7bca2d4bd2bac24c
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -115,13 +115,13 @@
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
 - name: openems
   repo: https://github.com/thliebig/openEMS-Project.git
-  commit: 01ee7300a881f32a92ba9de5fdbcf3f037845013
+  commit: 401036538484af251da5344bb65b9e6f06c56a6c
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 5a0c7086f93e2edd047157372497487b527a850c
+  commit: f781542d8fed6a452f05cdd2bb40ea8e85a9853f
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
-  commit: b57f399ddc169b18491ebf8d9550a790b1b0c3bb
+  commit: 971c109304a892059ac489e987ad77302c5edc66
 - name: openroad-librelane
   repo: https://github.com/librelane/OpenROAD.git
   commit: v26.4.post6
