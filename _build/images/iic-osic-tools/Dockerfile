@@ -200,6 +200,7 @@ COPY images/iic-osic-tools/skel /
 # Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons;
 # write the versions of the installed Python packages next to the tool version file (in a
 # login shell, since some packages are found only through the PYTHONPATH of the profile script);
+# fill ccache for the first Verilator build (before the chmod of /headless, which opens it to users);
 # compile the Python files of the PDKs and the SAK, as users cannot write bytecode there (a file
 # of a PDK that does not compile gives only a warning)
 #RUN git clone --depth=1 https://github.com/iic-jku/SKY130_SAR-ADC1.git ${EXAMPLES}/SKY130_SAR-ADC1 && \
@@ -211,6 +212,7 @@ RUN bash /headless/scripts/install_eda.sh && \
     find ${EXAMPLES} -type d -name .git -prune -exec rm -rf {} + && \
     bash /headless/scripts/install_klayout.sh && \
     bash /headless/scripts/install_links.sh && \
+    IIC_OSIC_TOOLS_QUIET=1 bash -l /headless/scripts/warm_ccache.sh && \
     IIC_OSIC_TOOLS_QUIET=1 bash -lc 'python3 -m pip list --format=freeze --disable-pip-version-check' > /tool_metadata_python.txt && \
     chmod 644 /tool_metadata.yml /tool_metadata_python.txt && \
     chmod -R 777 /headless && \
