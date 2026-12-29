@@ -40,6 +40,13 @@ else
 fi
 PLAIN=(env -i "${PRESET[@]}" IIC_OSIC_TOOLS_QUIET=1)
 
+# The image has an account for its default UID 1000, whose name Python programs look up (issue #614). An image without
+# it can still show one for the UID of the container, which Podman adds itself, so ask for the name.
+[ "$("${PLAIN[@]}" getent passwd designer | cut -d: -f3,4)" = "1000:1000" ] || fail "The image has no account for UID 1000."
+if [ "$(id -u)" = 1000 ]; then
+    "${PLAIN[@]}" python3 -c 'import getpass; getpass.getuser(); import gdsfactory' > user.log 2>&1 || fail "Python does not find the user name without a login shell: $(tail -n 1 user.log)"
+fi
+
 # Tools and Python modules without a login shell
 for TOOL in ngspice yosys openroad klayout magic xschem librelane sak-drc.sh; do
     "${PLAIN[@]}" bash -c "command -v $TOOL" > /dev/null || fail "$TOOL is not found without a login shell."
