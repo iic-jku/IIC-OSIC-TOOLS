@@ -1,0 +1,12 @@
+*.PININFO vref:O vdd:B vss:B
+.SUBCKT bandgap vref vdd vss
+MM1 a g vdd vdd pch W=10u L=2u
+MM2 b g vdd vdd pch W=10u L=2u
+MM3 vref g vdd vdd pch W=10u L=2u
+QQ1 vss vss a pnp5
+QQ2 vss vss c pnp5 M=8
+QQ3 vss vss d pnp5
+RR1 b c 10k $[res]
+RR2 vref d 95k $[res]
+GG1 g vss a b 1m
+.ENDS

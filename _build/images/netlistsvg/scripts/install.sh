@@ -5,9 +5,8 @@
 
 set -e
 
-# netlistsvg has no lock file, so package.json and package-lock.json next to this
-# script pin its dependencies. When the commit is bumped, compare the dependencies
-# with upstream's package.json and run "npm install --package-lock-only" again.
+# This is our fork of nturley/netlistsvg, whose last commit is of January 2024. Branch
+# iic-jku has the corrected drawings, the options, and the SPICE and Spectre netlists.
 #
 # The node_modules tree has about 20 MB in 2500 files. Bundled with esbuild, the
 # program is one file of 2 MB that needs only the Node.js of the image.
@@ -27,11 +26,12 @@ echo "${NPM_SHA256}  /tmp/npm.tgz" | sha256sum -c -
 mkdir -p /tmp/npm
 tar xzf /tmp/npm.tgz -C /tmp/npm --strip-components=1 --no-same-owner
 
-cp /images/netlistsvg/package.json /images/netlistsvg/package-lock.json .
 node /tmp/npm/bin/npm-cli.js ci --ignore-scripts --no-audit --no-fund
 
 PREFIX="${TOOLS}/${NETLISTSVG_NAME}"
 mkdir -p "${PREFIX}/bin" "${PREFIX}/lib" "${PREFIX}/licenses"
+# esbuild reads the TypeScript source, so that built/ is not needed
+sed -i "s#'../built/cli.js'#'../lib/cli.ts'#" bin/netlistsvg.js
 # esbuild would apply the "use strict" of the start file to the whole bundle, but elkjs
 # assigns undeclared variables, which strict mode refuses
 sed -i "/^'use strict';\$/d" bin/netlistsvg.js
@@ -42,10 +42,13 @@ chmod 755 "${PREFIX}/bin/netlistsvg"
 # The program reads the skin and the schema from ../lib
 cp lib/default.svg lib/analog.svg lib/yosys.schema.json5 "${PREFIX}/lib/"
 
-# Draw an inverter, since a wrong bundle fails only at run time
+# Draw a digital and an analog inverter, since a wrong bundle fails only at run time
 echo '{"modules":{"t":{"ports":{"a":{"direction":"input","bits":[2]},"y":{"direction":"output","bits":[3]}},"cells":{"i":{"type":"$_NOT_","port_directions":{"A":"input","Y":"output"},"connections":{"A":[2],"Y":[3]}}}}}}' > test.json
 "${PREFIX}/bin/netlistsvg" test.json -o test.svg
 grep -q "<svg" test.svg
+printf '* inverter\n.subckt inv a y vdd vss\nM1 y a vss vss nmos w=1u l=1u\nM2 y a vdd vdd pmos w=1u l=1u\n.ends\n' > test.sp
+"${PREFIX}/bin/netlistsvg" test.sp -o test_sp.svg
+grep -q "<svg" test_sp.svg
 
 # License texts of netlistsvg and of every package in the bundle
 cp LICENSE "${PREFIX}/licenses/netlistsvg"

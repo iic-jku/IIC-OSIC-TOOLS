@@ -1,6 +1,6 @@
 #!/bin/sh
 # ========================================================================
-# HDL-to-SVG conversion script (Verilog, SystemVerilog, VHDL) using Yosys and netlistsvg
+# Schematic drawing script (HDL code, SPICE, CDL and Spectre netlists to SVG)
 #
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
@@ -18,97 +18,15 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-v2svg.sh <input.v|.sv|.vhd> <output.svg> [<top>]
-#
-# Draws the top module, with the modules below it as boxes. Without <top>,
-# Yosys looks for the top module.
-#
-# This script uses Yosys (https://github.com/YosysHQ/yosys) with its slang and
-# ghdl plugins, and netlistsvg (https://github.com/nturley/netlistsvg).
+# Runs sak-net2svg.py from the same directory. This is its former name, kept for existing scripts and the alias iic-v2svg.sh.
 # ========================================================================
 
-ERR_NO_PARAM=1
-ERR_CMD_NOT_FOUND=2
-ERR_FILE_NOT_FOUND=3
-ERR_WRONG_TYPE=4
-ERR_CONVERSION=5
-
-if [ $# -lt 2 ] || [ $# -gt 3 ]; then
-	echo
-	echo "HDL-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
-	echo
-	echo "Usage: $0 <input.v|.sv|.vhd> <output.svg> [<top>]"
-	echo
-	exit $ERR_NO_PARAM
+# The Python of the image, not the first one in PATH: PYTHONPATH holds its standard library, so in a virtual environment with another version even "import re" fails.
+PYTHON=/usr/bin/python3
+if [ ! -x "$PYTHON" ]; then
+	echo "[ERROR] $PYTHON could not be found!"
+	exit 2
 fi
 
-INPUT=$1
-OUTPUT=$2
-TOP=${3:-}
-
-for CMD in yosys netlistsvg; do
-	if [ ! -x "$(command -v $CMD)" ]; then
-		echo "[ERROR] $CMD could not be found!"
-		exit $ERR_CMD_NOT_FOUND
-	fi
-done
-
-if [ ! -f "$INPUT" ]; then
-	echo "[ERROR] File $INPUT not found!"
-	exit $ERR_FILE_NOT_FOUND
-fi
-
-WORK=$(mktemp -d) || exit $ERR_CONVERSION
-trap 'rm -rf "$WORK"' EXIT
-
-# The Yosys commands do not all accept a path with spaces, so they get a link.
-# Files included by the input are searched next to it.
-DIR=$(cd "$(dirname "$INPUT")" && pwd)
-ln -s "$DIR" "$WORK/dir"
-case "${INPUT##*.}" in
-	v|V)
-		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.v"
-		READ="read_verilog -I$WORK/dir $WORK/in.v"
-		;;
-	sv|SV)
-		# slang knows more of SystemVerilog than read_verilog -sv
-		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.sv"
-		READ="read_slang --best-effort-hierarchy --allow-toplevel-iface-ports -I $WORK/dir ${TOP:+--top $TOP} $WORK/in.sv"
-		;;
-	vhd|vhdl|VHD|VHDL)
-		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.vhd"
-		READ="ghdl --std=08 --workdir=$WORK $WORK/in.vhd -e $TOP"
-		# ghdl names the top module in lower case
-		TOP=$(echo "$TOP" | tr '[:upper:]' '[:lower:]')
-		;;
-	*)
-		echo "[ERROR] $INPUT is neither Verilog (.v), SystemVerilog (.sv) nor VHDL (.vhd, .vhdl)!"
-		exit $ERR_WRONG_TYPE
-		;;
-esac
-
-if [ -n "$TOP" ]; then
-	HIER="-top $TOP"
-else
-	HIER="-auto-top"
-fi
-
-# opt is optional, makes nicer looking schematic
-echo "[INFO] Reading $INPUT"
-if ! yosys -q -p "$READ; hierarchy $HIER; proc; opt; write_json $WORK/out.json" > "$WORK/yosys.log" 2>&1; then
-	cat "$WORK/yosys.log"
-	echo "[ERROR] Yosys could not read $INPUT!"
-	exit $ERR_CONVERSION
-fi
-
-if ! netlistsvg "$WORK/out.json" -o "$WORK/out.svg" > "$WORK/netlistsvg.log" 2>&1 || [ ! -s "$WORK/out.svg" ]; then
-	cat "$WORK/netlistsvg.log"
-	echo "[ERROR] netlistsvg could not draw $INPUT!"
-	exit $ERR_CONVERSION
-fi
-
-if ! cp "$WORK/out.svg" "$OUTPUT"; then
-	echo "[ERROR] Could not write $OUTPUT!"
-	exit $ERR_CONVERSION
-fi
-echo "[DONE] Schematic written to $OUTPUT"
+export SAK_PROG="$0"
+exec "$PYTHON" "$(dirname "$(realpath "$0")")/sak-net2svg.py" "$@"
