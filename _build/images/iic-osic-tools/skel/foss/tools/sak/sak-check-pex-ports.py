@@ -34,13 +34,21 @@ error. For every subcircuit with elements this command reports
     so the extraction lost the connection between the two,
 
 and a subcircuit without elements that nothing instantiates, so the extraction
-is empty. ``--open-port`` names a port the layout leaves open on purpose.
+is empty. ``--open-port`` names a port the layout leaves open on purpose, also an
+unused pin next to device terminals that float in the layout itself.
 
-A passing check does not prove the netlist. It cannot find a lost net that
-terminals of different kinds share, like the input or the output of an inverter,
-since that looks like an internal net. Two ports that the extraction joined on one
-node are connected for it, and the pin order is the matter of
-``sak-pin-reorder.py``.
+A passing check does not prove the netlist. It cannot find a lost net that looks
+like an internal one:
+
+  - terminals of different kinds share it, like the input or the output of an
+    inverter,
+  - it holds the same end of MOS or resistors whose other ends lie on different
+    nets, as between devices in series: the tap of a divider, the tail of a
+    differential pair, a supply of several gates that have their bulk on another
+    pin.
+
+Two ports that the extraction joined on one node are connected for it, and the
+pin order is the matter of ``sak-pin-reorder.py``.
 
 Exit codes: see ``EXIT_CODES``.
 """
@@ -54,6 +62,14 @@ EXIT_CODES = ("Exit codes: 0 no finding, 1 findings, 2 a netlist is missing or h
 
 # Elements whose first two nodes are the only nodes.
 TWO_NODE = ("r", "c", "l", "v", "i", "d")
+
+# Models of the PDKs: MOS with drain, gate, source and bulk, and resistors with their two ends first.
+# The RF models of sky130 left out have another order. A search for "mos" anywhere would take the cell
+# `sg13cmos5l_inv_1` for a transistor.
+MOS = re.compile(r"(sg13_[lh]v_(rf)?|sky130_fd_pr__(?!rf_pfet_|rf_nfet_\w+_withptap)(\w+_)?)?"
+                 r"[np](mos|fet)(_\w+)?")
+RESISTOR = re.compile(r"r(ppd|sil|high)|sky130_fd_pr__res_\w+|mrd[np]_hv|"
+                      r"[np]plus_[su]|[np]polyf_[su]\w*|nwell|rm\d|tm\d+k|efuse")
 
 
 def logical_lines(path):
@@ -116,6 +132,15 @@ def subcircuits(path):
     return blocks
 
 
+def current_path(kind, model, nodes):
+    """Return the two nodes between which a device passes current, or nothing."""
+    if (kind == "m" and len(nodes) > 2) or (kind == "x" and len(nodes) > 3 and MOS.fullmatch(model)):
+        return (0, 2)
+    if kind == "x" and len(nodes) > 1 and RESISTOR.fullmatch(model):
+        return (0, 1)
+    return ()
+
+
 class ArgumentParser(argparse.ArgumentParser):
     """ArgumentParser that keeps exit code 2 for input errors."""
 
@@ -151,6 +176,7 @@ def check(path, verbose=False, open_ports=()):
     blocks = subcircuits(path)
     if not blocks:
         raise ValueError(f"{path} has no subcircuit")
+    own_cells = {cell for cell, _, _, _ in blocks}
     used_cells = {cell for _, _, elements, _ in blocks for t in elements if t[0][0] == "x"
                   for cell in nodes_of(t, True)[-1:]}
     for name, ports, elements, names in blocks:
@@ -173,18 +199,24 @@ def check(path, verbose=False, open_ports=()):
                 dc.union(nodes[0], nodes[1])
 
         # device terminals on each net, nets being nodes joined through resistors
-        terminals = {}
+        terminals, far = {}, {}
         for tokens in elements:
             if tokens[0][0] not in ("r", "c"):
                 nodes = nodes_of(tokens)
                 model = tokens[len(nodes) + 1] if len(tokens) > len(nodes) + 1 else "?"
                 for i, node in enumerate(nodes):
                     terminals.setdefault(dc.find(node), []).append((tokens[0], node, (model, i)))
+                path_ends = () if model in own_cells else current_path(tokens[0][0], model, nodes)
+                for i, j in zip(path_ends, reversed(path_ends)):
+                    far[tokens[0], i] = dc.find(nodes[j])
         port_nets = {dc.find(port) for port in ports}
         # internal nets with one device terminal, or with the same one of several devices (the
-        # bulk of all fingers): nothing drives them
+        # bulk of all fingers): nothing drives them. The node between devices in series is driven
+        # through them, also when the netlist names it the same end of each. In parallel, their
+        # other ends share one net.
         loose = [t[0] for net, t in terminals.items()
-                 if net not in port_nets and len({kind for _, _, kind in t}) == 1]
+                 if net not in port_nets and len({kind for _, _, kind in t}) == 1
+                 and len({far.get((device, i)) for device, _, (_, i) in t}) < 2]
 
         for port in ports:
             if port in open_ports:
@@ -207,8 +239,8 @@ def check(path, verbose=False, open_ports=()):
                 continue
             # A port that reaches no device is fine by itself (the well or substrate of an
             # isolated device). With a loose device terminal next to it, the extraction has lost
-            # a connection. A lost net that different terminals share, like the output of an
-            # inverter, looks like any internal net and is not found.
+            # a connection. A lost net that looks like an internal one is not found, see the
+            # docstring.
             if loose and dc.find(port) not in terminals:
                 problems.append(
                     f"{path}: port '{shown}' of subcircuit '{cell}' reaches no device, and "
@@ -227,11 +259,15 @@ def check(path, verbose=False, open_ports=()):
 def main():
     parser = ArgumentParser(
         description="Check that every port of a PEX netlist is connected to the circuit. "
-                    "It does not find a lost net that terminals of different kinds share.",
+                    "It does not find a lost net that looks like an internal one: terminals of "
+                    "different kinds share it, or it holds the same end of MOS or resistors whose "
+                    "other ends lie on different nets (the tap of a divider, the tail of a "
+                    "differential pair, a supply of several gates without their bulk).",
         epilog=EXIT_CODES)
     parser.add_argument("netlist", nargs="+", help="SPICE netlist(s) to check")
     parser.add_argument("--open-port", action="append", default=[], metavar="PORT",
-                        help="port the layout leaves open on purpose, so it may reach no device "
+                        help="port the layout leaves open on purpose, so it may reach no device, "
+                             "also an unused pin next to terminals that float in the layout "
                              "(repeatable)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="print the size of every subcircuit")

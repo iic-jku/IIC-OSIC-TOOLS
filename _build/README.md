@@ -188,7 +188,7 @@ Furthermore, the following variables can be set:
 
 #### Entrypoint script
 
-The entry point for this container is the [ui_startup.sh](https://github.com/iic-jku/iic-osic-tools/blob/main/_build/images/base/skel/dockerstartup/scripts/ui_startup.sh) script. It controls which kind of UI (Xvnc or connecting to local X11 server) is used. The control logic for the automatic mode is simple. If the environment variable `DISPLAY` is set, an existing X11 server is assumed, and the startup script runs an XFCE4 terminal. If the `DISPLAY` is not set, it starts Xvnc and the noVNC web interface. This behavior can be overwritten with command-line arguments.
+The container starts `tini` as init process, which reaps orphaned processes and forwards stop signals. It runs the [ui_startup.sh](https://github.com/iic-jku/iic-osic-tools/blob/main/_build/images/base/skel/dockerstartup/scripts/ui_startup.sh) script, which controls which kind of UI (Xvnc or connecting to local X11 server) is used. The control logic for the automatic mode is simple. If the environment variable `DISPLAY` is set, an existing X11 server is assumed, and the startup script runs an XFCE4 terminal. If the `DISPLAY` is not set, it starts Xvnc and the noVNC web interface. This behavior can be overwritten with command-line arguments.
 
 The following command-line arguments are supported:
 

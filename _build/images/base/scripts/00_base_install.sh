@@ -265,6 +265,7 @@ apt_retry apt-get -y install \
 	tclsh \
 	texinfo \
 	time \
+	tini \
 	tk \
 	tzdata \
 	udev \

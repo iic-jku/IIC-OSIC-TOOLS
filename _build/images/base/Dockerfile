@@ -116,5 +116,7 @@ RUN set -eu; \
 
 # Finalize setup/install
 WORKDIR ${DESIGNS}
-ENTRYPOINT ["/dockerstartup/scripts/ui_startup.sh"]
+# ui_startup.sh replaces itself with a given command, which as PID 1 would neither reap orphans nor stop on SIGTERM (issue #623).
+# With -s, tini also adopts orphans where it is not PID 1 (enroot without a PID namespace, docker run --init).
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/dockerstartup/scripts/ui_startup.sh"]
 CMD ["--wait"]
