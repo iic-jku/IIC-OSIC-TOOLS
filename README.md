@@ -28,6 +28,7 @@ The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `g
   - [3. Installed Tools](#3-installed-tools)
     - [3.1 SAK commands with JSON output](#31-sak-commands-with-json-output)
     - [3.2 Exit status and threads in batch jobs](#32-exit-status-and-threads-in-batch-jobs)
+    - [3.3 Read-only batch containers](#33-read-only-batch-containers)
   - [4. Quick Launch for Designers](#4-quick-launch-for-designers)
     - [4.1 Customizing Environment](#41-customizing-environment)
     - [4.2 Using VNC and noVNC](#42-using-vnc-and-novnc)
@@ -439,6 +440,26 @@ A direct tool call can exit with status 0 even when it reports an error. Check t
 For the SAK wrappers, check the JSON `status` field as described in section 3.1. Give Xschem a writable home directory. It can exit silently with status 1 if it cannot create `$HOME/.xschem`.
 
 `ngspice` evaluates BSIM4 and similar devices with 8 threads by default (`num_threads` in its `spinit`), and `OMP_NUM_THREADS` does not change that. To use another number, put e.g. `set num_threads=2` into the `.control` block before the analysis, or `set num_threads=1` for no extra threads.
+
+The EM solvers do not follow the CPU quota of a container (`docker run --cpus <n>`) by themselves:
+
+- openEMS starts threads for all visible CPUs and ignores `OMP_NUM_THREADS`, which slows it down under a quota. Pass the number to the run in Python: `FDTD.Run(sim_path, numThreads=int(os.environ.get("OMP_NUM_THREADS", 0)))`. A login shell sets `OMP_NUM_THREADS` to the quota (see section 4.1), and `0` selects the number automatically.
+- `palace` and `run_palace` start one process unless `-np` is given. In a login shell, `nproc` prints the CPUs of the quota, so `OMP_NUM_THREADS=1 palace -np "$(nproc)" config.json` uses them all. Every process needs memory of its own, and Open MPI refuses more processes than the machine has CPU cores, so use a smaller number if a run stops for one of these reasons.
+
+### 3.3 Read-only batch containers
+
+A batch job can run with a read-only root file system and a private `/tmp`:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp:exec --network none -v "$PWD":/foss/designs hpretl/iic-osic-tools:latest --skip bash -c '
+    export MPLCONFIGDIR=$(mktemp -d)
+    cd /foss/designs && python3 plot.py
+'
+```
+
+- `exec` allows programs in `/tmp` to run, such as a simulation that Verilator built there. Files in `/tmp` are gone when the container ends, so write results to a mounted directory.
+- `MPLCONFIGDIR` gives Matplotlib a writable directory for its font cache. Without it, every Python process that imports Matplotlib (also through `gdsfactory`) builds the cache again.
+- Tools that write to the home directory `/headless` need a writable one, e.g. `HOME=$(mktemp -d)` for Xschem.
 
 ## 4. Quick Launch for Designers
 
