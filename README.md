@@ -496,6 +496,8 @@ If a file `.designinit` is put in this directory, it is sourced last when starti
 
 In a container with a CPU quota (`docker run --cpus <n>`), programs still see all CPUs of the host, and one thread per CPU is much slower than one per CPU of the quota. A login shell therefore sets `OMP_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to the quota, rounded up, unless they already have a value. To choose the number yourself, set both, as OpenBLAS prefers its own variable. `OMP_NUM_THREADS` also changes the output of `nproc`. Commands started without a login shell do not get these defaults, so pass the values there, e.g. `docker exec -e OMP_NUM_THREADS=2 -e OPENBLAS_NUM_THREADS=2 <container> <command>`.
 
+Commands that bypass both the entrypoint and a login shell find a user name only for UID 1000, which has an account (`designer`) in the image. With another UID, pass one with `-e USER=<name>`, or Python programs such as `gdsfactory` stop with `KeyError: 'getpwuid(): uid not found'`.
+
 ### 4.2 Using VNC and noVNC
 
 This mode is recommended for remote operation on a separate server or if you prefer the convenience of a full desktop environment. To start it up, you can use (in a Bash/Unix shell):

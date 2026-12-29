@@ -40,14 +40,12 @@ elif [[ "$USER_ID" != "0" ]]; then
         return 1 2>/dev/null || exit 1
     fi
 
-    # Guard against duplicate entries when this script is sourced more than once.
-    if ! grep -q "^designer:" "$NSS_WRAPPER_PASSWD"; then
-        echo "designer:x:${USER_ID}:${GROUP_ID}:Default Application User:${HOME}:/bin/bash" >> "$NSS_WRAPPER_PASSWD"
-    fi
-    if ! grep -q "^designers:" "$NSS_WRAPPER_GROUP"; then
-        # 4th field of /etc/group is a comma-separated list of *usernames*, not UIDs.
-        echo "designers:x:${GROUP_ID}:designer" >> "$NSS_WRAPPER_GROUP"
-    fi
+    # Replace the entries of the image, which are for UID and GID 1000 and its default home.
+    sed -i '/^designer:/d' "$NSS_WRAPPER_PASSWD"
+    echo "designer:x:${USER_ID}:${GROUP_ID}:Default Application User:${HOME}:/bin/bash" >> "$NSS_WRAPPER_PASSWD"
+    sed -i '/^designers:/d' "$NSS_WRAPPER_GROUP"
+    # 4th field of /etc/group is a comma-separated list of *usernames*, not UIDs.
+    echo "designers:x:${GROUP_ID}:designer" >> "$NSS_WRAPPER_GROUP"
 
     export NSS_WRAPPER_PASSWD
     export NSS_WRAPPER_GROUP
