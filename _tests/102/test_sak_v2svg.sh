@@ -5,7 +5,7 @@
 #
 # Test sak-v2svg.sh, which draws HDL code with Yosys and netlistsvg: a Verilog, a
 # SystemVerilog and a VHDL design with a module below the top one, the choice of
-# the top module, and wrong input.
+# the top module, the simplified and the raw netlist, a large one, and wrong input.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -64,6 +64,26 @@ EOF
     echo "module entity broken (" > "bad.$EXT"
     "$V2SVG" "bad.$EXT" bad.svg > "bad_$EXT.log" 2>&1 && fail "sak-v2svg.sh accepts a broken .$EXT file."
 done
+
+# The netlist is simplified, but not with -r: the adder has 32 bits then
+echo "module wide (input clk, output reg [3:0] q); always @(posedge clk) q <= q + 1; endmodule" > wide.v
+"$V2SVG" wide.v wide.svg > wide.log 2>&1 || fail "sak-v2svg.sh cannot draw wide.v."
+"$V2SVG" -r wide.v raw.svg > raw.log 2>&1 || fail "sak-v2svg.sh -r cannot draw wide.v."
+grep -q "/32/" wide.svg && fail "The netlist of wide.v is not simplified."
+grep -q "/32/" raw.svg || fail "The netlist of wide.v is simplified with -r."
+
+# The better layout is only for small netlists. A large one gets the default layout at
+# once, a deep one after the better layout ran out of stack or time.
+echo "module large (input clk, a, output q); reg [319:0] s; genvar i; generate for (i = 1; i < 320; i = i + 1) always @(posedge clk) s[i] <= ~s[i-1]; endgenerate always @(posedge clk) s[0] <= a; assign q = s[319]; endmodule" > large.v
+echo "module deep (input clk, input [15:0] a, b, output reg [31:0] y); integer i; reg [31:0] s; always @(posedge clk) begin s = 0; for (i = 1; i < 40; i = i + 1) s = (s ^ (a * i)) + b; y <= s; end endmodule" > deep.v
+for NAME in large deep; do
+    "$V2SVG" $NAME.v $NAME.svg > $NAME.log 2>&1 &
+done
+wait
+for NAME in large deep; do
+    [ -s $NAME.svg ] || fail "sak-v2svg.sh cannot draw a $NAME netlist: $(tail -n 1 $NAME.log)"
+done
+
 "$V2SVG" missing.v bad.svg > missing.log 2>&1 && fail "sak-v2svg.sh accepts a missing file."
 "$V2SVG" v.svg bad.svg > type.log 2>&1 && fail "sak-v2svg.sh accepts a file that is no HDL code."
 [ -e bad.svg ] && fail "sak-v2svg.sh writes a file for a wrong input."

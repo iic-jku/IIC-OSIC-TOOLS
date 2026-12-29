@@ -18,10 +18,14 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-v2svg.sh <input.v|.sv|.vhd> <output.svg> [<top>]
+# Usage: sak-v2svg.sh [-r] <input.v|.sv|.vhd> <output.svg> [<top>]
 #
 # Draws the top module, with the modules below it as boxes. Without <top>,
 # Yosys looks for the top module.
+#
+# The netlist is simplified for the drawing: unused bits and don't-care values
+# are removed, and the ports of a memory are collected in one box. With -r
+# (raw), only processes are converted and the basic cleanup is done.
 #
 # This script uses Yosys (https://github.com/YosysHQ/yosys) with its slang and
 # ghdl plugins, and netlistsvg (https://github.com/nturley/netlistsvg).
@@ -33,11 +37,18 @@ ERR_FILE_NOT_FOUND=3
 ERR_WRONG_TYPE=4
 ERR_CONVERSION=5
 
+SIMPLIFY="opt -undriven; wreduce; peepopt; opt_clean; memory_collect; opt -mux_undef; clean;"
+if [ "$1" = "-r" ]; then
+	SIMPLIFY=""
+	shift
+fi
+
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
 	echo
 	echo "HDL-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
 	echo
-	echo "Usage: $0 <input.v|.sv|.vhd> <output.svg> [<top>]"
+	echo "Usage: $0 [-r] <input.v|.sv|.vhd> <output.svg> [<top>]"
+	echo "       -r  draw the netlist as read, without simplifying it"
 	echo
 	exit $ERR_NO_PARAM
 fi
@@ -95,13 +106,38 @@ fi
 
 # opt is optional, makes nicer looking schematic
 echo "[INFO] Reading $INPUT"
-if ! yosys -q -p "$READ; hierarchy $HIER; proc; opt; write_json $WORK/out.json" > "$WORK/yosys.log" 2>&1; then
+if ! yosys -q -p "$READ; hierarchy $HIER; proc; opt; $SIMPLIFY write_json $WORK/out.json" > "$WORK/yosys.log" 2>&1; then
 	cat "$WORK/yosys.log"
 	echo "[ERROR] Yosys could not read $INPUT!"
 	exit $ERR_CONVERSION
 fi
 
-if ! netlistsvg "$WORK/out.json" -o "$WORK/out.svg" > "$WORK/netlistsvg.log" 2>&1 || [ ! -s "$WORK/out.svg" ]; then
+# Draws the netlist within $1 seconds (0: no limit), with the skin given as argument
+draw() {
+	LIMIT=$1
+	shift
+	rm -f "$WORK/out.svg"
+	timeout "$LIMIT" netlistsvg "$WORK/out.json" -o "$WORK/out.svg" "$@" > "$WORK/netlistsvg.log" 2>&1 && [ -s "$WORK/out.svg" ]
+}
+
+# The network simplex layout has fewer crossings and shorter wires than the one of
+# the default skin, but it gets slow and then runs out of stack on large or deep
+# netlists. Then the default layout is used.
+MAX_CELLS=300
+MAX_SECONDS=15
+CELLS=$(python3 -c '
+import json, sys
+modules = json.load(open(sys.argv[1]))["modules"].values()
+top = [m for m in modules if int(m.get("attributes", {}).get("top", "0"), 2)]
+print(len(top[0]["cells"]))' "$WORK/out.json" 2> /dev/null || echo $((MAX_CELLS + 1)))
+SKIN="$(dirname "$(readlink -f "$(command -v netlistsvg)")")/../lib/default.svg"
+DONE=0
+if [ "$CELLS" -le $MAX_CELLS ] && [ -f "$SKIN" ]; then
+	ELK="org.eclipse.elk.layered"
+	sed -e "s/$ELK.layering.strategy *= *\"[A-Z_]*\"/$ELK.layering.strategy=\"NETWORK_SIMPLEX\" $ELK.nodePlacement.strategy=\"NETWORK_SIMPLEX\" $ELK.thoroughness=\"30\"/" "$SKIN" > "$WORK/skin.svg"
+	draw $MAX_SECONDS --skin "$WORK/skin.svg" && DONE=1
+fi
+if [ $DONE -eq 0 ] && ! draw 0; then
 	cat "$WORK/netlistsvg.log"
 	echo "[ERROR] netlistsvg could not draw $INPUT!"
 	exit $ERR_CONVERSION
