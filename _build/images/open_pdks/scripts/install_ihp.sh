@@ -22,6 +22,10 @@ PDK="ihp-sg13g2"
 PDK_CMOS5L="ihp-sg13cmos5l"
 IHP_REPO_URL="https://github.com/iic-jku/IHP-Open-PDK.git"
 
+# `ciel ls` creates the versions directory of a PDK family when it only lists it, which fails for users (Version.get_all_installed() in ciel/common.py of ciel 3.3.0).
+# Drop this when a newer ciel lists a missing directory as empty.
+mkdir -p "$PDK_ROOT/ciel/ihp-sg13/versions"
+
 echo "[INFO] Installing the IHP PDKs."
 # For now uses branch "dev" to get the latest releases
 git clone --filter=blob:none --branch dev "$IHP_REPO_URL" ihp

@@ -97,6 +97,16 @@ else
     echo "[INFO] Test <gds2openEMS next to setupEM> passed."
 fi
 
+# The IHP PDKs come from Git, so ciel lists no version of them. It stopped with
+# a PermissionError, as it creates the directory it lists (issue #614).
+if ! LIST=$(ciel ls --pdk-family ihp-sg13g2 2> /dev/null) || [ -n "$LIST" ]
+then
+    echo "[ERROR] Test <ciel ls for the IHP PDKs> FAILED."
+    ERR=1
+else
+    echo "[INFO] Test <ciel ls for the IHP PDKs> passed."
+fi
+
 # Clean up log file created by najaeda import
 rm -f naja_perf.log
 
