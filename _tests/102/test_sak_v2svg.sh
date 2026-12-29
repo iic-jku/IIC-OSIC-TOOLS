@@ -39,7 +39,7 @@ for EXT in v sv vhd; do
         fail "sak-v2svg.sh cannot draw cnt.$EXT: $(tail -n 1 "$EXT.log")"
         continue
     fi
-    # The ports, the adder and the box of the module below the top one
+    # The ports, the adder with its constant and the box of the module below the top one
     python3 - "$EXT.svg" << 'EOF' || fail "The schematic of cnt.$EXT is incomplete."
 import sys
 import xml.etree.ElementTree as ET
@@ -47,8 +47,8 @@ import xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 types = [e.get("{https://github.com/nturley/netlistsvg}type") for e in root.iter()]
 texts = {(e.text or "").strip() for e in root.iter() if e.tag.endswith("text")}
-missing = [t for t in ("inputExt", "outputExt", "add") if t not in types]
-missing += [p for p in ("clk", "rst", "q", "n") if p not in texts]
+missing = [t for t in ("inputExt", "outputExt", "fused") if t not in types]
+missing += [p for p in ("clk", "rst", "q", "n", "+ 1") if p not in texts]
 if not any(t.startswith("inv") for t in texts):
     missing.append("inv")
 if missing:
@@ -71,6 +71,12 @@ echo "module wide (input clk, output reg [3:0] q); always @(posedge clk) q <= q 
 "$V2SVG" -r wide.v raw.svg > raw.log 2>&1 || fail "sak-v2svg.sh -r cannot draw wide.v."
 grep -q "/32/" wide.svg && fail "The netlist of wide.v is not simplified."
 grep -q "/32/" raw.svg || fail "The netlist of wide.v is simplified with -r."
+
+# Options after -- go to netlistsvg
+"$V2SVG" "in dir/cnt.v" expand.svg -- --expand all --hide clk > expand.log 2>&1 || fail "sak-v2svg.sh does not accept options of netlistsvg."
+if ! grep -q ">a<" expand.svg || grep -q ">clk<" expand.svg; then
+    fail "sak-v2svg.sh does not pass the options to netlistsvg."
+fi
 
 # The better layout is only for small netlists. A large one gets the default layout at
 # once, a deep one after the better layout ran out of stack or time.

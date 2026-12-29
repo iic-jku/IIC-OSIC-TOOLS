@@ -2,7 +2,7 @@
 // Johannes Kepler University, Department for Integrated Circuits
 // SPDX-License-Identifier: Apache-2.0
 
-// Every part of this module was drawn wrong by netlistsvg without our patch
+// Every part of this module was drawn wrong by nturley/netlistsvg
 
 module pad (inout io, input en, output in);
     assign io = en ? 1'b1 : 1'bz;

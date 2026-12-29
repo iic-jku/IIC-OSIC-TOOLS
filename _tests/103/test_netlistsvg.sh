@@ -41,7 +41,8 @@ echo '{"modules": {"shared": {"attributes": {"top": 1}, "cells": {}, "ports": {
     "a_long_name_of_an_output": {"direction": "output", "bits": [2]}}}}}' > shared.json
 
 for NETLIST in rtl gates wide shared; do
-    netlistsvg $NETLIST.json -o $NETLIST.svg > $NETLIST.log 2>&1
+    # The check needs a wire at every pin, also from the constants
+    netlistsvg $NETLIST.json --no-fuse -o $NETLIST.svg > $NETLIST.log 2>&1
     if [ ! -s $NETLIST.svg ]; then
         fail "netlistsvg cannot draw $NETLIST.json: $(tail -n 1 $NETLIST.log)"
         continue
@@ -64,6 +65,10 @@ if inverted != {clock, reset}:
     sys.exit(f"[ERROR] Inverted pins: {sorted(inverted)}")
 EOF
 done
+
+# By default an operator with a constant is one symbol
+netlistsvg rtl.json -o fused.svg > fused.log 2>&1
+grep -q ">+ 3<" fused.svg || fail "The adder is not drawn together with its constant."
 
 python3 - shared.svg << 'EOF' || fail "The drawing of shared.json cuts off a name."
 import re

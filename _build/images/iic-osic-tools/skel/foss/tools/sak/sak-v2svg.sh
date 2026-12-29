@@ -18,7 +18,7 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-v2svg.sh [-r] <input.v|.sv|.vhd> <output.svg> [<top>]
+# Usage: sak-v2svg.sh [-r] <input.v|.sv|.vhd> <output.svg> [<top>] [-- <netlistsvg options>]
 #
 # Draws the top module, with the modules below it as boxes. Without <top>,
 # Yosys looks for the top module.
@@ -27,8 +27,11 @@
 # are removed, and the ports of a memory are collected in one box. With -r
 # (raw), only processes are converted and the basic cleanup is done.
 #
+# Options after -- go to netlistsvg, such as --expand all, which draws the modules
+# inside of their boxes, or --hide clk,rst_n.
+#
 # This script uses Yosys (https://github.com/YosysHQ/yosys) with its slang and
-# ghdl plugins, and netlistsvg (https://github.com/nturley/netlistsvg).
+# ghdl plugins, and netlistsvg (https://github.com/iic-jku/netlistsvg).
 # ========================================================================
 
 ERR_NO_PARAM=1
@@ -43,19 +46,32 @@ if [ "$1" = "-r" ]; then
 	shift
 fi
 
-if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+# The arguments before -- are for this script, the others stay in "$@"
+INPUT=""
+OUTPUT=""
+TOP=""
+COUNT=0
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+	COUNT=$((COUNT + 1))
+	case $COUNT in
+		1) INPUT=$1 ;;
+		2) OUTPUT=$1 ;;
+		3) TOP=$1 ;;
+	esac
+	shift
+done
+[ $# -gt 0 ] && shift
+
+if [ $COUNT -lt 2 ] || [ $COUNT -gt 3 ]; then
 	echo
 	echo "HDL-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
 	echo
-	echo "Usage: $0 [-r] <input.v|.sv|.vhd> <output.svg> [<top>]"
+	echo "Usage: $0 [-r] <input.v|.sv|.vhd> <output.svg> [<top>] [-- <netlistsvg options>]"
 	echo "       -r  draw the netlist as read, without simplifying it"
+	echo "       netlistsvg --help lists its options, such as --expand all or --hide clk,rst_n"
 	echo
 	exit $ERR_NO_PARAM
 fi
-
-INPUT=$1
-OUTPUT=$2
-TOP=${3:-}
 
 for CMD in yosys netlistsvg; do
 	if [ ! -x "$(command -v $CMD)" ]; then
@@ -112,7 +128,7 @@ if ! yosys -q -p "$READ; hierarchy $HIER; proc; opt; $SIMPLIFY write_json $WORK/
 	exit $ERR_CONVERSION
 fi
 
-# Draws the netlist within $1 seconds (0: no limit), with the skin given as argument
+# Draws the netlist within $1 seconds (0: no limit), with the other arguments as options
 draw() {
 	LIMIT=$1
 	shift
@@ -120,9 +136,9 @@ draw() {
 	timeout "$LIMIT" netlistsvg "$WORK/out.json" -o "$WORK/out.svg" "$@" > "$WORK/netlistsvg.log" 2>&1 && [ -s "$WORK/out.svg" ]
 }
 
-# The network simplex layout has fewer crossings and shorter wires than the one of
-# the default skin, but it gets slow and then runs out of stack on large or deep
-# netlists. Then the default layout is used.
+# The network simplex layout has fewer crossings and shorter wires than the default
+# one, but it gets slow and then runs out of stack on large or deep netlists. Then the
+# default layout is used.
 MAX_CELLS=300
 MAX_SECONDS=15
 CELLS=$(python3 -c '
@@ -130,14 +146,12 @@ import json, sys
 modules = json.load(open(sys.argv[1]))["modules"].values()
 top = [m for m in modules if int(m.get("attributes", {}).get("top", "0"), 2)]
 print(len(top[0]["cells"]))' "$WORK/out.json" 2> /dev/null || echo $((MAX_CELLS + 1)))
-SKIN="$(dirname "$(readlink -f "$(command -v netlistsvg)")")/../lib/default.svg"
 DONE=0
-if [ "$CELLS" -le $MAX_CELLS ] && [ -f "$SKIN" ]; then
-	ELK="org.eclipse.elk.layered"
-	sed -e "s/$ELK.layering.strategy *= *\"[A-Z_]*\"/$ELK.layering.strategy=\"NETWORK_SIMPLEX\" $ELK.nodePlacement.strategy=\"NETWORK_SIMPLEX\" $ELK.thoroughness=\"30\"/" "$SKIN" > "$WORK/skin.svg"
-	draw $MAX_SECONDS --skin "$WORK/skin.svg" && DONE=1
+if [ "$CELLS" -le $MAX_CELLS ]; then
+	draw $MAX_SECONDS --elk layered.layering.strategy=NETWORK_SIMPLEX --elk layered.nodePlacement.strategy=NETWORK_SIMPLEX \
+		--elk layered.thoroughness=30 "$@" && DONE=1
 fi
-if [ $DONE -eq 0 ] && ! draw 0; then
+if [ $DONE -eq 0 ] && ! draw 0 "$@"; then
 	cat "$WORK/netlistsvg.log"
 	echo "[ERROR] netlistsvg could not draw $INPUT!"
 	exit $ERR_CONVERSION
