@@ -48,8 +48,7 @@ FINAL=$(find "$WORKDIR/runs" -maxdepth 2 -type d -name final -print -quit 2>/dev
 SPEF=$(find "$FINAL/spef" -name "*.spef" -print -quit 2>/dev/null)
 [ -n "$SPEF" ] && grep -q '^\*RES' "$SPEF" && awk '/^\*CAP/ { c = 1; next } /^\*(RES|END)/ { c = 0 } c && NF == 4 { n++ } END { exit !n }' "$SPEF" \
     || fail "no extracted parasitics in final/spef"
-# KLayout.DRC ran with ics55.drc and wrote a report (it finds
-# violations, which the config does not treat as an error).
+# KLayout.DRC ran with ics55.drc and wrote a report. Violations stop the flow.
 find "$WORKDIR/runs" -path "*klayout-drc/reports/drc.klayout.lyrdb" | grep -q . || fail "no KLayout DRC report of the flow"
 
 cp "$FINAL/gds/counter.gds" "$WORKDIR/counter.gds"
@@ -57,8 +56,7 @@ cp "$FINAL/gds/counter.gds" "$WORKDIR/counter.gds"
 # sak-drc runs ics55.drc directly.
 sak-drc.sh -k -w "$WORKDIR/drc" counter > "$WORKDIR/sak-drc.log" 2>&1
 DRC_RC=$?
-# 0 is clean, 1 are violations, everything else is a failed run
-[ "$DRC_RC" -le 1 ] || fail "sak-drc exited with $DRC_RC"
+[ "$DRC_RC" -eq 0 ] || fail "sak-drc exited with $DRC_RC, 1 are violations"
 
 # CDL of the routed design, with the standard-cell CDL appended
 CELL_CDL="$PDKPATH/libs.ref/$STD_CELL_LIBRARY/cdl/ICsprout55_9TSVT_basic.cdl"

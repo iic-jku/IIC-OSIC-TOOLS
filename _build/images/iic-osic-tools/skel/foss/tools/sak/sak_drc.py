@@ -78,7 +78,7 @@ Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|
        -l, --level <level>: KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level
           precheck: core FEOL and BEOL rules only
           macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna
-          regular: all checks
+          regular: all checks (ics55: without the antenna rules, which are in a deck of their own, see the README of the PDK)
           gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite
           (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite
           DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout
@@ -516,9 +516,10 @@ class Drc:
             run = ("drc/asap7.lydrc", report, topcell, threads)
         elif self.family == "ics55":
             # ics55.drc of icsprout55-openpdk, translated from the vendor Calibre deck (not foundry sign-off).
-            # precheck and macro skip the chip-level density and chip-edge rules.
+            # precheck and macro skip the chip-level density, chip-edge and seal-ring rules.
+            # jobs=<n> splits the rules over <n> processes. Threads alone gain nothing, the deck has many short rules.
             self.parts = ["ics55"]
-            run = ("drc/ics55.drc", topcell, report, threads, *(() if opts.level == "regular" else ("DENSITY_RULES=NO", "CHIPEDGE_CHECK=NO")))
+            run = ("drc/ics55.drc", topcell, report, threads, f"jobs={opts.jobs}", *(() if opts.level == "regular" else ("DENSITY_RULES=NO", "CHIPEDGE_CHECK=NO", "chip_level=off")))
         else:
             # TR-1um: the drawing-layer deck of OpenSUSI. It has no rule groups, so every level runs all rules.
             self.parts = ["tr1um"]

@@ -8,9 +8,9 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 
 ## What is included
 
-- Standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, 9 tracks (1.8 um rows, 0.2 um site): CDL, cell list, LEF, GDS, Verilog and NLDM Liberty in the 8 corners at 1.2 V +-10 % (compressed as `.lib.gz`). Only the typical corners `tt_v1p2_25c` and `tt_v1p2_85c` keep their power tables. In the `ss` and `ff` corners the `internal_power` and `leakage_power` groups are removed (about 75 % of each file), so power analysis works at `tt` only, timing in every corner. The vendor 0.9 V to 1.1 V corners and the CCS views are not installed. The complete files are in release `v2-2026.10.28` of icsprout55-pdk.
+- Standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, 9 tracks (1.8 um rows, 0.2 um site): CDL, cell list, LEF, GDS, Verilog and NLDM Liberty in the 8 corners at 1.2 V +-10 % (compressed as `.lib.gz`). `iverilog` compiles the Verilog models without `-gspecify` (it does not support their `$setuphold` conditions). Only the typical corners `tt_v1p2_25c` and `tt_v1p2_85c` keep their power tables. In the `ss` and `ff` corners the `internal_power` and `leakage_power` groups are removed (about 75 % of each file), so power analysis works at `tt` only, timing in every corner. The vendor 0.9 V to 1.1 V corners and the CCS views are not installed. The complete files are in release `v2-2026.10.28` of icsprout55-pdk.
 - GPIO library `ICsprout_55LLULP1225_IO_0901` (`IC055L_GPIO3P3V_CDG`) with Liberty for 2.5 V and 3.3 V IO supply, and the bond pads `IC055L_PAD_1P6M_5IM_T4M2`. LibreLane reads a port-only copy of its Verilog (`verilog/IC055L_GPIO3P3V_CDG_bb.v`).
-- Tech LEF (`libs.tech/techlef`) and the vendor layer map (`libs.tech/icsprout55.layermap`).
+- Tech LEF (`libs.tech/techlef`) and the vendor layer map (`libs.tech/icsprout55.layermap`). The vendor tech LEF has only one minimum spacing per layer. The install script adds the spacing rules of the DRC deck that LEF can express for `MET1` to `MET5` and `VIA1` to `VIA4`: vias with parallel overlap and in arrays, dense line ends and wide metal. In the cell LEF it sets the classes of the antenna diode, the filler cells and the tap cells, which the vendor has as plain `CLASS CORE`. It gives the pins `M1` and `M2` of the Booth encoders `BENCX*` the names of the other views (the vendor LEF has `MET1` and `MET2`). It also adds obstructions of 0.02 um beside dense line ends inside the cells (`ics55_line_ends.py`), so that the router keeps the via of a pin away from them (`MET1_S_5`).
 - OpenRCX rules of the five interconnect corners (`libs.tech/openrcx/ics55_{typ,cbest,cworst,rcbest,rcworst}.rules`) from <https://github.com/ckdur/icsprout55-openpdk>, 2D field solutions of the interconnect stack (ITF) that ICsprout publishes. See "RC extraction" below.
 - OpenROAD-flow-scripts platform (`libs.tech/orfs/ics55`), written for this image.
 - LibreLane configuration (`libs.tech/librelane`), written for this image. It agrees with the 9-track configuration of <https://github.com/ckdur/icsprout55-openpdk>.
@@ -46,9 +46,11 @@ klayout -b -r $PDKPATH/libs.tech/klayout/lvs/ics55.lvs -rd input=design.gds -rd 
 klayout -b -r $PDKPATH/libs.tech/klayout/drc/ics55.drc -rd input=design.gds -rd topcell=design -rd report=drc.lyrdb
 ```
 
-`sak-drc.py --engine klayout` runs the same deck. `-rd DENSITY_RULES=NO -rd CHIPEDGE_CHECK=NO` turns off the full-chip rules for a block, as `sak-drc.py --level macro` (the default) and the LibreLane configuration do. `-rd threads=N` sets the KLayout threads. The antenna rules are in the separate deck `ics55_antenna.drc`, which takes the same options and is not run by `sak-drc.py` or LibreLane.
+`sak-drc.py --engine klayout` runs the same deck. `-rd DENSITY_RULES=NO -rd CHIPEDGE_CHECK=NO -rd chip_level=off` turns off the full-chip rules for a block, as `sak-drc.py --level macro` (the default) and the LibreLane configuration do. `-rd jobs=N` splits the rules over N KLayout processes, which gives the same report and is 4 to 5 times as fast with 8 processes on a small block, where each process needs about 0.4 GB of memory. `sak-drc.py` sets it with `--jobs` (default 4, or the number of CPUs if lower) and `make drc` of OpenROAD-flow-scripts uses `NUM_CORES`, at most 8. LibreLane uses 4, on a small machine set `"KLAYOUT_DRC_DEFINES": {"DENSITY_RULES": "NO", "CHIPEDGE_CHECK": "NO", "chip_level": "off", "jobs": "1"}` in the design. More KLayout threads (`-rd threads=N`) do not speed the deck up. The antenna rules are in the separate deck `ics55_antenna.drc`, which takes the same options (it always runs in one process) and is not run by `sak-drc.py` or LibreLane.
 
-The deck reports violations on a routed LibreLane block, because the vendor tech LEF the router reads does not hold every rule of the Calibre deck. On the counter of test 59 these are the spacing rules `V1_S_3` (V1 to V1 of different nets), `M2_S_5` and `MET1_S_5` (dense line ends) and `V4_S_2` (via arrays).
+The report has one marker for all instances of a cell with the same violation. `-rd flat=1` lists each place and needs more memory.
+
+Routed blocks of 5000 to 33000 um2 have no violations with the changed LEF files (see "What is included"). A denser block can keep a few: a LibreLane run of an AES core with 45 % utilization had one `M2_S_5` location, where a wire comes within 0.115 instead of 0.12 um of a jog of its own net, which the router does not check.
 
 ## RC extraction
 
@@ -68,11 +70,12 @@ export YOSYS_EXE=$TOOLS/yosys/bin/yosys
 export OPENROAD_EXE=$TOOLS/openroad/bin/openroad
 export OPENSTA_EXE=$TOOLS/openroad/bin/sta
 export PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs
-make -C flow DESIGN_CONFIG=<path>/config.mk
+make -C flow DESIGN_CONFIG=$HOME/design/config.mk
 ```
 
 - `ICS55_VT` selects the standard cells: `SVT` (default), `HVT` or `LVT`.
 - Timing is at `tt`, 1.2 V, 25 C. `SLOW_LIB_FILES` (`ss`, 1.08 V, 125 C) and `FAST_LIB_FILES` (`ff`, 1.32 V, -40 C) are set for a design that defines `CORNERS`.
+- `ADDITIONAL_LIBS` of a design is read at `tt`. With `CORNERS`, the libraries of a macro go into `ADDITIONAL_TYP_LIBS`, `ADDITIONAL_SLOW_LIBS` and `ADDITIONAL_FAST_LIBS`.
 - `RCX_RULES` selects another extraction corner.
 - `make lvs` and `make drc` run the KLayout decks of this PDK. A mismatch or a violation does not fail `make`: read `6_lvs.log` in `flow/logs` and `6_drc.lyrdb` in `flow/reports`. The DRC leaves out the density and full-chip rules.
 - A design that uses the `OPENROAD_CLKGATE` module needs `export VERILOG_DEFINES = -D OPENROAD_CLKGATE`.
@@ -86,7 +89,6 @@ Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`,
 
 ```json
 {
-    "ERROR_ON_KLAYOUT_DRC": false,
     "meta": {
         "version": 2,
         "flow": "Classic",

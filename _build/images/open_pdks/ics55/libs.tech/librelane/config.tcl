@@ -24,20 +24,12 @@ set ::env(GND_NET) "VSS"
 set ::env(VDD_PIN) "VDD"
 set ::env(GND_PIN) "VSS"
 
-# The _ecos tech LEF of the vendor carries the wire capacitances, which
-# OpenROAD uses for the parasitic estimates before RCX, and the Vt implant
-# layers that the HVT and LVT cell LEFs reference.
+# The _ecos tech LEF of the vendor has the Vt implant layers that the HVT and
+# LVT cell LEFs reference.
 set ::env(TECH_LEFS) [dict create "nom_*" "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/techlef/N551P6M_ecos.lef"]
 
-# Typical wires only. The resistance comes from the tech LEF, which holds the
-# typical values at 25 C.
+# Typical wires only
 set ::env(RCX_RULESETS) [dict create "nom_*" "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/openrcx/ics55_typ.rules"]
-
-# Via resistance (kOhm per cut) of the vendor ITF. The tech LEF has none on the
-# cut layers, and the IR drop report stops on vias with zero resistance.
-set ::env(VIAS_R) [dict create]
-foreach via {VIA1 VIA2 VIA3 VIA4} { dict set ::env(VIAS_R) "*" $via res 2.0E-03 }
-dict set ::env(VIAS_R) "*" T4V2 res 2.5E-04
 
 set ::env(DEFAULT_CORNER) "nom_tt_025C_1v20"
 set ::env(TIMING_VIOLATION_CORNERS) "*"
@@ -61,10 +53,34 @@ set ::env(KLAYOUT_TECH) "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/klayout/tech/ics
 set ::env(KLAYOUT_PROPERTIES) "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/klayout/tech/ics55.lyp"
 set ::env(KLAYOUT_DEF_LAYER_MAP) "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/klayout/tech/ics55.map"
 # Deck translated from the vendor Calibre deck by icsprout55-openpdk, not
-# foundry sign-off. Density and chip-edge rules only make sense on a full chip,
-# so they are off for blocks.
+# foundry sign-off. Density, chip-edge and seal-ring rules only make sense on a full
+# chip, so they are off for blocks. jobs splits the rules over four processes, the
+# threads that LibreLane sets do not speed the deck up.
 set ::env(KLAYOUT_DRC_RUNSET) "$::env(PDK_ROOT)/$::env(PDK)/libs.tech/klayout/drc/ics55.drc"
-set ::env(KLAYOUT_DRC_DEFINES) [dict create DENSITY_RULES NO CHIPEDGE_CHECK NO]
+set ::env(KLAYOUT_DRC_DEFINES) [dict create DENSITY_RULES NO CHIPEDGE_CHECK NO chip_level off jobs 4]
+
+# Wire and via RC of the estimates before extraction (kOhm and pF per um, kOhm per
+# cut), as in setRC.tcl of the ORFS platform. The via values are the ones of the
+# vendor ITF. The tech LEF has none, and the IR drop report stops on vias with zero
+# resistance.
+set ::env(LAYERS_RC) [dict create]
+foreach {layer res cap} {
+	MET1 1.24667E-03 1.43059E-04
+	MET2 9.14000E-04 1.43170E-04
+	MET3 9.14000E-04 1.42771E-04
+	MET4 9.14000E-04 1.42687E-04
+	MET5 9.14000E-04 1.46588E-04
+	T4M2 5.97500E-05 1.70941E-04
+} {
+	dict set ::env(LAYERS_RC) "*" $layer res $res
+	dict set ::env(LAYERS_RC) "*" $layer cap $cap
+}
+set ::env(VIAS_R) [dict create]
+foreach {via res} {VIA1 2.0E-03 VIA2 2.0E-03 VIA3 2.0E-03 VIA4 2.0E-03 T4V2 2.5E-04} {
+	dict set ::env(VIAS_R) "*" $via res $res
+}
+set ::env(SIGNAL_WIRE_RC_LAYERS) [list "MET3"]
+set ::env(CLOCK_WIRE_RC_LAYERS) [list "MET4"]
 
 set scl_dir "$::env(PDK_ROOT)/$::env(PDK)/libs.ref/$::env(STD_CELL_LIBRARY)"
 set io_dir "$::env(PDK_ROOT)/$::env(PDK)/libs.ref/$::env(PAD_CELL_LIBRARY)"
