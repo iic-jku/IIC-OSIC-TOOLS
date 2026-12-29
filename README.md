@@ -440,6 +440,11 @@ For the SAK wrappers, check the JSON `status` field as described in section 3.1.
 
 `ngspice` evaluates BSIM4 and similar devices with 8 threads by default (`num_threads` in its `spinit`), and `OMP_NUM_THREADS` does not change that. To use another number, put e.g. `set num_threads=2` into the `.control` block before the analysis, or `set num_threads=1` for no extra threads.
 
+The EM solvers do not follow the CPU quota of a container (`docker run --cpus <n>`) by themselves:
+
+- openEMS starts threads for all visible CPUs and ignores `OMP_NUM_THREADS`, which slows it down under a quota. Pass the number to the run in Python: `FDTD.Run(sim_path, numThreads=int(os.environ.get("OMP_NUM_THREADS", 0)))`. A login shell sets `OMP_NUM_THREADS` to the quota (see section 4.1), and `0` selects the number automatically.
+- `palace` and `run_palace` start one process unless `-np` is given. In a login shell, `nproc` prints the CPUs of the quota, so `OMP_NUM_THREADS=1 palace -np "$(nproc)" config.json` uses them all. Every process needs memory of its own, and Open MPI refuses more processes than the machine has CPU cores, so use a smaller number if a run stops for one of these reasons.
+
 ## 4. Quick Launch for Designers
 
 Download and install **Docker** for your operating system:
