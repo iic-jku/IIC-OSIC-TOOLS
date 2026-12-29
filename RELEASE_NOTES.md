@@ -4,8 +4,9 @@ This document summarizes the most important changes of the individual releases o
 
 ## 2027.01
 
-* [Adding] [`netlistsvg`](https://github.com/nturley/netlistsvg), which draws the schematic of a `yosys` JSON netlist as SVG. `sak-v2svg.sh`, which did not work without it, is back and draws Verilog, SystemVerilog and VHDL, with the top module as optional third argument (issue #604)
-* [Adding] fixes for the drawings of `netlistsvg`: no missing or wrong connections with undefined, undriven or partly shared buses, no names cut off at the border, wide buses, flip-flops that show their clock edge and the polarity of their reset and enable, and boxes with the pin names inside and the instance name below
+* [Adding] [`netlistsvg`](https://github.com/iic-jku/netlistsvg), our fork of `nturley/netlistsvg`, which draws `yosys` JSON netlists as well as SPICE and Spectre netlists as SVG. Digital drawings no longer have missing or wrong connections with undefined, undriven or partly shared buses, flip-flops show their clock edge and the polarity of their reset and enable, and options select the top module, hide or name nets and draw submodules inside of their boxes (see `netlistsvg --help`)
+* [Adding] `sak-spice2svg.sh`, which draws a SPICE, CDL or Spectre netlist like an analog textbook: supplies at the top, matched devices mirrored around an axis, crossed wires for cross-coupled pairs
+* [Update] `sak-v2svg.sh`, which did not work without `netlistsvg`, is back and draws Verilog, SystemVerilog and VHDL, with the top module as optional third argument (issue #604). It simplifies the netlist for a clearer drawing, `-r` draws it as read, and options after `--` go to `netlistsvg`
 * [Adding] `/tool_metadata_python.txt`, which lists the version of every Python package installed in the image, one `name==version` line per package (issue #596)
 * [Adding] [`gds2openEMS`](https://github.com/VolkerMuehlhaus/gds2openEMS), without which the openEMS examples in `libs.tech/openems/workflow` of `ihp-sg13g2` stopped with `ModuleNotFoundError` (issue #596)
 * [Adding] `sak-verilog2sym.py`, which writes the xschem symbol of a digital macro from its Verilog ports and checks an existing one against them: the symbol of the hardened netlist (pins bound by `sim_pinname` for `sak-pin-reorder.py`) and, with `--rtl`, the symbol that simulates the RTL in `ngspice` through `d_cosim`
