@@ -92,7 +92,7 @@
   commit: 1.5.337
 - name: netlistsvg
   repo: https://github.com/iic-jku/netlistsvg.git
-  commit: 42411e1996ce34c990178682fc052f034c2a3f53
+  commit: 02295141149404122808d4b79ea42fe21fde87d9
   branch: iic-jku
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
