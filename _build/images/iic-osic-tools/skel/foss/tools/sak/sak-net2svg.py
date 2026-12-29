@@ -18,7 +18,7 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# sak-net2svg.sh --help lists the options.
+# sak-net2svg.py --help lists the options.
 #
 # This script uses netlistsvg (https://github.com/iic-jku/netlistsvg), and for HDL
 # code Yosys (https://github.com/YosysHQ/yosys) with its slang and ghdl plugins.
