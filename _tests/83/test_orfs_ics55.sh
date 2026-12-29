@@ -33,24 +33,16 @@ source sak-pdk-script.sh ics55 ICsprout55_SC9T_BASIC_SVT > /dev/null
 [ "$PDK" = "ics55" ] || fail "sak-pdk did not select ics55"
 [ -f "$PDKPATH/libs.tech/orfs/ics55/config.mk" ] || fail "the PDK has no ORFS platform"
 
-git clone --quiet --filter=blob:none --no-checkout https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git orfs > /dev/null 2>&1 \
-    || fail "cannot clone ORFS"
-git -C orfs checkout --quiet "$(cat "$TOOLS/openroad/ORFS_COMMIT")" > /dev/null 2>&1 || fail "cannot check out ORFS_COMMIT"
+# The ORFS core of the image links the platform of the PDK.
+unset FLOW_HOME WORK_HOME PLATFORM_HOME YOSYS_EXE OPENROAD_EXE OPENSTA_EXE
+ORFS=(make -f "$TOOLS/openroad/orfs/flow/Makefile" "DESIGN_CONFIG=$WORKDIR/design/config.mk")
 
-export YOSYS_EXE=$TOOLS/yosys/bin/yosys
-export OPENROAD_EXE=$TOOLS/openroad/bin/openroad
-export OPENSTA_EXE=$TOOLS/openroad/bin/sta
-export FLOW_HOME=$WORKDIR/orfs/flow
-export PLATFORM_HOME=$PDKPATH/libs.tech/orfs
-export DESIGN_CONFIG=$WORKDIR/design/config.mk
-
-cd "$FLOW_HOME" || fail "no flow directory in ORFS"
-make > "$LOG" 2> "$STDERR_LOG" || fail "the flow stopped"
+"${ORFS[@]}" > "$LOG" 2> "$STDERR_LOG" || fail "the flow stopped"
 grep -q "ERROR" "$LOG" && fail "ERROR in the stdout log"
 
-RESULTS=$FLOW_HOME/results/ics55/mac/base
-REPORTS=$FLOW_HOME/reports/ics55/mac/base
-LOGS=$FLOW_HOME/logs/ics55/mac/base
+RESULTS=$WORKDIR/results/ics55/mac/base
+REPORTS=$WORKDIR/reports/ics55/mac/base
+LOGS=$WORKDIR/logs/ics55/mac/base
 [ -s "$RESULTS/6_final.gds" ] || fail "no final GDS"
 for cell in CKGTX LATQX TIEHIX TIELOX ADDFX ADDHX; do
     grep -q "^ *${cell}[0-9P]*_9TSVT " "$RESULTS/6_final.v" || fail "no $cell cell in the netlist"
@@ -116,7 +108,7 @@ EOF
 # Total capacitance (pF) and wire resistance (Ohm) of each corner
 for corner in typ cbest cworst rcbest rcworst; do
     RULES=$PDKPATH/libs.tech/openrcx/ics55_$corner.rules SPEF=$WORKDIR/$corner.spef \
-        "$OPENROAD_EXE" -exit -no_init "$WORKDIR/rcx.tcl" > "$WORKDIR/rcx_$corner.log" 2>&1 || fail "extraction with ics55_$corner.rules"
+        "$TOOLS/openroad/bin/openroad" -exit -no_init "$WORKDIR/rcx.tcl" > "$WORKDIR/rcx_$corner.log" 2>&1 || fail "extraction with ics55_$corner.rules"
     awk -v corner="$corner" '
         /^\*D_NET/ { c += $3 }
         /^\*RES/ { res = 1; next }
@@ -132,23 +124,33 @@ awk '{ c[$1] = $2; r[$1] = $3 }
         && r["rcbest"] > 0 && r["rcbest"] < r["typ"] && r["typ"] < r["rcworst"]) }' "$WORKDIR/corners.txt" \
     || fail "the RCX corners are not in order, see corners.txt"
 
-make lvs >> "$LOG" 2>> "$STDERR_LOG" || fail "make lvs stopped"
+"${ORFS[@]}" lvs >> "$LOG" 2>> "$STDERR_LOG" || fail "make lvs stopped"
 grep -q "Congratulations! Netlists match" "$LOGS/6_lvs.log" || fail "KLayout LVS does not match"
 
 # Four processes also on a machine with fewer CPUs
-make NUM_CORES=4 drc >> "$LOG" 2>> "$STDERR_LOG" || fail "make drc stopped"
-grep -q "rules executed, 0 failed" "$LOGS/6_drc.log" || fail "KLayout DRC did not run all rules"
-[ -s "$REPORTS/6_drc.lyrdb" ] || fail "no KLayout DRC report"
+"${ORFS[@]}" NUM_CORES=4 drc >> "$LOG" 2>> "$STDERR_LOG" || fail "make drc stopped"
 grep -q "rules in 4 processes" "$LOGS/6_drc.log" || fail "KLayout DRC did not run in 4 processes"
 # Clean only with the spacing rules that the install script adds to the tech LEF
 # and the obstructions beside the dense line ends of the cells.
-grep -q "<item>" "$REPORTS/6_drc.lyrdb" && fail "KLayout DRC violations, see $REPORTS/6_drc.lyrdb"
+# $1 report, $2 log, $3 lowest number of rules: all rules ran, and the report has all of them and no item
+clean_drc() {
+    python3 - "$@" <<'EOF'
+import collections, re, sys
+import xml.etree.ElementTree as ET
+report = ET.parse(sys.argv[1]).getroot()
+done = re.search(r"\b(\d+) rules executed, 0 failed", open(sys.argv[2]).read())
+rules = len(report.find("categories"))
+count = collections.Counter(i.findtext("category") for i in report.find("items"))
+print(report.findtext("top-cell"), done and done.group(0), rules, "in the report", dict(count))
+sys.exit(report.findtext("top-cell") != "mac" or not done or int(done.group(1)) != rules or rules < int(sys.argv[3]) or bool(count))
+EOF
+}
+clean_drc "$REPORTS/6_drc.lyrdb" "$LOGS/6_drc.log" 600 > "$WORKDIR/drc.txt" 2>&1 || fail "KLayout DRC violations or an incomplete run, see drc.txt"
 
 # The antenna deck, which lost 10 rules without an error status with jobs=<n>
 klayout -b -r "$PDK_ROOT/ics55/libs.tech/klayout/drc/ics55_antenna.drc" -rd input="$RESULTS/6_final.gds" -rd topcell=mac \
     -rd report="$WORKDIR/antenna.lyrdb" -rd jobs=4 > "$WORKDIR/antenna.log" 2>&1 || fail "the antenna deck stopped, see antenna.log"
-grep -q " 28 rules executed, 0 failed" "$WORKDIR/antenna.log" || fail "the antenna deck did not run all rules, see antenna.log"
-grep -q "<item>" "$WORKDIR/antenna.lyrdb" && fail "antenna violations, see antenna.lyrdb"
+clean_drc "$WORKDIR/antenna.lyrdb" "$WORKDIR/antenna.log" 28 > "$WORKDIR/antenna.txt" 2>&1 || fail "antenna violations or an incomplete run, see antenna.txt"
 
 echo "[INFO] Test <$NAME> passed."
 exit 0

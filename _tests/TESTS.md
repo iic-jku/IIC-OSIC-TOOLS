@@ -61,7 +61,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 07       | LibreLane with sky130A and VHDL                                                                                                 |
 | 08       | PULP flow                                                                                                                       |
 | 09       | RISC-V toolchain                                                                                                                |
-| 10       | OpenROAD flow scripts with SG13G2                                                                                               |
+| 10       | OpenROAD flow scripts (clone) with SG13G2                                                                                          |
 | 11       | Xyce with SG13G2                                                                                                                |
 | 12       | iVerilog functionality                                                                                                          |
 | 13       | <https://www.zerotoasiccourse.com> examples of Matt Venn (disabled; known fail)                                                 |
@@ -134,7 +134,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 80       | `sak-verilog2sym.py` writes the xschem symbols of a netlist and of RTL, rejects changed symbols and unsupported ports, and the RTL symbol connects every bit to its port in `ngspice` with Icarus Verilog and Verilator |
 | 81       | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes unused pins and ports that are open on purpose |
 | 82       | ngspice BSIM4 4.5 to 4.8: the STI stress mobility (SA, SB, `ku0`) survives the `mulu0` multiplier, guards `_build/images/ngspice/patches/bsim4-mulu0-stress.patch` |
-| 83       | OpenROAD flow scripts with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch, tie and adder cells): RTL to GDS, OpenRCX rules of all five corners, cell classes, the adder mapping of the three Vt flavours (equivalence), KLayout LVS, and KLayout DRC without a violation |
+| 83       | OpenROAD flow scripts of the image with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch, tie and adder cells): RTL to GDS, OpenRCX rules of all five corners, cell classes, the adder mapping of the three Vt flavours (equivalence), KLayout LVS, and KLayout DRC without a violation |
 | 84       | ngspice `d_cosim` with Verilator passes every bit of input and output ports of 32, 33 and 64 bits, also with used heap memory, guards `cm-event-alloc-zero.patch` and `verilator-shim-64bit.patch` in `_build/images/ngspice/patches/` |
 | 85       | `sak-check-analog-nets.py` reports an analog net that reaches a standard cell or a gate primitive (also through an `assign`, a declaration with a value or a positional pin), was renamed, is tied to a constant, is left open or enters a module of the file, skips entries that name an instance, and passes nets between pads, macros and ports |
 | 86       | `sak-ihp-info-json.py` writes the die size, top cell, PDK commit and process of a chip into `info.json`, and refuses a layout without prBoundary, with shapes outside it or without a closed seal ring 32.2 um inside it, and placeholders, credentials and malformed options |
@@ -157,3 +157,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 103      | `sak-spice-model-red.py`: a reduced tt and ss corner of sky130A gives the same operating point in ngspice as the full models, a small library is reduced as expected (nested sections, repeated and conditional definitions), and an error gives status 1 without changing the output file |
 | 104      | Init process of the container: `tini` runs the startup script, adopts and reaps orphaned processes, forwards SIGTERM and returns the exit status of the command |
 | 105      | The GDS3D techfile that `sak/gds3d.sh` uses is in `sky130A` |
+| 108      | OpenROAD flow scripts of the image with Nangate45: RTL to GDS and KLayout DRC of the design of test 83 (without its clock gate, routed up to `metal6`), without a clone or download |

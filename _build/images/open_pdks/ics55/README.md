@@ -60,7 +60,13 @@ Both flows extract with `ics55_typ.rules`. The wire resistances in all five file
 
 ## OpenROAD-flow-scripts
 
-Set `PLATFORM_HOME` to the platform directory of the PDK and use `PLATFORM = ics55` in the `config.mk` of the design:
+The ORFS core of the image has the platform. Use `PLATFORM = ics55` in the `config.mk` of the design and start the flow in the directory that should hold the results:
+
+```bash
+make -f $TOOLS/openroad/orfs/flow/Makefile DESIGN_CONFIG=$PWD/design/config.mk
+```
+
+A clone of the ORFS needs `PLATFORM_HOME` and the tools of the image:
 
 ```bash
 git clone https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
@@ -77,7 +83,7 @@ make -C flow DESIGN_CONFIG=$HOME/design/config.mk
 - Timing is at `tt`, 1.2 V, 25 C. `SLOW_LIB_FILES` (`ss`, 1.08 V, 125 C) and `FAST_LIB_FILES` (`ff`, 1.32 V, -40 C) are set for a design that defines `CORNERS`.
 - `ADDITIONAL_LIBS` of a design is read at `tt`. With `CORNERS`, the libraries of a macro go into `ADDITIONAL_TYP_LIBS`, `ADDITIONAL_SLOW_LIBS` and `ADDITIONAL_FAST_LIBS`.
 - `RCX_RULES` selects another extraction corner.
-- `make lvs` and `make drc` run the KLayout decks of this PDK. A mismatch or a violation does not fail `make`: read `6_lvs.log` in `flow/logs` and `6_drc.lyrdb` in `flow/reports`. The DRC leaves out the density and full-chip rules.
+- `make lvs` and `make drc` run the KLayout decks of this PDK. A mismatch or a violation does not fail `make`: read `6_lvs.log` in `logs` and `6_drc.lyrdb` in `reports`. The DRC leaves out the density and full-chip rules.
 - A design that uses the `OPENROAD_CLKGATE` module needs `export VERILOG_DEFINES = -D OPENROAD_CLKGATE`.
 - The power grid covers the standard-cell area only, a design with macros needs its own `PDN_TCL`. There is no setup for the IO library.
 

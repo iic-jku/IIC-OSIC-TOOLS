@@ -29,6 +29,7 @@ The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `g
     - [3.1 SAK commands with JSON output](#31-sak-commands-with-json-output)
     - [3.2 Exit status and threads in batch jobs](#32-exit-status-and-threads-in-batch-jobs)
     - [3.3 Read-only batch containers](#33-read-only-batch-containers)
+    - [3.4 OpenROAD-flow-scripts with Nangate45 and ics55](#34-openroad-flow-scripts-with-nangate45-and-ics55)
   - [4. Quick Launch for Designers](#4-quick-launch-for-designers)
     - [4.1 Customizing Environment](#41-customizing-environment)
     - [4.2 Using VNC and noVNC](#42-using-vnc-and-novnc)
@@ -314,6 +315,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [openems](https://github.com/thliebig/openEMS) electromagnetic field solver using the EC-FDTD method
 - [openram](https://github.com/VLSIDA/OpenRAM) OpenRAM Python library
 - [openroad](https://github.com/The-OpenROAD-Project/OpenROAD) RTL2GDS engine used by `librelane`
+- [openroad-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) (ORFS) RTL-to-GDS flow around `openroad`, installed with the platforms `nangate45` and `ics55` (see [3.4](#34-openroad-flow-scripts-with-nangate45-and-ics55))
 - [opensta](https://github.com/parallaxsw/OpenSTA) gate level static timing verifier
 - [openvaf-reloaded](https://github.com/arpadbuermen/OpenVAF) Verilog-A compiler for device models
 - [osic-multitool](https://github.com/iic-jku/osic-multitool) collection of useful scripts and documentation
@@ -474,6 +476,32 @@ docker run --rm --read-only --tmpfs /tmp:exec --network none -v "$PWD":/foss/des
 - `exec` allows programs in `/tmp` to run, such as a simulation that Verilator built there. Files in `/tmp` are gone when the container ends, so write results to a mounted directory.
 - `MPLCONFIGDIR` gives Matplotlib a writable directory for its font cache. Without it, every Python process that imports Matplotlib (also through `gdsfactory`) builds the cache again.
 - Tools that write to the home directory `/headless` need a writable one, e.g. `HOME=$(mktemp -d)` for Xschem.
+
+### 3.4 OpenROAD-flow-scripts with Nangate45 and ics55
+
+The core of [OpenROAD-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) (ORFS) is installed in `$TOOLS/openroad/orfs`, in the version that belongs to the `openroad` of the image. It runs without a clone, a network connection or further settings. Start it in the directory that should hold the results (`logs`, `objects`, `reports` and `results`):
+
+```bash
+make -f $TOOLS/openroad/orfs/flow/Makefile DESIGN_CONFIG=$PWD/config.mk
+```
+
+A minimal `config.mk`:
+
+```make
+DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+export DESIGN_NAME = counter
+export PLATFORM = nangate45
+export VERILOG_FILES = $(DIR)counter.v
+export SDC_FILE = $(DIR)constraint.sdc
+export CORE_UTILIZATION = 40
+```
+
+The platforms are:
+
+- `nangate45` is the FreePDK45 kit with the Nangate Open Cell Library, a common benchmark platform for research on synthesis and place and route. **It cannot be manufactured.** It has the typical corner only and a KLayout DRC deck (`make ... drc`), but no LVS deck. The router knows no antenna rules, so the DRC can report antenna violations. It is a platform of the ORFS only: `sak-pdk`, the other SAK commands and LibreLane do not know it.
+- `ics55` is the platform of the installed PDK, see `$PDK_ROOT/ics55/README.md`.
+
+The other platforms and example designs of the ORFS need a clone, see [KNOWN_ISSUES.md](KNOWN_ISSUES.md#the-openroad-flow-scripts-orfs).
 
 ## 4. Quick Launch for Designers
 

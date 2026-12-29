@@ -58,10 +58,6 @@ bazelisk run "${BAZEL_ARGS[@]}" //:install -- "${TOOLS}/${OPENROAD_NAME}"
 # CMake build did (used as OPENSTA_EXE by ORFS)
 install -m 755 bazel-bin/openroad/sta/opensta "${TOOLS}/${OPENROAD_NAME}/bin/sta"
 
-# Get ORFS GitHub hash that works with this OR version
-ORFS_COMMIT=$(git ls-remote https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git HEAD | cut -f 1)
-echo "$ORFS_COMMIT" > "${TOOLS}/${OPENROAD_NAME}/ORFS_COMMIT"
-
 # Drop the Bazel output base and caches (many GB), they are build-time only
 bazelisk shutdown
 # Bazel sets the mtime of a disk cache entry when it writes or hits it, so
