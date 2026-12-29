@@ -100,7 +100,9 @@ def check(netlist, drawing):
     for name, cell in top["cells"].items():
         for pin, bits in cell["connections"].items():
             if bits:
-                is_input = cell["port_directions"][pin] == "input"
+                direction = cell["port_directions"][pin]
+                # Constants drive an inout pin, they do not connect it to other pins
+                is_input = direction == "input" or (direction == "inout" and any(isinstance(b, str) for b in bits))
                 (expected if is_input else drives)[name, pin] = bits
     for pin in list(drives) + list(expected):
         if pin not in drawn:
