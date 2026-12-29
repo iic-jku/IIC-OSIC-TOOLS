@@ -144,3 +144,4 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 99       | Access rights: tools, PDKs and shared data are readable for every user, and nothing outside the intended places is writable for everyone |
 | 100      | `sak-pdk`: every installed PDK is selected with status 0 and its own settings, also with `set -e`, and a missing PDK or an unknown standard cell library gives status 1 and keeps the selection |
 | 101      | `verible-verilog-syntax` and `surelog` accept a correct SystemVerilog module and reject one with a syntax error |
+| 102      | `sak-v2svg.sh` draws the schematic of a Verilog, a SystemVerilog and a VHDL design with `netlistsvg`, picks the top module or takes the given one, and reports a wrong input without writing a file |

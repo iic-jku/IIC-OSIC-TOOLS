@@ -378,6 +378,20 @@ target "netgen" {
   cache-to   = cache_to("netgen")
 }
 
+target "netlistsvg" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/netlistsvg/Dockerfile"
+  tags       = [img("tool-netlistsvg-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("netlistsvg")
+  cache-to   = cache_to("netlistsvg")
+}
+
 target "ngspyce" {
   inherits   = ["base-tool"]
   dockerfile = "images/ngspyce/Dockerfile"
@@ -956,6 +970,7 @@ target "image-full" {
     "ctx-kqcircuits"           = tooldep("kqcircuits")
     "ctx-magic"                = tooldep("magic")
     "ctx-netgen"               = tooldep("netgen")
+    "ctx-netlistsvg"           = tooldep("netlistsvg")
     "ctx-ngspice"              = tooldep("ngspice")
     "ctx-ngspyce"              = tooldep("ngspyce")
     "ctx-nvc"                  = tooldep("nvc")
@@ -1013,6 +1028,7 @@ target "image-full" {
     TOOL_IMAGE_KQCIRCUITS          = "ctx-kqcircuits"
     TOOL_IMAGE_MAGIC               = "ctx-magic"
     TOOL_IMAGE_NETGEN              = "ctx-netgen"
+    TOOL_IMAGE_NETLISTSVG          = "ctx-netlistsvg"
     TOOL_IMAGE_NGSPICE             = "ctx-ngspice"
     TOOL_IMAGE_NGSPYCE             = "ctx-ngspyce"
     TOOL_IMAGE_NVC                 = "ctx-nvc"
@@ -1087,6 +1103,7 @@ group "tools" {
     "kqcircuits",
     "magic",
     "netgen",
+    "netlistsvg",
     "ngspice",
     "ngspyce",
     "nvc",
@@ -1148,6 +1165,7 @@ group "tools-level-1" {
     "kqcircuits",
     "magic",
     "netgen",
+    "netlistsvg",
     "ngspyce",
     "nvc",
     "openems",

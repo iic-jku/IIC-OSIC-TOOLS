@@ -303,6 +303,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
+- [netlistsvg](https://github.com/nturley/netlistsvg) draws the schematic of a `yosys` JSON netlist as SVG, used by `sak-v2svg.sh` (Verilog, SystemVerilog or VHDL to SVG)
 - [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
 - [ngspice](http://ngspice.sourceforge.net) SPICE analog and mixed-signal simulator, with OSDI support
 - [ngspyce](https://github.com/ignamv/ngspyce) Python bindings for `ngspice`

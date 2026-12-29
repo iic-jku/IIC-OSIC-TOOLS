@@ -1,6 +1,6 @@
 #!/bin/sh
 # ========================================================================
-# Verilog-to-SVG conversion script using Yosys and netlistsvg
+# HDL-to-SVG conversion script (Verilog, SystemVerilog, VHDL) using Yosys and netlistsvg
 #
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
@@ -18,61 +18,97 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-v2svg.sh <input.v> <output.svg>
+# Usage: sak-v2svg.sh <input.v|.sv|.vhd> <output.svg> [<top>]
 #
-# This script uses Yosys (https://github.com/YosysHQ/yosys) and
-# netlistsvg (https://github.com/nturley/netlistsvg).
+# Draws the top module, with the modules below it as boxes. Without <top>,
+# Yosys looks for the top module.
+#
+# This script uses Yosys (https://github.com/YosysHQ/yosys) with its slang and
+# ghdl plugins, and netlistsvg (https://github.com/nturley/netlistsvg).
 # ========================================================================
 
 ERR_NO_PARAM=1
 ERR_CMD_NOT_FOUND=2
 ERR_FILE_NOT_FOUND=3
+ERR_WRONG_TYPE=4
+ERR_CONVERSION=5
 
-if [ $# != 2 ]; then
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
 	echo
-	echo "Verilog-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
+	echo "HDL-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
 	echo
-	echo "Usage: $0 <input.v> <output.svg>"
+	echo "Usage: $0 <input.v|.sv|.vhd> <output.svg> [<top>]"
 	echo
 	exit $ERR_NO_PARAM
 fi
 
-if [ ! -x "$(command -v yosys)" ]; then
-    	echo "[ERROR] Yosys could not be found!"
-    	exit $ERR_CMD_NOT_FOUND
-fi
+INPUT=$1
+OUTPUT=$2
+TOP=${3:-}
 
-if [ ! -x "$(command -v netlistsvg)" ]; then
-    	echo "[ERROR] Netlistsvg could not be found!"
-    	exit $ERR_CMD_NOT_FOUND
-fi
+for CMD in yosys netlistsvg; do
+	if [ ! -x "$(command -v $CMD)" ]; then
+		echo "[ERROR] $CMD could not be found!"
+		exit $ERR_CMD_NOT_FOUND
+	fi
+done
 
-if [ ! -f "$1" ]; then
-	echo "[ERROR] File $1 not found!"
+if [ ! -f "$INPUT" ]; then
+	echo "[ERROR] File $INPUT not found!"
 	exit $ERR_FILE_NOT_FOUND
 fi
 
-{
-	echo "read_verilog $1"
-	# opt is optional, makes nicer looking schematic
-	echo "proc; opt"
-	echo "write_json /tmp/$1.tmp"
-} > "/tmp/$1.cmd"
+WORK=$(mktemp -d) || exit $ERR_CONVERSION
+trap 'rm -rf "$WORK"' EXIT
 
-# run conversion (Verilog to JSON via Yosys, JSON to SVG via netlistsvg)
-echo "Start conversion..."
+# The Yosys commands do not all accept a path with spaces, so they get a link.
+# Files included by the input are searched next to it.
+DIR=$(cd "$(dirname "$INPUT")" && pwd)
+ln -s "$DIR" "$WORK/dir"
+case "${INPUT##*.}" in
+	v|V)
+		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.v"
+		READ="read_verilog -I$WORK/dir $WORK/in.v"
+		;;
+	sv|SV)
+		# slang knows more of SystemVerilog than read_verilog -sv
+		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.sv"
+		READ="read_slang --best-effort-hierarchy --allow-toplevel-iface-ports -I $WORK/dir ${TOP:+--top $TOP} $WORK/in.sv"
+		;;
+	vhd|vhdl|VHD|VHDL)
+		ln -s "$DIR/$(basename "$INPUT")" "$WORK/in.vhd"
+		READ="ghdl --std=08 --workdir=$WORK $WORK/in.vhd -e $TOP"
+		# ghdl names the top module in lower case
+		TOP=$(echo "$TOP" | tr '[:upper:]' '[:lower:]')
+		;;
+	*)
+		echo "[ERROR] $INPUT is neither Verilog (.v), SystemVerilog (.sv) nor VHDL (.vhd, .vhdl)!"
+		exit $ERR_WRONG_TYPE
+		;;
+esac
 
-yosys -s "/tmp/$1.cmd" > /dev/null
-
-if [ ! -f "/tmp/$1.cmd" ]; then
-	echo "[ERROR] No yosys output file found, not sure what is going on!"
-	exit $ERR_FILE_NOT_FOUND
+if [ -n "$TOP" ]; then
+	HIER="-top $TOP"
+else
+	HIER="-auto-top"
 fi
 
-netlistsvg "/tmp/$1.tmp" -o "$2"
+# opt is optional, makes nicer looking schematic
+echo "[INFO] Reading $INPUT"
+if ! yosys -q -p "$READ; hierarchy $HIER; proc; opt; write_json $WORK/out.json" > "$WORK/yosys.log" 2>&1; then
+	cat "$WORK/yosys.log"
+	echo "[ERROR] Yosys could not read $INPUT!"
+	exit $ERR_CONVERSION
+fi
 
-# cleanup
-rm -f "/tmp/$1.cmd"
-rm -f "/tmp/$1.tmp"
+if ! netlistsvg "$WORK/out.json" -o "$WORK/out.svg" > "$WORK/netlistsvg.log" 2>&1 || [ ! -s "$WORK/out.svg" ]; then
+	cat "$WORK/netlistsvg.log"
+	echo "[ERROR] netlistsvg could not draw $INPUT!"
+	exit $ERR_CONVERSION
+fi
 
-echo "[DONE] Bye!"
+if ! cp "$WORK/out.svg" "$OUTPUT"; then
+	echo "[ERROR] Could not write $OUTPUT!"
+	exit $ERR_CONVERSION
+fi
+echo "[DONE] Schematic written to $OUTPUT"
