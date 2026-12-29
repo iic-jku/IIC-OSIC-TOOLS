@@ -1,0 +1,1022 @@
+diff --git a/lib/Cell.ts b/lib/Cell.ts
+index 4877dea..ec6382d 100644
+--- a/lib/Cell.ts
++++ b/lib/Cell.ts
+@@ -1,4 +1,4 @@
+-import { SigsByConstName, NameToPorts, addToDefaultDict } from './FlatModule';
++import { NameToPorts, addToDefaultDict } from './FlatModule';
+ import Yosys from './YosysModel';
+ import Skin from './Skin';
+ import {Port} from './Port';
+@@ -7,6 +7,88 @@ import { ElkModel } from './elkGraph';
+ import clone = require('clone');
+ import onml = require('onml');
+ 
++interface BoxInfo {
++    title: string;
++    name: string;
++    clocks: { [pin: string]: boolean };
++    inverted: { [pin: string]: boolean };
++}
++
++// height of the text above and below a box, and distance of its pins
++const boxTop = 14;
++const pinPitch = 16;
++
++// The letters in the names of the Yosys gates, such as $_DFFE_PN0P_, are the
++// polarities of these pins. Digits are reset values.
++const gatePins = {
++    ALDFF: 'CL', ALDFFE: 'CLE', DFF: 'CR', DFFE: 'CRE', DFFSR: 'CSR', DFFSRE: 'CSRE',
++    DLATCH: 'ER', DLATCHSR: 'ESR', SDFF: 'CR', SDFFCE: 'CRE', SDFFE: 'CRE', SR: 'SR',
++};
++
++function getBoxInfo(yCell: Yosys.Cell, type: string, name: string): BoxInfo {
++    const parameters = yCell.parameters || {};
++    // $paramod\\name\\WIDTH=8 and $paramod$hash\\name are the module "name"
++    const paramod = /^\$paramod[^\\]*\\([^\\]+)/.exec(type);
++    const gate = /^\$_([A-Z]+)_([NP01]+)_$/.exec(type);
++    const box: BoxInfo = { title: type.replace(/^\$/, ''), name: '', clocks: {}, inverted: {} };
++    const isFlipFlop = /^\$_?(s|a|al)?dff/i.test(type);
++    if (paramod) {
++        box.title = paramod[1];
++    } else if (isFlipFlop) {
++        box.title = 'DFF';
++    } else if (/^\$_?(ad|d)latch/i.test(type)) {
++        box.title = 'LATCH';
++    } else if (/^\$mem(_v2)?$/.test(type)) {
++        box.title = 'MEM';
++    }
++    if (!yCell.hide_name && name[0] !== '$') {
++        box.name = name;
++    }
++    // only the cells of Yosys have known pins
++    if (type[0] !== '$' || paramod) {
++        return box;
++    }
++    _.keys(yCell.connections).forEach((pin) => {
++        const isUsed = !isZero(parameters[pin + '_ENABLE']);
++        box.clocks[pin] = isUsed && (/CLK$/.test(pin) || (isFlipFlop && pin === 'C'));
++        box.inverted[pin] = isUsed && isZero(parameters[pin + '_POLARITY']);
++    });
++    if (gate && gatePins[gate[1]]) {
++        const levels = gate[2].replace(/[01]/g, '');
++        let pins: string = gatePins[gate[1]];
++        if (gate[1] === 'DFFE' && levels.length === 2) {
++            pins = 'CE';
++        }
++        levels.split('').forEach((level, i) => {
++            box.inverted[pins[i]] = level === 'N';
++        });
++    }
++    return box;
++}
++
++// Yosys writes parameters as a string of bits, old versions as a number
++function isZero(value: any): boolean {
++    return value !== undefined && /^0+$/.test(String(value));
++}
++
++// bits, the most significant one first, as Verilog constant
++function formatConstant(bits: string): string {
++    if (bits.length === 1) {
++        return bits;
++    }
++    if (/^x+$/.test(bits) || /^z+$/.test(bits)) {
++        return bits.length + '\'h' + bits[0];
++    }
++    if (/[xz]/.test(bits)) {
++        return bits.length + '\'b' + bits;
++    }
++    let hex = '';
++    for (let end = bits.length; end > 0; end -= 4) {
++        hex = parseInt(bits.slice(Math.max(0, end - 4), end), 2).toString(16) + hex;
++    }
++    return bits.length + '\'h' + (hex.replace(/^0+/, '') || '0');
++}
++
+ export default class Cell {
+     /**
+      * creates a Cell from a Yosys Port
+@@ -22,6 +104,7 @@ export default class Cell {
+     }
+ 
+     public static fromYosysCell(yCell: Yosys.Cell, name: string) {
++        const originalType = yCell.type;
+         this.setAlternateCellType(yCell);
+         const template = Skin.findSkinType(yCell.type);
+         const templateInputPids = Skin.getInputPids(template);
+@@ -37,11 +120,16 @@ export default class Cell {
+             inputPorts = ports.filter((port) => port.keyIn(inputPids));
+             outputPorts = ports.filter((port) => port.keyIn(outputPids));
+         }
+-        return new Cell(name, yCell.type, inputPorts, outputPorts, yCell.attributes);
++        const cell = new Cell(name, yCell.type, inputPorts, outputPorts, yCell.attributes);
++        cell.box = getBoxInfo(yCell, originalType, name);
++        return cell;
+     }
+ 
+     public static fromConstantInfo(name: string, constants: number[]): Cell {
+-        return new Cell(name, '$_constant_', [], [new Port('Y', constants)], {});
++        // the signal numbers are unique, the value is not
++        const cell = new Cell('$const$' + constants[0], '$_constant_', [], [new Port('Y', constants)], {});
++        cell.constant = formatConstant(name);
++        return cell;
+     }
+ 
+     /**
+@@ -92,6 +180,8 @@ export default class Cell {
+         }
+     }
+ 
++    protected box: BoxInfo;
++    protected constant: string;
+     protected key: string;
+     protected type: string;
+     protected inputPorts: Port[];
+@@ -132,16 +222,16 @@ export default class Cell {
+         return this.outputPorts;
+     }
+ 
+-    public maxOutVal(atLeast: number): number {
+-        const maxVal: number = _.max(this.outputPorts.map((op) => op.maxVal()));
++    public maxPortVal(atLeast: number): number {
++        // nets without a driver appear only at the inputs
++        const maxVal: number = _.max(this.inputPorts.concat(this.outputPorts).map((p) => p.maxVal()));
+         return _.max([maxVal, atLeast]);
+     }
+ 
+-    public findConstants(sigsByConstantName: SigsByConstName,
+-                         maxNum: number,
++    public findConstants(maxNum: number,
+                          constantCollector: Cell[]): number {
+         this.inputPorts.forEach((ip) => {
+-            maxNum = ip.findConstants(sigsByConstantName, maxNum, constantCollector);
++            maxNum = ip.findConstants(maxNum, constantCollector);
+         });
+         return maxNum;
+     }
+@@ -209,6 +299,9 @@ export default class Cell {
+                 layoutAttrs[attr] = this.attributes[attr];
+             }
+         }
++        if (type === 'generic' && template[1]['s:autosize']) {
++            return this.buildBox(layoutAttrs, fixedPosX, fixedPosY);
++        }
+         if (type === 'join' ||
+             type === 'split' ||
+             type === 'generic') {
+@@ -244,7 +337,11 @@ export default class Cell {
+                 y: Number(tp[1]['s:y']),
+             };
+         });
+-        const nodeWidth: number = Number(template[1]['s:width']);
++        let nodeWidth: number = Number(template[1]['s:width']);
++        if (this.type === '$_constant_' && template[1]['s:autosize']) {
++            nodeWidth = 6 * this.constant.length + 4;
++            ports[0].x = nodeWidth;
++        }
+         const ret: ElkModel.Cell = {
+             id: this.key,
+             width: nodeWidth,
+@@ -265,6 +362,9 @@ export default class Cell {
+ 
+     public render(cell: ElkModel.Cell): onml.Element {
+         const template = this.getTemplate();
++        if (template[1]['s:type'] === 'generic' && template[1]['s:autosize']) {
++            return this.renderBox(cell);
++        }
+         const tempclone = clone(template);
+         for (const label of cell.labels) {
+             const labelIDSplit = label.id.split('.');
+@@ -281,7 +381,12 @@ export default class Cell {
+             }
+         }
+         tempclone[1].id = 'cell_' + this.key;
+-        tempclone[1].transform = 'translate(' + cell.x + ',' + cell.y + ')';
++        let originX = cell.x;
++        if (this.type === '$_constant_' && template[1]['s:autosize']) {
++            // the template ends at the wire, a long value grows to the left
++            originX += cell.width - Number(template[1]['s:width']);
++        }
++        tempclone[1].transform = 'translate(' + originX + ',' + cell.y + ')';
+         if (this.type === '$_split_') {
+             setGenericSize(tempclone, Number(this.getGenericHeight()));
+             const outPorts = Skin.getPortsWithPrefix(template, 'out');
+@@ -345,6 +450,81 @@ export default class Cell {
+         return tempclone;
+     }
+ 
++    // A generic cell that is as wide as its texts: the type above the box, the
++    // instance name below, the pin names inside. The texts above and below belong
++    // to the node, so that no wire runs through them.
++    private buildBox(layoutOptions, x: number, y: number): ElkModel.Cell {
++        const pinWidth = (ports: Port[]) => _.max(ports.map((p) => 6 * p.Key.length).concat(0));
++        const width = Math.max(
++            pinWidth(this.inputPorts) + pinWidth(this.outputPorts) + 28,
++            7 * Math.max(this.box.title.length, this.box.name.length));
++        const pins = Math.max(this.inputPorts.length, this.outputPorts.length, 1);
++        const toElk = (ports: Port[], side: number) => ports.map((p, i) => ({
++            id: this.key + '.' + p.Key,
++            width: 0,
++            height: 0,
++            // an inversion bubble is outside of the box
++            x: side + (this.box.inverted[p.Key] ? (side === 0 ? -5 : 5) : 0),
++            y: boxTop + pinPitch * (i + 0.75),
++        }));
++        const cell: ElkModel.Cell = {
++            id: this.key,
++            width,
++            height: boxTop + pinPitch * (pins + 0.5) + (this.box.name ? boxTop : 0),
++            ports: toElk(this.inputPorts, 0).concat(toElk(this.outputPorts, width)),
++            layoutOptions,
++            labels: [],
++        };
++        if (x) {
++            cell.x = x;
++        }
++        if (y) {
++            cell.y = y;
++        }
++        return cell;
++    }
++
++    private renderBox(cell: ElkModel.Cell): onml.Element {
++        const cls = ' cell_' + this.key;
++        const height = cell.height - boxTop - (this.box.name ? boxTop : 0);
++        const svg: any[] = ['g', {
++            'id': 'cell_' + this.key,
++            's:type': 'generic',
++            'transform': 'translate(' + cell.x + ',' + cell.y + ')',
++        },
++            ['text', { x: cell.width / 2, y: boxTop - 4, class: 'boxTitle' + cls }, this.box.title],
++            ['rect', { y: boxTop, width: cell.width, height, class: 'box' + cls }],
++        ];
++        if (this.box.name) {
++            svg.push(['text', { x: cell.width / 2, y: cell.height - 3, class: 'boxName' + cls }, this.box.name]);
++        }
++        this.inputPorts.concat(this.outputPorts).forEach((port, i) => {
++            const isInput = i < this.inputPorts.length;
++            const elkPort = _.find(cell.ports, (p) => p.id === this.key + '.' + port.Key);
++            const pin: any[] = ['g', {
++                'id': 'port_' + this.key + '~' + port.Key,
++                's:pid': port.Key,
++                's:x': elkPort.x,
++                's:y': elkPort.y,
++                'transform': 'translate(' + (isInput ? 0 : cell.width) + ',' + elkPort.y + ')',
++            }];
++            if (this.box.inverted[port.Key]) {
++                pin.push(['circle', { cx: isInput ? -2.5 : 2.5, cy: 0, r: 2.5, class: cls.trim() }]);
++            }
++            const isClock = isInput && this.box.clocks[port.Key];
++            if (isClock) {
++                pin.push(['path', { d: 'M0,-4 L7,0 L0,4', class: cls.trim() }]);
++            }
++            pin.push(['text', {
++                x: isInput ? (isClock ? 10 : 4) : -4,
++                y: 3,
++                class: (isInput ? 'pinIn' : 'pinOut') + cls,
++            }, port.Key]);
++            svg.push(pin);
++        });
++        return svg as onml.Element;
++    }
++
+     private addLabels(template, cell: ElkModel.Cell) {
+         onml.traverse(template, {
+             enter: (node) => {
+@@ -352,25 +532,32 @@ export default class Cell {
+                     const attrName = node.attr['s:attribute'];
+                     let newString;
+                     if (attrName === 'ref' || attrName === 'id') {
+-                        if (this.type === '$_constant_' && this.key.length > 3) {
+-                            const num: number = parseInt(this.key, 2);
+-                            newString = '0x' + num.toString(16);
++                        if (this.type === '$_constant_') {
++                            newString = this.constant;
+                         } else {
+                             newString = this.key;
+                         }
+-                        this.attributes[attrName] = this.key;
++                        this.attributes[attrName] = newString;
+                     } else if (attrName in this.attributes) {
+                         newString = this.attributes[attrName];
+                     } else {
+                         return;
+                     }
++                    const labelWidth = 6 * newString.length;
++                    let labelX = Number(node.attr.x);
++                    if (/\bnodelabel\b/.test(node.attr.class)) {
++                        // centered, ELK needs the left end or the text is cut off at the border
++                        labelX -= labelWidth / 2;
++                    } else if (this.type === '$_constant_' && template[1]['s:autosize']) {
++                        labelX = 2;
++                    }
+                     cell.labels.push({
+                         id: this.key + '.label.' + attrName,
+                         text: newString,
+-                        x: node.attr.x,
++                        x: labelX,
+                         y: node.attr.y - 6,
+                         height: 11,
+-                        width: (6 * newString.length),
++                        width: labelWidth,
+                     });
+                 }
+             },
+diff --git a/lib/FlatModule.ts b/lib/FlatModule.ts
+index 65b3b54..fc5422f 100644
+--- a/lib/FlatModule.ts
++++ b/lib/FlatModule.ts
+@@ -44,13 +44,12 @@ export class FlatModule {
+     // converts input ports with constant assignments to constant nodes
+     public addConstants(): void {
+         // find the maximum signal number
+-        let maxNum: number = this.nodes.reduce(((acc, v) => v.maxOutVal(acc)), -1);
++        let maxNum: number = this.nodes.reduce(((acc, v) => v.maxPortVal(acc)), -1);
+ 
+         // add constants to nodes
+-        const signalsByConstantName: SigsByConstName = {};
+         const cells: Cell[] = [];
+         this.nodes.forEach((n) => {
+-            maxNum = n.findConstants(signalsByConstantName, maxNum, cells);
++            maxNum = n.findConstants(maxNum, cells);
+         });
+         this.nodes = this.nodes.concat(cells);
+     }
+@@ -61,6 +60,7 @@ export class FlatModule {
+         const allOutputs = _.flatMap(this.nodes, (n) => n.outputPortVals());
+ 
+         const allInputsCopy = allInputs.slice();
++        const drivers = removeDups(allOutputs);
+         const splits: SplitJoin = {};
+         const joins: SplitJoin = {};
+         allInputs.forEach((input) => {
+@@ -74,6 +74,12 @@ export class FlatModule {
+                 joins);
+         });
+ 
++        splitSharedDrivers(drivers, splits);
++        // in the order of the bits
++        _.forEach(splits, (labels) => {
++            labels.sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.length - b.length);
++        });
++
+         this.nodes = this.nodes.concat(_.map(joins, (joinOutput, joinInputs) => {
+             return Cell.fromJoinInfo(joinInputs, joinOutput);
+         })).concat(_.map(splits, (splitOutputs, splitInput) => {
+@@ -110,10 +116,6 @@ export class FlatModule {
+     }
+ }
+ 
+-export interface SigsByConstName {
+-    [constantName: string]: number[];
+-}
+-
+ // returns a string that represents the values of the array of integers
+ // [1, 2, 3] -> ',1,2,3,'
+ export function arrayToBitstring(bitArray: number[]): string {
+@@ -184,46 +186,77 @@ function gather(inputs: string[],  // all inputs
+         outputs.splice(outputIndex, 1);
+     }
+ 
+-    // This toSolve is compconste
+-    if (start >= toSolve.length || end - start < 2) {
+-        return;
+-    }
+-
+-    const query: string = toSolve.slice(start, end);
++    // A loop, since a recursion runs out of stack with wide buses
++    while (start < toSolve.length && end - start >= 2) {
++        const query: string = toSolve.slice(start, end);
++        const isPerfectMatch: boolean = arrayContains(query, inputs);
++        const index: number = isPerfectMatch ? -1 : indexOfContains(query, inputs);
++        const isOutputMatch: boolean = !isPerfectMatch && index === -1 && indexOfContains(query, outputs) !== -1;
++        // a single signal that nothing drives gets an open pin
++        const isSingle: boolean = query.lastIndexOf(',', query.length - 2) === 0;
+ 
+-    // are there are perfect matches?
+-    if (arrayContains(query, inputs)) {
+-        if (query !== toSolve) {
+-            addToDefaultDict(joins, toSolve, getIndicesString(toSolve, query, start));
++        if (!isPerfectMatch && index === -1 && !isOutputMatch && !isSingle) {
++            // try without the last signal
++            end = start + query.slice(0, -1).lastIndexOf(',') + 1;
++            continue;
+         }
+-        gather(inputs, outputs, toSolve, end - 1, toSolve.length, splits, joins);
+-        return;
+-    }
+-    const index: number = indexOfContains(query, inputs);
+-    // are there any partial matches?
+-    if (index !== -1) {
+         if (query !== toSolve) {
+             addToDefaultDict(joins, toSolve, getIndicesString(toSolve, query, start));
+         }
+-        // found a split
+-        addToDefaultDict(splits, inputs[index], getIndicesString(inputs[index], query, 0));
+-        // we can match to this now
+-        inputs.push(query);
+-        gather(inputs, outputs, toSolve, end - 1, toSolve.length, splits, joins);
+-        return;
+-    }
+-    // are there any output matches?
+-    if (indexOfContains(query, outputs) !== -1) {
+-        if (query !== toSolve) {
+-            // add to join
+-            addToDefaultDict(joins, toSolve, getIndicesString(toSolve, query, start));
++        if (index !== -1) {
++            // found a split, we can match to this now
++            addToDefaultDict(splits, inputs[index], getIndicesString(inputs[index], query, 0));
++            inputs.push(query);
++        } else if (isOutputMatch) {
++            // gather without outputs
++            gather(inputs, [], query, 0, query.length, splits, joins);
++            inputs.push(query);
+         }
+-        // gather without outputs
+-        gather(inputs, [], query, 0, query.length, splits, joins);
+-        inputs.push(query);
+-        return;
++        // go on with the signals after the match
++        start = end - 1;
++        end = toSolve.length;
+     }
+-    gather(inputs, outputs, toSolve, start, start + query.slice(0, -1).lastIndexOf(',') + 1, splits, joins);
++}
++
++// Buses that share a part of their signals (tristate buses, pads) are connected
++// through a split at each of them
++function splitSharedDrivers(drivers: string[], splits: SplitJoin): void {
++    const driversBySignal: { [signal: string]: string[] } = {};
++    drivers.forEach((driver) => {
++        removeDups(driver.slice(1, -1).split(',')).forEach((signal) => {
++            addToDefaultDict(driversBySignal, signal, driver);
++        });
++    });
++    const done: StringToBool = {};
++    _.forEach(driversBySignal, (sharing) => {
++        sharing.slice(1).forEach((other) => {
++            const first = sharing[0];
++            if (done[first + other]) {
++                return;
++            }
++            done[first + other] = true;
++            const a = first.slice(1, -1).split(',');
++            const b = other.slice(1, -1).split(',');
++            for (let i = 0; i < a.length; i++) {
++                const j = b.indexOf(a[i]);
++                let length = 0;
++                while (j >= 0 && i + length < a.length && j + length < b.length && a[i + length] === b[j + length]) {
++                    length++;
++                }
++                if (length === 0) {
++                    continue;
++                }
++                const shared = ',' + a.slice(i, i + length).join() + ',';
++                [first, other].filter((driver) => driver !== shared).forEach((driver) => {
++                    const label = getIndicesString(driver, shared, 0);
++                    if (!_.includes(splits[driver], label)) {
++                        addToDefaultDict(splits, driver, label);
++                    }
++                });
++                i += length - 1;
++            }
++        });
++    });
+ }
+ 
+ export interface NameToPorts {
+diff --git a/lib/Port.ts b/lib/Port.ts
+index 04f9d14..1eea315 100644
+--- a/lib/Port.ts
++++ b/lib/Port.ts
+@@ -1,5 +1,4 @@
+ import Cell from './Cell';
+-import {SigsByConstName} from './FlatModule';
+ import Yosys from './YosysModel';
+ import _ = require('lodash');
+ import { ElkModel } from './elkGraph';
+@@ -30,15 +29,14 @@ export class Port {
+         return ',' + this.value.join() + ',';
+     }
+ 
+-    public findConstants(sigsByConstantName: SigsByConstName,
+-                         maxNum: number,
++    public findConstants(maxNum: number,
+                          constantCollector: Cell[]): number {
+         let constNameCollector = '';
+         let constNumCollector: number[] = [];
+         const portSigs: Yosys.Signals = this.value;
+         portSigs.forEach((portSig, portSigIndex) => {
+             // is constant?
+-            if (portSig === '0' || portSig === '1') {
++            if (portSig === '0' || portSig === '1' || portSig === 'x' || portSig === 'z') {
+             maxNum += 1;
+             constNameCollector += portSig;
+             // replace the constant with new signal num
+@@ -49,8 +47,6 @@ export class Port {
+                 this.assignConstant(
+                     constNameCollector,
+                     constNumCollector,
+-                    portSigIndex,
+-                    sigsByConstantName,
+                     constantCollector);
+                 // reset name and num collectors
+                 constNameCollector = '';
+@@ -61,8 +57,6 @@ export class Port {
+             this.assignConstant(
+                 constNameCollector,
+                 constNumCollector,
+-                portSigs.length,
+-                sigsByConstantName,
+                 constantCollector);
+         }
+         return maxNum;
+@@ -75,11 +69,17 @@ export class Port {
+     ): ElkModel.Port {
+         const nkey = this.parentNode.Key;
+         const type = this.parentNode.getTemplate()[1]['s:type'];
++        // ELK derives the side of a pin from its position, and takes the lower pins
++        // of a narrow bar for pins at the bottom
++        const size = type === 'generic' ? 1 : 0;
++        const layoutOptions: ElkModel.LayoutOptions = type === 'generic' ? {} :
++            { 'org.eclipse.elk.port.side': dir === 'in' ? 'WEST' : 'EAST' };
+         if (index === 0) {
+             const ret: ElkModel.Port = {
+                 id: nkey + '.' + this.key,
+-                width: 1,
+-                height: 1,
++                width: size,
++                height: size,
++                layoutOptions,
+                 x: Number(templatePorts[0][1]['s:x']),
+                 y: Number(templatePorts[0][1]['s:y']),
+             };
+@@ -110,8 +110,9 @@ export class Port {
+             const gap: number = Number(templatePorts[1][1]['s:y']) - Number(templatePorts[0][1]['s:y']);
+             const ret: ElkModel.Port = {
+                 id: nkey + '.' + this.key,
+-                width: 1,
+-                height: 1,
++                width: size,
++                height: size,
++                layoutOptions,
+                 x: Number(templatePorts[0][1]['s:x']),
+                 y: (index) * gap + Number(templatePorts[0][1]['s:y']),
+             };
+@@ -131,24 +132,10 @@ export class Port {
+ 
+     private assignConstant(nameCollector: string,
+                            constants: number[],
+-                           currIndex: number,
+-                           signalsByConstantName: SigsByConstName,
+                            constantCollector: Cell[]) {
+         // we've been appending to nameCollector, so reverse to get const name
+         const constName = nameCollector.split('').reverse().join('');
+-        // if the constant has already been used
+-        if (signalsByConstantName.hasOwnProperty(constName)) {
+-            const constSigs: number[] = signalsByConstantName[constName];
+-            // go back and fix signal values
+-            const constLength = constSigs.length;
+-            constSigs.forEach((constSig, constIndex) => {
+-                // i is where in port_signals we need to update
+-                const i: number = currIndex - constLength + constIndex;
+-                this.value[i] = constSig;
+-            });
+-        } else {
+-            constantCollector.push(Cell.fromConstantInfo(constName, constants));
+-            signalsByConstantName[constName] = constants;
+-        }
++        // every use gets its own constant, one shared by all needs long wires
++        constantCollector.push(Cell.fromConstantInfo(constName, constants));
+     }
+ }
+diff --git a/lib/YosysModel.ts b/lib/YosysModel.ts
+index 373fc40..365e7f2 100644
+--- a/lib/YosysModel.ts
++++ b/lib/YosysModel.ts
+@@ -4,6 +4,7 @@ namespace Yosys {
+         Zero = '0',
+         One = '1',
+         X = 'x',
++        Z = 'z',
+     }
+ 
+     export type Signals = (number | ConstantVal)[];
+@@ -33,6 +34,7 @@ namespace Yosys {
+     export enum Direction {
+         Input = 'input',
+         Output = 'output',
++        Inout = 'inout',
+     }
+ 
+     export interface ExtPort {
+@@ -73,7 +75,8 @@ namespace Yosys {
+     export function getOutputPortPids(cell: Cell): string[] {
+         if (cell.port_directions) {
+             return Object.keys(cell.port_directions).filter((k) => {
+-                return cell.port_directions[k] === Direction.Output;
++                return cell.port_directions[k] === Direction.Output ||
++                    cell.port_directions[k] === Direction.Inout;
+             });
+         }
+         return [];
+diff --git a/lib/default.svg b/lib/default.svg
+index 1ffddce..80b4c4d 100644
+--- a/lib/default.svg
++++ b/lib/default.svg
+@@ -12,32 +12,47 @@
+   </s:properties>
+ <style>
+ svg {
+-  stroke:#000;
++  stroke:#1a1a1a;
+   fill:none;
++  background:#fff;
+ }
+ text {
+-  fill:#000;
++  fill:#1a1a1a;
+   stroke:none;
+   font-size:10px;
+-  font-weight: bold;
+-  font-family: "Courier New", monospace;
++  font-family: Helvetica, Arial, "Liberation Sans", sans-serif;
+ }
+ line {
+     stroke-linecap: round;
+ }
+-.nodelabel {
++.nodelabel, .boxTitle, .boxName {
+   text-anchor: middle;
+ }
+-.inputPortLabel {
++.inputPortLabel, .pinOut, .constant {
+   text-anchor: end;
+ }
+ .splitjoinBody {
+-  fill:#000;
++  fill:#1a1a1a;
++}
++.box {
++  fill:#f4f7fb;
++}
++.boxTitle {
++  font-weight: bold;
++}
++.boxName {
++  fill:#555;
++  font-style: italic;
++}
++.pinIn, .pinOut {
++  font-size:9px;
++}
++.constant {
++  fill:#1f5fa8;
+ }
+ </style>
+ 
+   <g s:type="mux" transform="translate(50, 50)" s:width="20" s:height="40">
+-    <s:alias val="$pmux"/>
+     <s:alias val="$mux"/>
+     <s:alias val="$_MUX_"/>
+ 
+@@ -52,7 +67,6 @@ line {
+   </g>
+ 
+   <g s:type="mux-bus" transform="translate(100, 50)" s:width="24" s:height="40">
+-    <s:alias val="$pmux-bus"/>
+     <s:alias val="$mux-bus"/>
+     <s:alias val="$_MUX_-bus"/>
+ 
+@@ -449,13 +463,12 @@ line {
+     <g s:x="30" s:y="10" s:pid="Y"/>
+   </g>
+ 
+-  <g s:type="constant" transform="translate(150,250)" s:width="30" s:height="20">
+-    <text x="15" y="-4" class="nodelabel $cell_id" s:attribute="ref">constant</text>
++  <g s:type="constant" transform="translate(150,250)" s:width="30" s:height="12" s:autosize="true">
++    <text x="28" y="9.5" class="constant $cell_id" s:attribute="ref">constant</text>
+ 
+     <s:alias val="$_constant_"/>
+-    <rect width="30" height="20" class="$cell_id"/>
+ 
+-    <g s:x="31" s:y="10" s:pid="Y"/>
++    <g s:x="30" s:y="6" s:pid="Y"/>
+   </g>
+ 
+   <g s:type="outputExt" transform="translate(250,250)" s:width="30" s:height="20">
+@@ -491,150 +504,6 @@ line {
+     </g>
+   </g>
+ 
+-  <g s:type="dff" transform="translate(50,300)" s:width="30" s:height="40">
+-    <s:alias val="$dff"/>
+-    <s:alias val="$_DFF_"/>
+-    <s:alias val="$_DFF_P_"/>
+-
+-    <s:alias val="$adff"/>
+-    <s:alias val="$_DFF_"/>
+-    <s:alias val="$_DFF_P_"/>
+-
+-    <s:alias val="$sdff"/>
+-    <s:alias val="$_DFF_"/>
+-    <s:alias val="$_DFF_P_"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-    <path d="M0,35 L5,30 L0,25" class="$cell_id"/>
+-
+-    <g s:x="31" s:y="10" s:pid="Q"/>
+-    <g s:x="-1" s:y="30" s:pid="CLK"/>
+-    <g s:x="-1" s:y="30" s:pid="C"/>
+-    <g s:x="-1" s:y="10" s:pid="D"/>
+-    <g s:x="15" s:y="40" s:pid="ARST"/>
+-    <g s:x="15" s:y="40" s:pid="SRST"/>
+-  </g>
+-
+-  <g s:type="dff-bus" transform="translate(100,300)" s:width="34" s:height="44">
+-    <s:alias val="$dff-bus"/>
+-    <s:alias val="$_DFF_-bus"/>
+-    <s:alias val="$_DFF_P_-bus"/>
+-
+-    <s:alias val="adff-bus"/>
+-    <s:alias val="$adff-bus"/>
+-    <s:alias val="$_DFF_-bus"/>
+-    <s:alias val="$_DFF_P_-bus"/>
+-
+-    <s:alias val="sdff-bus"/>
+-    <s:alias val="$sdff-bus"/>
+-    <s:alias val="$_DFF_-bus"/>
+-    <s:alias val="$_DFF_P_-bus"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-    <path d="M0,35 L5,30 L0,25" class="$cell_id"/>
+-    <path d="M30,2 L32,2 L32,42 L2,42 L2,40" class="$cell_id"/>
+-    <path d="M32,4 L34,4 L34,44 L4,44 L4,42" class="$cell_id"/>
+-
+-    <g s:x="35" s:y="10" s:pid="Q"/>
+-    <g s:x="-1" s:y="30" s:pid="CLK"/>
+-    <g s:x="-1" s:y="30" s:pid="C"/>
+-    <g s:x="-1" s:y="10" s:pid="D"/>
+-    <g s:x="17" s:y="44" s:pid="ARST"/>
+-    <g s:x="17" s:y="44" s:pid="SRST"/>
+-  </g>
+-
+-  <g s:type="dffn" transform="translate(150,300)" s:width="30" s:height="40">
+-    <s:alias val="$dffn"/>
+-    <s:alias val="$_DFF_N_"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-    <path d="M0,35 L5,30 L0,25" class="$cell_id"/>
+-    <circle cx="-3" cy="30" r="3" class="$cell_id"/>
+-
+-    <g s:x="30" s:y="10" s:pid="Q"/>
+-    <g s:x="-6" s:y="30" s:pid="CLK"/>
+-    <g s:x="-6" s:y="30" s:pid="C"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-  </g>
+-
+-  <g s:type="dffn-bus" transform="translate(200,300)" s:width="30" s:height="40">
+-    <s:alias val="$dffn-bus"/>
+-    <s:alias val="$_DFF_N_-bus"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-    <path d="M0,35 L5,30 L0,25" class="$cell_id"/>
+-    <circle cx="-3" cy="30" r="3" class="$cell_id"/>
+-    <path d="M30,2 L32,2 L32,42 L2,42 L2,40" class="$cell_id"/>
+-    <path d="M32,4 L34,4 L34,44 L4,44 L4,42" class="$cell_id"/>
+-
+-    <g s:x="35" s:y="10" s:pid="Q"/>
+-    <g s:x="-6" s:y="30" s:pid="CLK"/>
+-    <g s:x="-6" s:y="30" s:pid="C"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-  </g>
+-
+-  <g s:type="dlatch" transform="translate(250,300)" s:width="30" s:height="40">
+-    <s:alias val="$dlatch"/>
+-    <s:alias val="$_DLATCH_"/>
+-    <s:alias val="adlatch"/>
+-    <s:alias val="$adlatch"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-
+-    <path d="M 1,35 H 4 V 25 h 5 v 10 h 3" class="$cell_id"/>
+-
+-    <g s:x="30" s:y="10" s:pid="Q"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-    <g s:x="-1" s:y="30" s:pid="EN"/>
+-    <g s:x="15" s:y="40" s:pid="ARST"/>
+-  </g>
+-
+-  <g s:type="dlatch-bus" transform="translate(300,300)" s:width="30" s:height="40">
+-    <s:alias val="$dlatch-bus"/>
+-    <s:alias val="$_DLATCH_-bus"/>
+-    <s:alias val="adlatch-bus"/>
+-    <s:alias val="$adlatch-bus"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-
+-    <path d="M 1,35 H 4 V 25 h 5 v 10 h 3" class="$cell_id"/>
+-    <path d="M30,2 L32,2 L32,42 L2,42 L2,40" class="$cell_id"/>
+-    <path d="M32,4 L34,4 L34,44 L4,44 L4,42" class="$cell_id"/>
+-
+-    <g s:x="35" s:y="10" s:pid="Q"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-    <g s:x="-1" s:y="30" s:pid="EN"/>
+-    <g s:x="17" s:y="44" s:pid="ARST"/>
+-  </g>
+-
+-  <g s:type="dlatchn" transform="translate(350,300)" s:width="30" s:height="40">
+-    <s:alias val="$dlatchn"/>
+-    <s:alias val="$_DLATCH_N_"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-
+-    <path d="M 1,25 H 4 V 35 H 9 V 25 h 3" class="$cell_id"/>
+-
+-    <g s:x="30" s:y="10" s:pid="Q"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-    <g s:x="-1" s:y="30" s:pid="EN"/>
+-  </g>
+-
+-  <g s:type="dlatchn-bus" transform="translate(400,300)" s:width="30" s:height="40">
+-    <s:alias val="$dlatchn-bus"/>
+-    <s:alias val="$_DLATCH_N_-bus"/>
+-
+-    <rect width="30" height="40" x="0" y="0" class="$cell_id"/>
+-
+-    <path d="M 1,25 H 4 V 35 H 9 V 25 h 3" class="$cell_id"/>
+-    <path d="M30,2 L32,2 L32,42 L2,42 L2,40" class="$cell_id"/>
+-    <path d="M32,4 L34,4 L34,44 L4,44 L4,42" class="$cell_id"/>
+-
+-    <g s:x="35" s:y="10" s:pid="Q"/>
+-    <g s:x="0" s:y="10" s:pid="D"/>
+-    <g s:x="-1" s:y="30" s:pid="EN"/>
+-  </g>
+-
+   <g s:type="_AOI3_" transform="translate(50, 400)" s:width="66" s:height="40">
+     <s:alias val="$_AOI3_"/>
+ 
+@@ -713,7 +582,7 @@ line {
+     <!-- <path d="M 70,25.5 L 66,25.5"/> -->
+   </g>
+ 
+-  <g s:type="generic" transform="translate(550,250)" s:width="30" s:height="40">
++  <g s:type="generic" transform="translate(550,250)" s:width="30" s:height="40" s:autosize="true">
+ 
+     <text x="15" y="-4" class="nodelabel $cell_id" s:attribute="ref">generic</text>
+     <rect width="30" height="40" s:generic="body" class="$cell_id"/>
+diff --git a/lib/drawModule.ts b/lib/drawModule.ts
+index 7245ef3..3a555a8 100644
+--- a/lib/drawModule.ts
++++ b/lib/drawModule.ts
+@@ -74,18 +74,19 @@ export default function drawModule(g: ElkModel.Graph, module: FlatModule) {
+                 const label = [
+                         ['rect',
+                             {
+-                                x: e.labels[0].x + 1,
++                                x: e.labels[0].x,
+                                 y: e.labels[0].y - 1,
+-                                width: (e.labels[0].text.length + 2) * 6 - 2,
++                                width: (e.labels[0].text.length + 2) * 6,
+                                 height: 9,
+                                 class: netName,
+                                 style: 'fill: white; stroke: none',
+                             },
+                         ], ['text',
+                             {
+-                                x: e.labels[0].x,
++                                x: e.labels[0].x + (e.labels[0].text.length + 2) * 3,
+                                 y: e.labels[0].y + 7,
+                                 class: netName,
++                                style: 'text-anchor: middle',
+                             },
+                             '/' + e.labels[0].text + '/',
+                         ],
+@@ -140,21 +141,25 @@ function which_dir(start: ElkModel.WirePoint, end: ElkModel.WirePoint): WireDire
+     throw new Error('unexpected direction');
+ }
+ 
+-function findBendNearDummy(
+-        net: ElkModel.Edge[],
+-        dummyIsSource: boolean,
+-        dummyLoc: ElkModel.WirePoint): ElkModel.WirePoint {
+-    const candidates = net.map( (edge) => {
+-        const bends = edge.sections[0].bendPoints || [null];
+-        if (dummyIsSource) {
+-            return _.first(bends);
+-        } else {
+-            return _.last(bends);
++// All paths start at the dummy. Their common part leads only to the dummy, so it is
++// removed: afterwards they start where they separate.
++function removeCommonStart(paths: ElkModel.WirePoint[][]): void {
++    while (paths.every((path) => path.length > 1)) {
++        const direction = which_dir(paths[0][0], paths[0][1]);
++        if (!paths.every((path) => which_dir(path[0], path[1]) === direction)) {
++            return;
+         }
+-    }).filter((p) => p !== null);
+-    return _.minBy(candidates, (pt: ElkModel.WirePoint) => {
+-        return Math.abs(dummyLoc.x - pt.x) + Math.abs(dummyLoc.y - pt.y);
+-    });
++        const nearest = _.minBy(paths, (path) => {
++            return Math.abs(path[1].x - path[0].x) + Math.abs(path[1].y - path[0].y);
++        })[1];
++        paths.forEach((path) => {
++            if (_.isEqual(path[1], nearest)) {
++                path.shift();
++            } else {
++                path[0] = nearest;
++            }
++        });
++    }
+ }
+ 
+ export function removeDummyEdges(g: ElkModel.Graph) {
+@@ -170,32 +175,23 @@ export function removeDummyEdges(g: ElkModel.Graph) {
+         if (edgeGroup.length === 0) {
+             break;
+         }
+-        let dummyIsSource: boolean;
+-        let dummyLoc: ElkModel.WirePoint;
+-        const firstEdge: ElkModel.Edge = edgeGroup[0] as ElkModel.Edge;
+-        if (firstEdge.source === dummyId) {
+-            dummyIsSource = true;
+-            dummyLoc = firstEdge.sections[0].startPoint;
+-        } else {
+-            dummyIsSource = false;
+-            dummyLoc = firstEdge.sections[0].endPoint;
+-        }
+-        const newEnd: ElkModel.WirePoint = findBendNearDummy(edgeGroup as ElkModel.Edge[], dummyIsSource, dummyLoc);
+-        for (const edge of edgeGroup) {
+-            const e: ElkModel.Edge = edge as ElkModel.Edge;
+-            const section = e.sections[0];
+-            if (dummyIsSource) {
+-                section.startPoint = newEnd;
+-                if (section.bendPoints) {
+-                    section.bendPoints.shift();
+-                }
+-            } else {
+-                section.endPoint = newEnd;
+-                if (section.bendPoints) {
+-                    section.bendPoints.pop();
+-                }
+-            }
+-        }
++        const dummyIsSource: boolean = (edgeGroup[0] as ElkModel.Edge).source === dummyId;
++        const paths = edgeGroup.map((edge) => {
++            const section = (edge as ElkModel.Edge).sections[0];
++            const path = [section.startPoint, ...(section.bendPoints || []), section.endPoint]
++                .map((p) => ({ x: p.x, y: p.y }))
++                .filter((p, i, all) => i === 0 || !_.isEqual(p, all[i - 1]));
++            return dummyIsSource ? path : path.reverse();
++        });
++        removeCommonStart(paths);
++        const newEnd: ElkModel.WirePoint = paths[0][0];
++        edgeGroup.forEach((edge, i) => {
++            const section = (edge as ElkModel.Edge).sections[0];
++            const path = dummyIsSource ? paths[i] : paths[i].slice().reverse();
++            section.startPoint = path[0];
++            section.endPoint = _.last(path);
++            section.bendPoints = path.slice(1, -1);
++        });
+         // delete junction point if necessary
+         const directions = new Set(_.flatMap(edgeGroup, (edge: ElkModel.Edge) => {
+             const section = edge.sections[0];
+diff --git a/lib/elkGraph.ts b/lib/elkGraph.ts
+index 7d2b7f5..0801839 100644
+--- a/lib/elkGraph.ts
++++ b/lib/elkGraph.ts
+@@ -40,6 +40,7 @@ export namespace ElkModel {
+         x?: number;
+         y?: number;
+         labels?: Label[];
++        layoutOptions?: LayoutOptions;
+     }
+ 
+     export interface Section {
+@@ -199,7 +200,7 @@ function route(sourcePorts, targetPorts, edges: ElkModel.Edge[], numWires) {
+             edgeLabel = [{
+                 id: '',
+                 text: String(numWires),
+-                width: 4,
++                width: 6 * (String(numWires).length + 2),
+                 height: 6,
+                 x: 0,
+                 y: 0,
+diff --git a/lib/index.ts b/lib/index.ts
+index dc294b0..a76c372 100644
+--- a/lib/index.ts
++++ b/lib/index.ts
+@@ -53,9 +53,8 @@ export function render(skinData: string, yosysNetlist: Yosys.Netlist, done?: ICa
+     let promise;
+     // if we already have a layout then use it
+     if (elkData) {
+-        promise = new Promise<void>((resolve) => {
+-            drawModule(elkData, flatModule);
+-            resolve();
++        promise = new Promise<string>((resolve) => {
++            resolve(drawModule(elkData, flatModule));
+         });
+     } else {
+         // otherwise use ELK to generate the layout
