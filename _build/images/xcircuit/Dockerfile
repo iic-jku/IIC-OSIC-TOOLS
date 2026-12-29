@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS xcircuit
 ARG XCIRCUIT_REPO_URL="https://github.com/RTimothyEdwards/XCircuit.git"
-ARG XCIRCUIT_REPO_COMMIT="2c259b4e815f5dc5064a61390dea9cd4371694c9"
+ARG XCIRCUIT_REPO_COMMIT="4a93881abb451c4f386c8e256ba5dc57601be9ea"
 ARG XCIRCUIT_NAME="xcircuit"
 RUN --mount=type=bind,source=images/xcircuit,target=/images/xcircuit \
     bash /images/xcircuit/scripts/install.sh
