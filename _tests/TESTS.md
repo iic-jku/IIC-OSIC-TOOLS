@@ -83,7 +83,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 38       | KLayout cell libraries of both IHP PDKs (standard cells, IO cells, SRAM and EZ130 8T registered for the Instance dialog)        |
 | 39       | PyOPUS with ngspice (performance evaluator, cost report, threaded PySide6 plotter, GUI import)                                  |
 | 40       | ngspice mixed-signal co-simulation (`d_cosim` counter with Icarus Verilog through `ivlng` and Verilator through `vlnggen`)      |
-| 41       | Verilator FST tracing (`--binary --trace-fst` model build, run and dump read-back with `fst2vcd`)                               |
+| 41       | Verilator FST tracing (`--binary --trace-fst` model build, run and dump read-back with `fst2vcd`), and a build with the `ccache` directory of the image without write access                               |
 | 42       | Verilator with UVM (`--binary` hello-world `uvm_test` against `$UVM_HOME`, package with and without DPI)                        |
 | 43       | `run_palace` with two MPI processes (ihp-sg13g2 inductor example meshed by gds2palace, one frequency at order 1)                |
 | 44       | `USER` in a login shell started like a `docker exec`, without nss_wrapper (one line, matches `getpass.getuser()`)               |

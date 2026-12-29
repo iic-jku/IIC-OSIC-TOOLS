@@ -70,6 +70,25 @@ else
     ERROR=1
 fi
 
+# The ccache directory of the image has the Verilator library, and a build works if ccache cannot write there, as in a
+# container with a read-only root (issue #614). A copy without write access stands in for it. Other tests may be adding
+# files, so a file that vanishes while copying is no error.
+mkdir -p cache
+cp -R "${HOME:-/headless}/.cache/ccache" cache/ 2> /dev/null
+chmod -R a-w cache
+echo 'module cold; initial begin $display("cold build runs"); $finish; end endmodule' > cold.v
+if env -u CCACHE_DIR XDG_CACHE_HOME="$PWD/cache" CCACHE_STATSLOG="$PWD/ccache.log" verilator --binary -Mdir cold cold.v > cold.log 2>&1 && cold/Vcold | grep -q "cold build runs"; then
+    if ! grep -q "cache_hit" ccache.log; then
+        echo "[ERROR] The ccache directory of the image does not have the Verilator library."
+        ERROR=1
+    fi
+else
+    echo "[ERROR] Verilator cannot build with a read-only ccache directory:"
+    grep -m 4 -i "error" cold.log || tail -4 cold.log
+    ERROR=1
+fi
+chmod -R u+w cache
+
 if [ $ERROR -eq 1 ]; then
     echo "[ERROR] Test <Verilator with FST tracing> FAILED."
     exit 1
