@@ -434,9 +434,23 @@ A direct tool call can exit with status 0 even when it reports an error. Check t
 | Magic | A Tcl script fails or is missing with `magic -dnull -noconsole script.tcl`. | Run a guard script containing `if {[catch {source script.tcl} msg]} {puts stderr $msg; exit 1}`. Make sure the guard itself exists. |
 | Netgen | `netgen -batch lvs` reports a mismatch. | Require a fresh report with a positive match verdict. |
 | Icarus Verilog | `vvp` prints an error for a failed immediate assertion. | Use `assert (condition) else $fatal(1, "failed");`. |
+| Icarus Verilog | `$stop` ends `vvp` when its input is closed. | Run `vvp -N`, which returns 1 at `$stop`. |
 | KLayout | A DRC deck reports violations. | Check the items in a fresh `.lyrdb` and account for waivers. |
 
 For the SAK wrappers, check the JSON `status` field as described in section 3.1. Give Xschem a writable home directory. It can exit silently with status 1 if it cannot create `$HOME/.xschem`.
+
+A command started with `docker exec` keeps running in the container when its client is killed or disconnects. Set the time limit inside the container, e.g. `docker exec <container> bash -lc 'exec timeout -k 2 60 vvp -N sim'`, which sends SIGTERM after 60 s and SIGKILL 2 s later.
+
+Two limits of a container are easy to miss:
+
+- `--pids-limit` counts threads, not only processes. `librelane -j <n>` limits only the steps that run in parallel, while OpenROAD, the STA and KLayout use all visible CPUs, also under `--cpus`. Set their number as well, e.g. `librelane -j 2 -c OPENROAD_THREADS=2 -c STA_THREADS=2 config.json`, and `KLAYOUT_DRC_THREADS`, `KLAYOUT_XOR_THREADS` and `KLAYOUT_DENSITY_THREADS` for the KLayout steps.
+- Files in a `--tmpfs` directory count towards `--memory`. Limit its size, e.g. `--tmpfs /tmp:exec,size=2g`, and write large results to a mounted directory.
+
+To compare the results of two runs byte by byte, leave out the timestamps:
+
+- `ngspice` raw files contain a `Date:` line. Write the vectors as text instead, e.g. `wrdata values.txt v(out)`.
+- KLayout writes the time into GDS files. In Python, set `gds2_write_timestamps = False` in the `pya.SaveLayoutOptions()` passed to `layout.write()`.
+- `yosys -T` leaves out the footer of the log with the run time.
 
 `ngspice` evaluates BSIM4 and similar devices with 8 threads by default (`num_threads` in its `spinit`), and `OMP_NUM_THREADS` does not change that. To use another number, put e.g. `set num_threads=2` into the `.control` block before the analysis, or `set num_threads=1` for no extra threads.
 
