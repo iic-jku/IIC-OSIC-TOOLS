@@ -112,10 +112,27 @@ for mos in sg13_lv_nmos:sg13_lv_pmos sky130_fd_pr__nfet_01v8:sky130_fd_pr__pfet_
 done
 sed 's/^X/M/' series.spice > series_m.spice
 check "series MOS as M elements" 0 "All ports are connected." series_m.spice
-for res in rppd sky130_fd_pr__res_high_po_0p35 ppolyf_u_1k; do
+for res in rppd sky130_fd_pr__res_high_po_0p35 ppolyf_u_1k mrdn_hv nplus_u nwell rm1 tm11k efuse; do
     sed "s/RES/$res/" divider.spice > series.spice
     check "series resistors, $res" 0 "All ports are connected." series.spice
 done
+sed 's/VSS RES/sky130_fd_pr__res_generic_po/' divider.spice > series.spice
+check "series resistors with two nodes" 0 "All ports are connected." series.spice
+sed 's/NFET/sg13_lv_rfnmos/; s/PFET/sg13_lv_pmos/' nand2.spice > series.spice
+check "series RF MOS" 0 "All ports are connected." series.spice
+
+# The limit of the check: a supply cut from the gates it feeds looks like a node between devices in series, once the bulk
+# has a pin of its own. A change that finds it again has to pass the series cases above.
+cat > supply.spice <<'EOS'
+.subckt supply A1 A2 Y1 Y2 VDD NW VSS
+X0 Y1 A1 VDD.t0 NW pmos w=1
+X1 Y2 A2 VDD.t0 NW pmos w=1
+X2 Y1 A1 VSS VSS nmos w=1
+X3 Y2 A2 VSS VSS nmos w=1
+R0 VDD VDD.n9 10
+.ends
+EOS
+check "supply cut from two gates, a known limit" 0 "All ports are connected." supply.spice
 
 printf '.subckt decap VDD VSS\nX0 VDD VSS cap_nmos_06v0 c_width=1\n.ends\n' > decap.spice
 check "MOS capacitor with two nodes" 0 "All ports are connected." decap.spice
@@ -185,6 +202,15 @@ X1 VDD.t0 A2 Y2 VSS sg13cmos5l_inv_1
 R0 VDD VDD.n9 10
 .ends
 EOS
+for cell in lvl_pmos_shifter efuse_sense; do
+    cut_off "supply cut from two cells $cell" VDD cells <<EOS
+.subckt cells A1 A2 Y1 Y2 VDD VSS
+X0 VDD.t0 A1 Y1 VSS $cell
+X1 VDD.t0 A2 Y2 VSS $cell
+R0 VDD VDD.n9 10
+.ends
+EOS
+done
 cut_off "supply cut from two cells of the netlist" VDD pair <<'EOS'
 .subckt nfet_05v0_I02 VDD A Y VSS
 X0 Y A VSS VSS nmos w=1
@@ -194,6 +220,21 @@ X1 Y A VDD VDD pmos w=1
 X0 VDD.t0 A1 Y1 VSS nfet_05v0_I02
 X1 VDD.t0 A2 Y2 VSS nfet_05v0_I02
 R0 VDD VDD.n9 10
+.ends
+EOS
+# models with another node order: bulk, drain, gate and source, and drain, gate and substrate
+cut_off "well cut from two RF PMOS of sky130" NW rfwell <<'EOS'
+.subckt rfwell D1 D2 G1 G2 S NW
+X0 NW.t0 D1 G1 S sky130_fd_pr__rf_pfet_01v8_aM02W1p65L0p15
+X1 NW.t0 D2 G2 S sky130_fd_pr__rf_pfet_01v8_aM02W1p65L0p15
+R0 NW NW.n9 10
+.ends
+EOS
+cut_off "pin cut from two devices with three nodes" D aup <<'EOS'
+.subckt aup D G S1 S2
+X0 D.t0 G S1 sky130_fd_pr__rf_nfet_20v0_nvt_aup
+X1 D.t0 G S2 sky130_fd_pr__rf_nfet_20v0_nvt_aup
+R0 D D.n9 10
 .ends
 EOS
 # capacitors in series leave the node between them floating

@@ -123,7 +123,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 78       | KLayout initial technology of all PDKs: a new layout in the GUI gets the technology of the active PDK |
 | 79       | `nwell.6` of the installed `sky130A_mr.drc`: the repair of `install_ciel.sh` is in place, and a real violation is reported in a plain cell and not in the excluded IO cell |
 | 80       | `sak-verilog2sym.py` writes the xschem symbols of a netlist and of RTL, rejects changed symbols and unsupported ports, and the RTL symbol connects every bit to its port in `ngspice` with Icarus Verilog and Verilator |
-| 81       | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes ports that are open on purpose |
+| 81       | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes unused pins and ports that are open on purpose |
 | 82       | ngspice BSIM4 4.5 to 4.8: the STI stress mobility (SA, SB, `ku0`) survives the `mulu0` multiplier, guards `_build/images/ngspice/patches/bsim4-mulu0-stress.patch` |
 | 83       | OpenROAD flow scripts with the ics55 platform of the PDK (multiply-accumulate with clock gate, latch and tie cells): RTL to GDS, OpenRCX rules of all five corners, antenna diode class, KLayout LVS and DRC |
 | 84       | ngspice `d_cosim` with Verilator passes every bit of input and output ports of 32, 33 and 64 bits, also with used heap memory, guards `cm-event-alloc-zero.patch` and `verilator-shim-64bit.patch` in `_build/images/ngspice/patches/` |
