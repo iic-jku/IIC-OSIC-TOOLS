@@ -204,6 +204,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
             ics55)                STD_CELL_LIBRARY="ICsprout55_SC9T_BASIC_SVT" ;;
             asap7)                STD_CELL_LIBRARY="asap7sc7p5t" ;;
             TR-1um)               STD_CELL_LIBRARY="tr1um_os_sc_11t" ;;
+            nangate45)            STD_CELL_LIBRARY="NangateOpenCellLibrary" ;;
             *)
                 [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && \
                     echo "[WARN] No standard cell library known for PDK '$PDK', leaving STD_CELL_LIBRARY unset."
@@ -216,8 +217,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     case "$PDK" in
         gf180mcuC) export GF_PDK_OPTION="${GF_PDK_OPTION:-C}" ;;
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
-        # digital-only PDK without SPICE models
-        ics55) unset SPICE_USERINIT_DIR ;;
+        # digital-only PDKs without SPICE models
+        ics55|nangate45) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning

@@ -71,7 +71,7 @@ Usage: {prog} [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <model
        .mag.gz|.gds|.gds.gz|.klay.gds). When no <cellname> is specified use -s,
        -l, and -c to point to the corresponding files and name the topcell.
 
-       -m, --engine magic: Run Magic+Netgen LVS (default, not for ics55, asap7 and TR-1um, which have no Magic technology)
+       -m, --engine magic: Run Magic+Netgen LVS (default, not for ics55, asap7, nangate45 and TR-1um, which have no Magic technology)
        -k, --engine klayout: Run KLayout LVS
        -b, --engine magic,klayout: Run Magic+Netgen and KLayout LVS
        -H, --hierarchical: Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell.
@@ -879,9 +879,9 @@ class Lvs:
             # --disable_tap_extraction skips ntap1/ptap1 device extraction so taps are not required in the schematic (aligns with Magic+Netgen LVS).
             return [sys.executable, f"{decks}/tech/lvs/run_lvs.py", f"--layout={self.layout}", f"--netlist={netlist}", f"--topcell={self.top}",
                     f"--run_dir={self.klayout_dir}", "--run_mode=deep", "--disable_tap_extraction"]
-        if self.family == "ics55":
-            # digital-only deck written for the image, MOS devices are compared without bulk (see the deck header)
-            return deck("lvs/ics55.lvs", topcell=self.top, schematic=netlist, report=report, target_netlist=extracted, run_mode="deep")
+        if self.family in ("ics55", "nangate45"):
+            # digital-only decks written for the image, MOS devices are compared without bulk (see the deck headers)
+            return deck(f"lvs/{self.family}.lvs", topcell=self.top, schematic=netlist, report=report, target_netlist=extracted, run_mode="deep")
         # TR-1um: the OpenSUSI deck names the netlist "circuit" and the extracted netlist "extracted". Without them it
         # reads simulation/<cell>.spice and writes <cell>.extracted relative to the working directory.
         return deck("tech/lvs/run.lvs", top_cell=self.top, circuit=netlist, report=report, extracted=extracted, run_mode="deep")

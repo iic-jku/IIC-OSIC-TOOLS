@@ -61,6 +61,7 @@ sak-pdk ihp-sg13cmos5l             # IHP 130nm CMOS
 sak-pdk ics55                      # ICsprout 55nm, digital-only
 sak-pdk TR-1um                     # Tokai Rika 1um CMOS (OpenSUSI)
 sak-pdk asap7                      # ASAP7 7nm FinFET, predictive (not manufacturable)
+sak-pdk nangate45                  # FreePDK45 with Nangate cells, digital-only, predictive (not manufacturable)
 ```
 
 The script sets: `PDK`, `PDKPATH`, `STD_CELL_LIBRARY`, `SPICE_USERINIT_DIR`, `KLAYOUT_PATH`

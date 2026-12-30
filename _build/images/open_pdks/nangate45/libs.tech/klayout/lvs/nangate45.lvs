@@ -1,0 +1,273 @@
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Digital KLayout LVS of nangate45 (FreePDK45 with the Nangate Open Cell
+# Library), written for IIC-OSIC-TOOLS after the deck of ics55.
+#
+# MOS devices are compared as three-terminal devices. The CDL ties the bulk of
+# every cell to VDD/VSS, while the cell layouts have no well or substrate tie
+# (TAPCELL_X1 provides them), so a bulk comparison cannot match on a cell level.
+# Well and substrate ties are therefore not checked. The CDL has no diode for
+# ANTENNA_X1, so the deck extracts none. FreePDK45 has no resistors, capacitors
+# or bipolar devices that the library uses, and the deck does not know them.
+#
+# Usage:
+#   klayout -b -r nangate45.lvs -rd input=<gds> -rd schematic=<cdl/spice> \
+#     [-rd topcell=<name>] [-rd report=<lvsdb>] [-rd target_netlist=<cir>] \
+#     [-rd run_mode=deep|flat]
+
+def ng45_opt(name, default = nil)
+  v = eval("defined?($#{name}) ? $#{name} : nil")
+  (v.nil? || v.to_s.empty?) ? default : v.to_s
+end
+
+input_file = ng45_opt("input")
+schematic_file = ng45_opt("schematic")
+raise "nangate45.lvs: -rd input=<gds> is required" unless input_file
+raise "nangate45.lvs: -rd schematic=<netlist> is required" unless schematic_file
+# KLayout resolves relative paths against the layout, the user means the
+# working directory.
+input_file = File.expand_path(input_file)
+schematic_file = File.expand_path(schematic_file)
+topcell = ng45_opt("topcell")
+report_file = File.expand_path(ng45_opt("report", File.basename(input_file, ".*") + ".lvsdb"))
+target_file = File.expand_path(ng45_opt("target_netlist", File.basename(input_file, ".*") + "_extracted.cir"))
+run_mode = ng45_opt("run_mode", "deep")
+
+if topcell
+  source(input_file, topcell)
+else
+  source(input_file)
+end
+report_lvs(report_file)
+target_netlist(target_file, write_spice(true, false), "Extracted by nangate45.lvs")
+
+if run_mode == "flat"
+  flat
+else
+  deep
+end
+
+# A 4-terminal M card of the schematic becomes a MOS3 device of its model, the
+# bulk node is dropped (see the header).
+class NG45SpiceReaderDelegate < RBA::NetlistSpiceReaderDelegate
+  def element(circuit, el, name, model, value, nets, params)
+    return super unless el == "M" && nets.size == 4
+    cls = circuit.netlist.device_class_by_name(model)
+    unless cls
+      cls = RBA::DeviceClassMOS3Transistor.new
+      cls.name = model
+      circuit.netlist.add(cls)
+    end
+    device = circuit.create_device(cls, name)
+    device.connect_terminal("D", nets[0])
+    device.connect_terminal("G", nets[1])
+    device.connect_terminal("S", nets[2])
+    # W and L arrive in m, the MOS device classes take um
+    m = params["M"] || 1.0
+    raise "#{name}: invalid multiplier M=#{m}" unless m > 0
+    device.set_parameter("W", (params["W"] || 0.0) * m * 1e6)
+    device.set_parameter("L", (params["L"] || 0.0) * 1e6)
+    device.set_parameter("AS", (params["AS"] || 0.0) * m * 1e12)
+    device.set_parameter("AD", (params["AD"] || 0.0) * m * 1e12)
+    device.set_parameter("PS", (params["PS"] || 0.0) * m * 1e6)
+    device.set_parameter("PD", (params["PD"] || 0.0) * m * 1e6)
+    true
+  end
+end
+
+reader = RBA::NetlistSpiceReader.new(NG45SpiceReaderDelegate.new)
+schematic(schematic_file, reader)
+
+# ---------------------------------------------------------------------------
+# Layers
+# ---------------------------------------------------------------------------
+active = input(1, 0)
+nwell  = input(3, 0)
+nplus  = input(4, 0)
+pplus  = input(5, 0)
+vtg    = input(6, 0)
+vth    = input(7, 0)
+thkox  = input(8, 0)
+poly   = input(9, 0)
+cont   = input(10, 0)
+metal  = [nil] + (1..10).map { |n| input(9 + 2 * n, 0) }
+via    = [nil] + (1..9).map { |n| input(10 + 2 * n, 0) }
+
+# ---------------------------------------------------------------------------
+# Devices
+# ---------------------------------------------------------------------------
+gate = poly & active
+conn_poly = poly - active
+diff = active - poly
+nsd = (diff & nplus) - nwell
+psd = (diff & pplus) & nwell
+ngate = (gate & nplus) - nwell
+pgate = (gate & pplus) & nwell
+
+{ "VTL" => lambda { |g| g - vtg - vth - thkox },
+  "VTG" => lambda { |g| (g & vtg) - thkox },
+  "VTH" => lambda { |g| (g & vth) - thkox },
+  "THKOX" => lambda { |g| g & thkox } }.each do |flavour, pick|
+  extract_devices(mos3("NMOS_#{flavour}"), { "SD" => nsd, "G" => pick.call(ngate), "tG" => conn_poly })
+  extract_devices(mos3("PMOS_#{flavour}"), { "SD" => psd, "G" => pick.call(pgate), "tG" => conn_poly })
+end
+
+# ---------------------------------------------------------------------------
+# Connectivity
+# ---------------------------------------------------------------------------
+connect(conn_poly, cont)
+connect(nsd, cont)
+connect(psd, cont)
+connect(cont, metal[1])
+(1..9).each do |n|
+  connect(metal[n], via[n])
+  connect(via[n], metal[n + 1])
+end
+(1..10).each { |n| connect(metal[n], labels(9 + 2 * n, 0)) }
+
+# ---------------------------------------------------------------------------
+# Netlist preparation and compare
+# ---------------------------------------------------------------------------
+# A block has to connect its rails itself. In a single cell they may be apart
+# (e.g. VDD on both ends), the next level joins them. A cell has no subcircuits
+# and a name of the installed library CDL, everything else is a block.
+# Rails of a block that only have the same name stop the run with an error.
+top_circuit = schematic.circuit_by_name(topcell || source.cell_name)
+library_cdl = File.expand_path("../../../libs.ref/NangateOpenCellLibrary/cdl/NangateOpenCellLibrary.cdl", File.dirname(__FILE__))
+library_cells = File.read(library_cdl).scan(/^\.SUBCKT\s+(\S+)/i).flatten
+is_cell = top_circuit && top_circuit.each_subcircuit.none? && library_cells.include?(top_circuit.name)
+top_level(true) unless is_cell
+
+connect_implicit("VDD")
+connect_implicit("VSS")
+
+# Split gates: the layout often builds a series stack of width W as two
+# stacks of W/2 in parallel, each with its own middle nodes, where the CDL has
+# one stack. combine_devices only merges devices on the same nets, so the
+# middle nodes are joined first (what Calibre's LVS REDUCE SPLIT GATES does).
+# A middle node is a net without pins that connects the source/drain of exactly
+# two MOS devices of the same type. Stacks join only when they are the same from
+# end to end: the nets at both ends, and class, L and gate net of every device
+# in this order.
+# Joining their middle nodes then opens no new path. The stacks may have different
+# widths, but the widths along a stack have to be in the same
+# proportion, within 1 % as in the compare. Otherwise two stacks with a narrow
+# device at different places would look like two even ones. Both netlists get the
+# same reduction.
+def ng45_stacks(circuit)
+  # The nets of a netlist read from a file all have the cluster ID 0.
+  id = lambda { |net| [net.cluster_id, net.expanded_name] }
+  middle = {}
+  circuit.each_net do |net|
+    next if net.pin_count > 0 || net.subcircuit_pin_count > 0 || net.terminal_count != 2
+    refs = []
+    net.each_terminal { |t| refs << [t.device, t.terminal_id] }
+    next unless refs.all? { |d, tid| d.device_class.is_a?(RBA::DeviceClassMOS3Transistor) && tid != 1 }
+    a, b = refs.map { |d, _| d }
+    middle[id.call(net)] = [net, refs] if a.id != b.id && a.device_class.name == b.device_class.name
+  end
+  seen = {}
+  # From a middle node through this device to the end of the stack
+  walk = lambda do |device, terminal|
+    devices, nets = [], []
+    loop do
+      devices << device
+      far = device.net_for_terminal(terminal == 0 ? 2 : 0)
+      return nil if far.nil?
+      return [devices, nets, far] unless middle.key?(id.call(far))
+      return nil if seen[id.call(far)] # a ring
+      seen[id.call(far)] = true
+      nets << far
+      device, terminal = middle[id.call(far)][1].find { |d, _| d.id != device.id }
+    end
+  end
+  stacks = []
+  middle.each do |key, (net, refs)|
+    next if seen[key]
+    seen[key] = true
+    a, b = refs.map { |d, tid| walk.call(d, tid) }
+    next if a.nil? || b.nil?
+    devices, nets = a[0].reverse + b[0], a[1].reverse + [net] + b[1]
+    gates = devices.map { |d| [d.device_class.name, d.parameter("L").round(4), id.call(d.net_for_terminal(1))] }
+    one_way = [id.call(a[2]), gates, id.call(b[2])].inspect
+    other_way = [id.call(b[2]), gates.reverse, id.call(a[2])].inspect
+    widths = devices.map { |d| d.parameter("W") }
+    stacks << (one_way <= other_way ? [one_way, nets, widths] : [other_way, nets.reverse, widths.reverse])
+  end
+  stacks
+end
+
+def ng45_proportional?(a, b)
+  a.zip(b).all? { |x, y| (x * b.sum - y * a.sum).abs <= 0.01 * y * a.sum }
+end
+
+def ng45_reduce_split_gates(nl)
+  nl.each_circuit do |circuit|
+    circuit.combine_devices
+    loop do
+      joined = false
+      ng45_stacks(circuit).group_by { |s| s[0] }.each_value do |same|
+        until same.empty?
+          _, nets, widths = same.shift
+          alike, same = same.partition { |s| ng45_proportional?(widths, s[2]) }
+          alike.each do |_, other_nets|
+            nets.zip(other_nets).each { |n, o| circuit.join_nets(n, o) }
+            joined = true
+          end
+        end
+      end
+      break unless joined
+      circuit.combine_devices
+    end
+  end
+end
+
+# Circuits without devices drop out below, and with them the check of their
+# connections. The library has only one with a signal pin, the antenna diode.
+empty = []
+schematic.each_circuit do |c|
+  next if c.name == "ANTENNA_X1" || c.each_device.any? || c.each_subcircuit.any? || c.each_ref.none?
+  empty << c.name if c.each_pin.any? { |pin| !%w[VDD VSS].include?(pin.expanded_name) }
+end
+empty.each { |name| puts "ERROR : #{name} has no devices in the schematic, its connections cannot be checked" }
+# The run stops here, as a report would show a match.
+unless empty.empty?
+  puts "ERROR : Netlists don't match"
+  raise "#{empty.join(", ")} without devices"
+end
+
+# A rail or an output with two terminals is no middle node. The pins show it, which
+# the extracted top cell gets only now.
+netlist.make_top_level_pins
+ng45_reduce_split_gates(netlist)
+ng45_reduce_split_gates(schematic)
+
+netlist.combine_devices
+netlist.purge
+netlist.purge_nets
+schematic.combine_devices
+schematic.purge
+schematic.purge_nets
+
+# Ignore AS/AD/PS/PD, compare W and L within 1 %.
+%w[NMOS_VTL PMOS_VTL NMOS_VTG PMOS_VTG NMOS_VTH PMOS_VTH NMOS_THKOX PMOS_THKOX].each do |model|
+  tolerance(model, "W", :relative => 0.01)
+  tolerance(model, "L", :relative => 0.01)
+end
+
+align
+
+match = compare
+# The compare finds a match also when two ports are swapped.
+if match && netlist.top_circuit && !flag_missing_ports
+  puts "ERROR : The ports of the layout have other names than in the schematic"
+  match = false
+end
+
+if match
+  puts "Congratulations! Netlists match."
+else
+  puts "ERROR : Netlists don't match"
+end

@@ -42,7 +42,7 @@ for DIR in "$PDK_ROOT"/*/libs.tech; do
     GF="unset"
     case "$P" in
         gf180mcu?) GF=${P#gf180mcu} ;;
-        ics55) SPICE="unset" ;;
+        ics55|nangate45) SPICE="unset" ;;
     esac
     OUT=$(run "set -eu; source \"\$SCRIPT\" $P > /dev/null; $SHOW") || fail "Switching to $P stops a shell with set -eu."
     case "$OUT" in
@@ -50,6 +50,9 @@ for DIR in "$PDK_ROOT"/*/libs.tech; do
         *) fail "Switching to $P gives $OUT." ;;
     esac
 done
+
+OUT=$(run "export SPICE_USERINIT_DIR=/old; source \"\$SCRIPT\" nangate45 > /dev/null; $SHOW")
+[ "$OUT" = "nangate45|$PDK_ROOT/nangate45|NangateOpenCellLibrary|unset|unset" ] || fail "Switching to nangate45 gives $OUT."
 
 # The option of gf180mcu must not stay with another PDK
 OUT=$(run "source \"\$SCRIPT\" gf180mcuD > /dev/null; source \"\$SCRIPT\" sky130A > /dev/null; echo \$?; $SHOW")

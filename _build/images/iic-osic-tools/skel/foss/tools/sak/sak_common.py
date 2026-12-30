@@ -347,10 +347,11 @@ PDK_FAMILIES = (
     ("ics55", r"^ics55"),
     ("asap7", r"asap7"),
     ("TR-1um", r"^TR-1um"),
+    ("nangate45", r"^nangate45"),
 )
 IHP = ("ihp-sg13g2", "ihp-sg13cmos5l")
 # these PDKs have no Magic technology and no Netgen setup
-NO_MAGIC = ("ics55", "asap7", "TR-1um")
+NO_MAGIC = ("ics55", "asap7", "TR-1um", "nangate45")
 
 
 def pdk_environment(names: tuple[str, ...], code: int) -> None:

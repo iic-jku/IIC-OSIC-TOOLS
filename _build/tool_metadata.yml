@@ -41,6 +41,10 @@
 - name: door
   repo: https://github.com/IHP-GmbH/Door.git
   commit: 3ada733fb769c758daf8ed23c18408ffb4a4ab60
+- name: freepdk45
+  repo: https://foss-eda-tools.googlesource.com/third_party/freepdk45
+  commit: 356e90646f5ef26ea09b1ed8ce4796871403a0c7
+  hold: release v2010.12 of the Nangate Open Cell Library, install_nangate45.sh checks that it fits the nangate45 platform of openroad-flow-scripts
 - name: gaw3-xschem
   repo: https://github.com/StefanSchippers/xschem-gaw.git
   commit: 731be0d9c99e33d66ab6ba074fcf598c940fa02d

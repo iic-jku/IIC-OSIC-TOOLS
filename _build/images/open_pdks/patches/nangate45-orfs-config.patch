@@ -1,0 +1,58 @@
+--- a/config.mk
++++ b/config.mk
+@@ -1,3 +1,8 @@
++# CHANGED by IIC-OSIC-TOOLS: the libraries and the KLayout files are those of
++# the PDK (this directory is libs.tech/orfs/nangate45 in it), with the slow and
++# fast corners, KLayout LVS, and routing layers that a design can set.
++NANGATE45_PDK_DIR := $(abspath $(realpath $(PLATFORM_DIR))/../../..)
++
+ # Process node
+ export PROCESS = 45
+ 
+@@ -7,8 +12,14 @@
+ export TECH_LEF = $(PLATFORM_DIR)/lef/NangateOpenCellLibrary.tech.lef
+ export SC_LEF = $(PLATFORM_DIR)/lef/NangateOpenCellLibrary.macro.mod.lef
+ 
+-export LIB_FILES = $(PLATFORM_DIR)/lib/NangateOpenCellLibrary_typical.lib \
+-                     $(ADDITIONAL_LIBS)
++export TYP_LIB_FILES ?= $(PLATFORM_DIR)/lib/NangateOpenCellLibrary_typical.lib.gz \
++                        $(ADDITIONAL_TYP_LIBS)
++export SLOW_LIB_FILES ?= $(PLATFORM_DIR)/lib/NangateOpenCellLibrary_slow.lib.gz \
++                         $(ADDITIONAL_SLOW_LIBS)
++export FAST_LIB_FILES ?= $(PLATFORM_DIR)/lib/NangateOpenCellLibrary_fast.lib.gz \
++                         $(ADDITIONAL_FAST_LIBS)
++export LIB_FILES ?= $(TYP_LIB_FILES) \
++                    $(filter-out $(TYP_LIB_FILES),$(ADDITIONAL_LIBS))
+ export GDS_FILES = $(sort $(wildcard $(PLATFORM_DIR)/gds/*.gds)) \
+                      $(ADDITIONAL_GDS)
+ # Dont use cells to ease congestion
+@@ -72,9 +83,9 @@
+ #  Route
+ # ---------------------------------------------------------
+ # FastRoute options
+-export MIN_ROUTING_LAYER = metal2
+-export MIN_CLK_ROUTING_LAYER = metal4
+-export MAX_ROUTING_LAYER = metal10
++export MIN_ROUTING_LAYER ?= metal2
++export MIN_CLK_ROUTING_LAYER ?= metal4
++export MAX_ROUTING_LAYER ?= metal10
+ 
+ export OPT_POST_GRT_WNS ?= 0
+ export GLOBAL_ROUTE_USE_CUGR ?= 1
+@@ -83,10 +94,13 @@
+ export FASTROUTE_TCL ?= $(PLATFORM_DIR)/fastroute.tcl
+ 
+ # KLayout technology file
+-export KLAYOUT_TECH_FILE = $(PLATFORM_DIR)/FreePDK45.lyt
++export KLAYOUT_TECH_FILE = $(NANGATE45_PDK_DIR)/libs.tech/klayout/tech/nangate45.lyt
++export GDS_LAYER_MAP = $(NANGATE45_PDK_DIR)/libs.tech/klayout/tech/nangate45.map
+ 
+-# KLayout DRC ruledeck
+-export KLAYOUT_DRC_FILE ?= $(PLATFORM_DIR)/drc/FreePDK45_drc.py
++# KLayout DRC and LVS decks, with the real path, as both include the deck of the
++# PDK by a relative path
++export KLAYOUT_DRC_FILE ?= $(realpath $(PLATFORM_DIR))/nangate45_orfs.drc
++export KLAYOUT_LVS_FILE ?= $(realpath $(PLATFORM_DIR))/nangate45_orfs.lvs
+ 
+ # Allow empty GDS cell
+ export GDS_ALLOW_EMPTY ?= fakeram.*

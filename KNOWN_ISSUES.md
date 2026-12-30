@@ -52,7 +52,9 @@ Regression test 27 (`_tests/27`) instantiates every pcell of every packaged PDK 
 
 ### The OpenROAD Flow Scripts (ORFS)
 
-The ORFS require a recent version of `openroad`. Since image tag `2024.12` a recent version is installed alongside the OpenROAD version required by `librelane`. In tag `2025.10` and beyond the `openroad` and `sta` found in `PATH` are this recent version. In order to use the ORFS, **before** calling the `make` script make sure to set the following env vars:
+The ORFS require a recent version of `openroad`. Since image tag `2024.12` a recent version is installed alongside the OpenROAD version required by `librelane`. In tag `2025.10` and beyond the `openroad` and `sta` found in `PATH` are this recent version.
+
+The core of the ORFS (the Makefile, the scripts, and links to the platforms of the PDKs `ics55` and `nangate45`) is installed in `$TOOLS/openroad/orfs`, see "OpenROAD-flow-scripts" in `README.md`. It needs neither a clone nor a network connection nor any of the settings below. The other platforms (`asap7`, `gf180`, `ihp-sg13g2`, `sky130hd`, ...) and designs of the ORFS are left out, as they take about 900 MB. To use them, clone the ORFS and set the following env vars **before** calling `make`:
 
 ```bash
 export YOSYS_EXE=$TOOLS/yosys/bin/yosys
@@ -60,13 +62,13 @@ export OPENROAD_EXE=$TOOLS/openroad/bin/openroad
 export OPENSTA_EXE=$TOOLS/openroad/bin/sta
 ```
 
-Since the OpenROAD and ORFS version are tightly interlinked with regular interface breaks, the ORFS Git commit hash at image build time is stored in `$TOOLS/openroad/ORFS_COMMIT` (regression test 10 runs against it). After cloning ORFS from GitHub use the following command to switch to that ORFS version:
+Since the OpenROAD and ORFS version are tightly interlinked with regular interface breaks, the ORFS Git commit hash that belongs to the OpenROAD of the image is stored in `$TOOLS/openroad/ORFS_COMMIT` (regression test 10 runs against it). After cloning ORFS from GitHub use the following command to switch to that ORFS version:
 
 ```bash
 git checkout $(cat $TOOLS/openroad/ORFS_COMMIT)
 ```
 
-The ORFS have no platform for `ics55`, the PDK brings its own. Set `export PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and use `PLATFORM = ics55`, see `$PDK_ROOT/ics55/README.md`.
+The ORFS have no platform for `ics55`, the PDK brings its own. In a clone, set `export PLATFORM_HOME=$PDK_ROOT/ics55/libs.tech/orfs` and use `PLATFORM = ics55`, see `$PDK_ROOT/ics55/README.md`. The platform `nangate45` of a clone is the original one, without LVS and without antenna rules in its LEF. `export PLATFORM_HOME=$PDK_ROOT/nangate45/libs.tech/orfs` selects the one of the image.
 
 ### Yosys Miscompiles or Rejects Some SystemVerilog
 

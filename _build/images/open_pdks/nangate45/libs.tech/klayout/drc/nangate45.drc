@@ -1,0 +1,204 @@
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# KLayout DRC of nangate45 (FreePDK45 with the Nangate Open Cell Library).
+# Written for IIC-OSIC-TOOLS from the published FreePDK45 design rules, whose
+# names it uses. FreePDK45 is a predictive process without a foundry.
+#
+# Not covered: WELL.2 (wells at different potential) and POLY.3 (55 nm of poly
+# beyond active, all cells of the library have 50 nm).
+#
+# Reading of the rules, where the texts leave room:
+#   - METALn.5 to .9 (wide metal) hold between two wide lines that run along
+#     each other for more than the length. The cells keep only 65 nm between
+#     a wide and a narrow line. The tech LEF is stricter for the router, there
+#     one wide line is enough.
+#     The lengths of METALn.5 and .6 are the ones of the published table. The
+#     deck of OpenROAD-flow-scripts has them the other way round.
+#   - IMPLANT.1 and .2 hold for the edge of both implants together. The cells
+#     have nimplant and pimplant side by side, 65 nm from a channel.
+#   - The antenna rules hold at the time a layer is made: the net consists of
+#     the layers up to this one only, and a diffusion that is connected by then
+#     protects the gate.
+#
+# Usage:
+#   klayout -b -r nangate45.drc -rd input=<gds> -rd report=<lyrdb> \
+#     [-rd topcell=<name>] [-rd threads=<n>] [-rd run_mode=deep|flat]
+
+def ng45_opt(name, default = nil)
+  v = eval("defined?($#{name}) ? $#{name} : nil")
+  (v.nil? || v.to_s.empty?) ? default : v.to_s
+end
+
+input_file = ng45_opt("input")
+raise "nangate45.drc: -rd input=<gds> is required" unless input_file
+# KLayout resolves relative paths against the layout, the user means the
+# working directory.
+input_file = File.expand_path(input_file)
+report_file = File.expand_path(ng45_opt("report", File.basename(input_file, ".*") + ".lyrdb"))
+topcell = ng45_opt("topcell")
+
+if topcell
+  source(input_file, topcell)
+else
+  source(input_file)
+end
+report("nangate45 DRC", report_file)
+threads(ng45_opt("threads", "4").to_i)
+ng45_opt("run_mode", "deep") == "flat" ? flat : deep
+# The grid of 2.5 nm needs a finer unit than the 1 nm of many layouts.
+dbu(0.0001)
+
+active = input(1, 0)
+pwell  = input(2, 0)
+nwell  = input(3, 0)
+nplus  = input(4, 0)
+pplus  = input(5, 0)
+vtg    = input(6, 0)
+vth    = input(7, 0)
+thkox  = input(8, 0)
+poly   = input(9, 0)
+cont   = input(10, 0)
+metal  = [nil] + (1..10).map { |n| input(9 + 2 * n, 0) }
+via    = [nil] + (1..9).map { |n| input(10 + 2 * n, 0) }
+
+well = nwell + pwell
+gate = poly & active
+
+# A cut has to be a square of this size (or of one of these sizes).
+def ng45_cut_size(cut, *sizes)
+  sizes.inject(cut) { |rest, size| rest - cut.rectangles.with_bbox_min(size).with_bbox_max(size) }
+end
+
+# Cuts without `enc` of the layer on two opposite sides (and 0 on the others).
+def ng45_two_sides(cut, layer, enc)
+  along_x = cut.sized(enc, 0).inside(layer)
+  along_y = cut.sized(0, enc).inside(layer)
+  cut.not_interacting(along_x + along_y)
+end
+
+# ---------------------------------------------------------------------------
+# Wells, active, poly, implants
+# ---------------------------------------------------------------------------
+(nwell & pwell).output("WELL.1", "WELL.1 : nwell/pwell must not overlap")
+[nwell, pwell].each do |w|
+  w.space(135.nm, euclidian).output("WELL.3", "WELL.3 : Minimum spacing of nwell/pwell at same potential : 135nm")
+  w.width(200.nm, euclidian).output("WELL.4", "WELL.4 : Minimum width of nwell/pwell : 200nm")
+end
+((vtg + vth) - well).output("VT.1", "VT.1 : Vt adjust layers must coincide with well")
+
+poly.width(50.nm, euclidian).output("POLY.1", "POLY.1 : Minimum width of poly : 50nm")
+gate.space(140.nm, projection).output("POLY.2", "POLY.2 : Minimum spacing of poly over active : 140nm")
+active.enclosing(gate, 70.nm, projection).polygons.without_area(0).output("POLY.4", "POLY.4 : Minimum enclosure of active around gate : 70nm")
+# No active at all beside the gate
+(gate.edges & poly.edges & active.edges).output("POLY.4", "POLY.4 : Minimum enclosure of active around gate : 70nm")
+assist = poly.not_interacting(active)
+(poly.interacting(active) - active).separation(active, 50.nm, projection).polygons.without_area(0).output("POLY.5", "POLY.5 : Minimum spacing of field poly to active : 50nm")
+# Poly that touches active from outside
+((poly.interacting(active) - active).edges & poly.edges & active.edges).output("POLY.5", "POLY.5 : Minimum spacing of field poly to active : 50nm")
+poly.space(75.nm, euclidian).output("POLY.6", "POLY.6 : Minimum spacing of field poly : 75nm")
+assist.separation(active, 35.nm, projection).output("POLY.7", "POLY.7 : Minimum spacing of poly without active (print assist) to active : 35nm")
+
+active.width(90.nm, euclidian).output("ACTIVE.1", "ACTIVE.1 : Minimum width of active : 90nm")
+active.space(80.nm, euclidian).output("ACTIVE.2", "ACTIVE.2 : Minimum spacing of active : 80nm")
+[nwell, pwell].each do |w|
+  w.enclosing(active.inside(w), 55.nm, euclidian).output("ACTIVE.3", "ACTIVE.3 : Minimum enclosure/spacing of nwell/pwell to active : 55nm")
+end
+active.not_inside(nwell).not_inside(pwell).output("ACTIVE.4", "ACTIVE.4 : active must be inside nwell or pwell")
+
+implant = nplus + pplus
+implant.separation(gate.not_inside(implant), 70.nm, projection).output("IMPLANT.1", "IMPLANT.1 : Minimum spacing of nimplant/pimplant to channel : 70nm")
+implant.separation(cont.not_inside(implant), 25.nm, projection).output("IMPLANT.2", "IMPLANT.2 : Minimum spacing of nimplant/pimplant to contact : 25nm")
+[nplus, pplus].each do |i|
+  i.width(45.nm, euclidian).output("IMPLANT.3", "IMPLANT.3 : Minimum width of nimplant/pimplant : 45nm")
+  i.space(45.nm, euclidian).output("IMPLANT.4", "IMPLANT.4 : Minimum spacing of nimplant/pimplant : 45nm")
+end
+(nplus & pplus).output("IMPLANT.5", "IMPLANT.5 : nimplant and pimplant must not overlap")
+
+# ---------------------------------------------------------------------------
+# Contact
+# ---------------------------------------------------------------------------
+cont_active = cont.interacting(active)
+cont_poly = cont.interacting(poly).not_interacting(active)
+ng45_cut_size(cont, 65.nm).output("CONTACT.1", "CONTACT.1 : Minimum/Maximum width of contact : 65nm")
+cont.space(75.nm, euclidian).output("CONTACT.2", "CONTACT.2 : Minimum spacing of contact : 75nm")
+(cont - active - poly).output("CONTACT.3", "CONTACT.3 : contact must be inside active or poly")
+cont_active.not_interacting(cont_active.sized(5.nm).inside(active)).output("CONTACT.4", "CONTACT.4 : Minimum enclosure of active around contact : 5nm")
+cont_poly.not_interacting(cont_poly.sized(5.nm).inside(poly)).output("CONTACT.5", "CONTACT.5 : Minimum enclosure of poly around contact : 5nm")
+cont_active.separation(poly, 35.nm, euclidian).output("CONTACT.6", "CONTACT.6 : Minimum spacing of contact and poly : 35nm")
+(cont_active & poly).output("CONTACT.6", "CONTACT.6 : Minimum spacing of contact and poly : 35nm")
+
+# ---------------------------------------------------------------------------
+# Metals and vias
+# ---------------------------------------------------------------------------
+# number of the rule => [wider than, longer than, spacing]
+wide = {
+  5 => [90.nm, 900.nm, 90.nm],
+  6 => [270.nm, 300.nm, 270.nm],
+  7 => [500.nm, 1.8.um, 500.nm],
+  8 => [900.nm, 2.7.um, 900.nm],
+  9 => [1500.nm, 4.0.um, 1500.nm]
+}
+(1..10).each do |n|
+  m = metal[n]
+  min, rules = case n
+               when 1 then [65.nm, 5..9]
+               when 2..3 then [70.nm, 5..9]
+               when 4..6 then [140.nm, 6..8]
+               when 7..8 then [400.nm, 7..9]
+               else [800.nm, 8..9]
+               end
+  m.width(min, euclidian).output("METAL#{n}.1", "METAL#{n}.1 : Minimum width of metal#{n} : #{(min * 1000).round}nm")
+  m.space(min, euclidian).output("METAL#{n}.2", "METAL#{n}.2 : Minimum spacing of metal#{n} : #{(min * 1000).round}nm")
+  rules.each do |r|
+    width, length, space = wide[r]
+    # what is left of the lines wider than this
+    lines = m.sized(-0.5 * width).sized(0.5 * width) & m
+    lines.space(space, projection, projecting > length).output("METAL#{n}.#{r}",
+      "METAL#{n}.#{r} : Minimum spacing of metal#{n} wider than #{(width * 1000).round}nm and longer than #{(length * 1000).round}nm : #{(space * 1000).round}nm")
+  end
+end
+
+ng45_two_sides(cont, metal[1], 35.nm).output("METAL1.3", "METAL1.3 : Minimum enclosure around contact on two opposite sides : 35nm")
+(1..3).each do |n|
+  ng45_two_sides(via[n - 1], metal[n], 35.nm).output("METAL#{n}.3", "METAL#{n}.3 : Minimum enclosure around via#{n - 1} on two opposite sides : 35nm") if n > 1
+  ng45_two_sides(via[n], metal[n], 35.nm).output("METAL#{n}.4", "METAL#{n}.4 : Minimum enclosure around via#{n} on two opposite sides : 35nm")
+end
+
+(1..9).each do |n|
+  size, space = case n
+                when 1 then [65.nm, 75.nm]
+                when 2..3 then [70.nm, 85.nm]
+                when 4..6 then [140.nm, 160.nm]
+                when 7..8 then [400.nm, 440.nm]
+                else [800.nm, 880.nm]
+                end
+  # The vias of the tech LEF have 70 nm also on via1.
+  ng45_cut_size(via[n], *(n == 1 ? [size, 70.nm] : [size])).output("VIA#{n}.1", "VIA#{n}.1 : Minimum/Maximum width of via#{n} : #{(size * 1000).round}nm")
+  via[n].space(space, euclidian).output("VIA#{n}.2", "VIA#{n}.2 : Minimum spacing of via#{n} : #{(space * 1000).round}nm")
+  (via[n] - metal[n]).output("VIA#{n}.3", "VIA#{n}.3 : via#{n} must be inside metal#{n}")
+  (via[n] - metal[n + 1]).output("VIA#{n}.4", "VIA#{n}.4 : via#{n} must be inside metal#{n + 1}")
+end
+
+# ---------------------------------------------------------------------------
+# Manufacturing grid
+# ---------------------------------------------------------------------------
+([active, pwell, nwell, nplus, pplus, vtg, vth, thkox, poly, cont] + metal[1..-1] + via[1..-1]).each do |l|
+  l.ongrid(2.5.nm).output("GRID", "GRID : Manufacturing grid : 2.5nm")
+end
+
+# ---------------------------------------------------------------------------
+# Antenna rules, layer by layer
+# ---------------------------------------------------------------------------
+diode = (nplus & active) - nwell - poly
+field_poly = poly - active
+connect(gate, field_poly)
+antenna_check(gate, field_poly, 300.0).output("POLY_ANTENNA", "POLY_ANTENNA : Maximum ratio of field poly area to gate area : 300")
+connect(field_poly, cont)
+connect(diode, cont)
+(1..10).each do |n|
+  connect(n == 1 ? cont : via[n - 1], metal[n])
+  connect(metal[n - 1], via[n - 1]) if n > 1
+  antenna_check(gate, metal[n], 300.0, diode).output("METAL#{n}_ANTENNA", "METAL#{n}_ANTENNA : Maximum ratio of metal#{n} area to gate area : 300")
+end

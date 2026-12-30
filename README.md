@@ -13,7 +13,7 @@
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 24.04 LTS (since release `2025.01`). This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
-The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive 7 nm FinFET PDK `asap7` comes on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
+The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive PDKs `asap7` (7 nm FinFET) and `nangate45` (45 nm, digital-only) come on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
 
 ## Table of Contents
 
@@ -29,6 +29,7 @@ The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `g
     - [3.1 SAK commands with JSON output](#31-sak-commands-with-json-output)
     - [3.2 Exit status and threads in batch jobs](#32-exit-status-and-threads-in-batch-jobs)
     - [3.3 Read-only batch containers](#33-read-only-batch-containers)
+    - [3.4 OpenROAD-flow-scripts with Nangate45 and ics55](#34-openroad-flow-scripts-with-nangate45-and-ics55)
   - [4. Quick Launch for Designers](#4-quick-launch-for-designers)
     - [4.1 Customizing Environment](#41-customizing-environment)
     - [4.2 Using VNC and noVNC](#42-using-vnc-and-novnc)
@@ -125,7 +126,7 @@ This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X
 
 ## 2. Installed PDKs
 
-The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
+The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` and `nangate45` are predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
 
 | SkyWater Technologies `sky130A` |
 |---|
@@ -219,6 +220,19 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
+| FreePDK45 with the Nangate Open Cell Library `nangate45` (digital-only, predictive, not manufacturable) |
+|---|
+
+```bash
+export PDK=nangate45
+export PDKPATH=$PDK_ROOT/$PDK
+export STD_CELL_LIBRARY=NangateOpenCellLibrary
+unset SPICE_USERINIT_DIR
+export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
+```
+
+`nangate45` is a common benchmark platform for research on synthesis and place and route, for digital designs only. **It cannot be manufactured.** `$PDK_ROOT/nangate45` holds the 135 standard cells of the `NangateOpenCellLibrary` with Liberty files of three corners, a LibreLane configuration, an OpenROAD-flow-scripts platform, OpenRCX rules, and KLayout DRC and digital-only LVS decks written for the image (`sak-drc.py --engine klayout`, `sak-lvs.py --engine klayout`). There are no SPICE models and there is no Magic setup. The antenna rules in the LEF and the repair of seven contacts are additions of the image. `$PDK_ROOT/nangate45/README.md` has the details and the settings for LibreLane.
+
 | OpenSUSI `TR-1um` (Tokai Rika 1 um CMOS) |
 |---|
 
@@ -304,6 +318,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
 - [mom25d](https://github.com/erdarnel/mom25d) 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates, from boards to chip passives (S-parameters, currents and fields, DXF and ODB++ import, fast direct solver `mom25d.skeleton` for chips), with the example models in `/foss/tools/mom25d/Models`
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
+- [nangate45](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/master/flow/platforms/nangate45) FreePDK45 with the Nangate Open Cell Library, a predictive 45 nm PDK (not manufacturable), digital-only, with KLayout DRC and LVS and a LibreLane configuration
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
 - [netlistsvg](https://github.com/iic-jku/netlistsvg) (our fork) draws schematics as SVG from `yosys` JSON, SPICE and Spectre netlists, used by `sak-net2svg.py` (Verilog, SystemVerilog, VHDL, SPICE, CDL or Spectre to SVG)
 - [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
@@ -315,6 +330,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [openems](https://github.com/thliebig/openEMS) electromagnetic field solver using the EC-FDTD method
 - [openram](https://github.com/VLSIDA/OpenRAM) OpenRAM Python library
 - [openroad](https://github.com/The-OpenROAD-Project/OpenROAD) RTL2GDS engine used by `librelane`
+- [openroad-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) (ORFS) RTL-to-GDS flow around `openroad`, installed with the platforms `nangate45` and `ics55` (see [3.4](#34-openroad-flow-scripts-with-nangate45-and-ics55))
 - [opensta](https://github.com/parallaxsw/OpenSTA) gate level static timing verifier
 - [openvaf-reloaded](https://github.com/arpadbuermen/OpenVAF) Verilog-A compiler for device models
 - [osic-multitool](https://github.com/iic-jku/osic-multitool) collection of useful scripts and documentation
@@ -485,6 +501,32 @@ docker run --rm --read-only --tmpfs /tmp:exec --network none -v "$PWD":/foss/des
 - `MPLCONFIGDIR` gives Matplotlib a writable directory for its font cache. Without it, every Python process that imports Matplotlib (also through `gdsfactory`) builds the cache again.
 - Tools that write to the home directory `/headless` need a writable one, e.g. `HOME=$(mktemp -d)` for Xschem.
 - `mom25d` stops at `import` with `RuntimeError: cannot cache function` when its `numba` kernels have no writable cache: set `NUMBA_CACHE_DIR=$(mktemp -d)`.
+
+### 3.4 OpenROAD-flow-scripts with Nangate45 and ics55
+
+The core of [OpenROAD-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) (ORFS) is installed in `$TOOLS/openroad/orfs`, in the version that belongs to the `openroad` of the image. It runs without a clone, a network connection or further settings. Start it in the directory that should hold the results (`logs`, `objects`, `reports` and `results`):
+
+```bash
+make -f $TOOLS/openroad/orfs/flow/Makefile DESIGN_CONFIG=$PWD/config.mk
+```
+
+A minimal `config.mk`:
+
+```make
+DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+export DESIGN_NAME = counter
+export PLATFORM = nangate45
+export VERILOG_FILES = $(DIR)counter.v
+export SDC_FILE = $(DIR)constraint.sdc
+export CORE_UTILIZATION = 40
+```
+
+The platforms are:
+
+- `nangate45` is the platform of the installed PDK, see `$PDK_ROOT/nangate45/README.md`. It has DRC and LVS (`make ... drc`, `make ... lvs`) and differs from the platform in the ORFS repository, which has no antenna rules in its LEF and no LVS.
+- `ics55` is the platform of the installed PDK, see `$PDK_ROOT/ics55/README.md`.
+
+The other platforms and example designs of the ORFS need a clone, see [KNOWN_ISSUES.md](KNOWN_ISSUES.md#the-openroad-flow-scripts-orfs).
 
 ## 4. Quick Launch for Designers
 
