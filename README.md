@@ -405,8 +405,6 @@ cp -r /foss/tools/mom25d /foss/designs/mom25d
 python3 /foss/designs/mom25d/Models/notch_filter/analysis/vs_openems.py
 ```
 
-Some examples need `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
-
 The tool versions used for `librelane` (and other tools) are documented in `tool_metadata.yml`. The versions of the installed Python packages are listed in `/tool_metadata_python.txt` in the image, one `name==version` line per package. In addition to the EDA tools above, further valuable tools (like `git`) and editors (like `gvim`) are installed. If something useful is missing, please let us know!
 
 ### 3.1 SAK commands with JSON output

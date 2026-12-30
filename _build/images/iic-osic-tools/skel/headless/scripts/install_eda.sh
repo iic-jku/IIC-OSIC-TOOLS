@@ -177,8 +177,8 @@ with record.open("w", newline="") as stream:
 PY
 
 # mom25d is not on PyPI: install the checkout of its tool image. pip builds it
-# in the source tree, so remove what that leaves there. Its extra tri
-# (triangle) is left out, see KNOWN_ISSUES.md.
+# in the source tree, so remove what that leaves there. Its extra tri is left
+# out: it names triangle (see the check below), and mom25d has its own mesher.
 pip3 install $PIP_FLAGS "${TOOLS}/mom25d/Engine[chip,dxf,odb,vf]"
 rm -rf "${TOOLS}/mom25d/Engine/build" "${TOOLS}/mom25d/Engine/mom25d.egg-info"
 

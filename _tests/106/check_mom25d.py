@@ -5,8 +5,9 @@
 """mom25d in the image: the installed package is the pinned checkout, a board
 layout read from DXF is solved and checked against closed-form microstrip
 formulas and the H-matrix and FFT solvers, its Touchstone output is read by
-scikit-rf and mom25d.sparcheck, and the chip solver mom25d.skeleton (numba)
-agrees with the dense solver on a line over silicon."""
+scikit-rf and mom25d.sparcheck, the chip solver mom25d.skeleton (numba) agrees
+with the dense solver on a line over silicon, and the triangle meshes, the 3D
+viewer and de-embedded slot ports work without the package triangle."""
 
 import filecmp
 import importlib.util
@@ -24,7 +25,7 @@ import yaml
 import shapely
 import mom25d
 import mom25d.rfpcb.dxfio  # noqa: F401  (needs ezdxf)
-from mom25d import GHz, Layout, Solver, Substrate, _fast, mm
+from mom25d import Dielectric, GHz, Layout, Solver, Stackup, Substrate, _fast, mm, view3d
 from mom25d.dxf import read_layers
 from mom25d.skeleton import Slab, Structure
 
@@ -120,6 +121,13 @@ for method in ("hmatrix", "pfft"):
     dev = float(np.max(np.abs(Solver(mesh, sub, method=method).sweep(f2).renormalize(50) - S2)))
     check(dev < 1e-4, f"{method} solver equals dense, max |dS| {dev:.1e}")
 
+# Triangle meshes come from the mesher of mom25d, since the package triangle is not installed
+tri = Solver(lay.mesh(max_cell=0.5 * mm, edge_cell=0.08 * mm, kind="tri"), sub)
+dev = float(np.max(np.abs(tri.sweep(f2).renormalize(50) - S2)))
+check(dev < 0.01, f"triangle mesh equals grid mesh, max |dS| {dev:.1e}")
+page = Path(view3d.model_view(tri, str(WORK / "stub_3d.html")))
+check(page.stat().st_size > 10000, f"3D view written, {page.stat().st_size} bytes")
+
 res.write_touchstone(str(WORK / "stub.s2p"))
 ntw = skrf.Network(str(WORK / "stub.s2p"))
 dev = float(np.max(np.abs(ntw.s - S)))
@@ -151,3 +159,26 @@ check(dev < 5e-3 and err.max() < 1e-3, f"chip solver equals dense on a line over
 sv = float(np.max(np.linalg.svd(Sk, compute_uv=False)))
 recip = float(np.max(np.abs(Sk - Sk.transpose(0, 2, 1))))
 check(sv < 1 + 1e-5 and recip < 1e-6, f"chip solver passive and reciprocal, largest singular value {sv:.6f}")
+
+# A grounded coplanar line in an opening of the top plane, from upstream's test_metal_in_void.py, with the 2-D values given there
+wl, gap, length = 0.5561 * mm, 0.2 * mm, 4 * mm
+gcpw = Layout()
+void = shapely.box(-length / 2 - gap, -wl / 2 - gap, length / 2 + gap, wl / 2 + gap)
+gcpw.add_aperture("L1", void.difference(shapely.box(-length / 2, -wl / 2, length / 2, wl / 2)))
+for y in (-0.878 * mm, 0.878 * mm):
+    for x in range(-3, 4):
+        gcpw.add_via(x * mm, y, drill=0.3 * mm, pad=0.5 * mm, top="L1", bottom="gnd")
+for name, e in (("P1", -1), ("P2", 1)):
+    gcpw.add_slot_port(name, (e * (length / 2 + gap + 0.05 * mm), 0), (e * (length / 2 - 0.05 * mm), 0), "L1", width=0.3 * mm, deembed=True)
+gmesh = gcpw.mesh(max_cell=0.2 * mm, edge_cell=0.05 * mm, kind="tri")
+lost = []
+for sigma in (None, 5.8e7):
+    stack = Stackup([Dielectric(0.254 * mm, 3.66), Dielectric(0.01 * mm, 1.0)], metals={}, top="air", planes={"L1": 1}, sigma=sigma)
+    gres = Solver(gmesh, stack).sweep([3 * GHz])
+    Sg = gres.renormalize(46.55)[0]
+    lost.append(1 - float(np.sum(np.abs(Sg[:, 0]) ** 2)))
+z0, eeff = float(np.real(gres.z0_line[0, 0])), float(np.real(gres.eeff[0, 0]))
+check(abs(z0 / 46.55 - 1) < 0.03 and abs(eeff / 2.693 - 1) < 0.03,
+      f"line between de-embedded slot ports: Z0 {z0:.2f} ohm, eps_eff {eeff:.3f}, 2-D 46.55 ohm, 2.693")
+check(abs(Sg[0, 0]) < 0.02, f"line between de-embedded slot ports is matched, |S11| {abs(Sg[0, 0]):.4f}")
+check(lost[0] < 5e-4 and 1e-3 < lost[1] < 6e-3, f"copper loss of the plane around the opening: {lost[1]:.1e} of the power, {lost[0]:.1e} without")
