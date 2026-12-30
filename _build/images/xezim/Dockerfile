@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS xezim
 ARG XEZIM_REPO_URL="https://github.com/aionhw/xezim.git"
-ARG XEZIM_REPO_COMMIT="5ea3b423d802fe21cd0510f7a3e3718a5a3a1ebe"
+ARG XEZIM_REPO_COMMIT="af9a821ac911d9297a325de38216b8ee729f7984"
 ARG XEZIM_NAME="xezim"
 RUN --mount=type=bind,source=images/xezim,target=/images/xezim \
     bash /images/xezim/scripts/install.sh
