@@ -186,7 +186,7 @@ pip3 install --user --break-system-packages pyvista pyvistaqt
 
 ### mom25d Runs Without triangle
 
-The image ships `mom25d` without its optional package `triangle`, which wraps Shewchuk's Triangle: that may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`), the copper loss of planes around their openings (`Layout.add_aperture` in a stack with `sigma`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh and the chip solver `mom25d.skeleton` do not need it.
+The image ships `mom25d` without its optional package `triangle`, which wraps Shewchuk's Triangle: that may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`), the copper loss of planes around their openings (`Layout.add_aperture` in a stack with `sigma`), the de-embedding of slot ports (`Layout.add_slot_port(deembed=True)`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh and the chip solver `mom25d.skeleton` do not need it.
 
 **Workaround:** Install it into the user site of the running container:
 

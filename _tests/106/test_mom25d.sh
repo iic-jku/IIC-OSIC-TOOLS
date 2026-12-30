@@ -16,8 +16,10 @@ mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 export MPLBACKEND=Agg
 export MPLCONFIGDIR="$WORKDIR/matplotlib"
-# ezdxf writes its font cache below XDG_CACHE_HOME
+# ezdxf and numba write their caches below XDG_CACHE_HOME
 export XDG_CACHE_HOME="$WORKDIR/cache"
+# The runner starts many tests at once
+export MOM25D_THREADS=2 OPENBLAS_NUM_THREADS=2
 
 ERROR=0
 python3 "$DIR/check_mom25d.py" > "$LOG" 2>&1 || ERROR=1

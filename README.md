@@ -484,6 +484,7 @@ docker run --rm --read-only --tmpfs /tmp:exec --network none -v "$PWD":/foss/des
 - `exec` allows programs in `/tmp` to run, such as a simulation that Verilator built there. Files in `/tmp` are gone when the container ends, so write results to a mounted directory.
 - `MPLCONFIGDIR` gives Matplotlib a writable directory for its font cache. Without it, every Python process that imports Matplotlib (also through `gdsfactory`) builds the cache again.
 - Tools that write to the home directory `/headless` need a writable one, e.g. `HOME=$(mktemp -d)` for Xschem.
+- `mom25d` stops at `import` with `RuntimeError: cannot cache function` when its `numba` kernels have no writable cache: set `NUMBA_CACHE_DIR=$(mktemp -d)`.
 
 ## 4. Quick Launch for Designers
 

@@ -61,7 +61,7 @@ files = sorted(f.relative_to(src) for f in src.rglob("*") if f.is_file() and "__
 have = sorted(f.relative_to(pkg) for f in pkg.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc")
 check(files == have and all(filecmp.cmp(src / f, pkg / f, shallow=False) for f in files),
       f"installed package {pkg} is the checkout in {src}, {len(files)} files")
-check(_fast.ENABLED, "numba compiles the matrix fill")
+check(_fast.ENABLED, "numba imports, so mom25d takes its compiled kernels")
 pin = {t["name"]: str(t["commit"]) for t in yaml.safe_load(Path("/tool_metadata.yml").read_text(encoding="utf-8"))}
 installed = (TOOL / "SOURCES").read_text(encoding="utf-8").split()[1]
 check(installed == pin["mom25d"], f"installed commit {installed} is the pin of /tool_metadata.yml")
@@ -111,10 +111,11 @@ check(recip < 1e-5, f"reciprocal, max |S12 - S21| {recip:.1e}")
 sv = float(np.max(np.linalg.svd(S, compute_uv=False)))
 check(sv < 1 + 1e-6, f"passive, largest singular value {sv:.6f}")
 
-# The solvers that method="auto" takes for large models
-k = [int(np.argmin(np.abs(freqs - f))) for f in (1 * GHz, 6.5 * GHz)]
+# The solvers that method="auto" takes for large models, against dense at the same frequencies
+f2 = np.array([1, 6.5]) * GHz
+S2 = Solver(mesh, sub).sweep(f2).renormalize(50)
 for method in ("hmatrix", "pfft"):
-    dev = float(np.max(np.abs(Solver(mesh, sub, method=method).sweep(freqs[k]).renormalize(50) - S[k])))
+    dev = float(np.max(np.abs(Solver(mesh, sub, method=method).sweep(f2).renormalize(50) - S2)))
     check(dev < 1e-4, f"{method} solver equals dense, max |dS| {dev:.1e}")
 
 res.write_touchstone(str(WORK / "stub.s2p"))

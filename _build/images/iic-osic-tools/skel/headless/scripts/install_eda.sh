@@ -67,8 +67,9 @@ pip3 install $PIP_FLAGS --no-deps gds2openEMS==0.12.0
 # pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
 #
 # ezdxf and numba are for mom25d, installed below. numba 0.68.1 needs numpy
-# below 2.6, which base/scripts/70_install_from_pip.sh holds: lift that with a
-# numba that supports numpy 2.6.
+# below 2.6, which base/scripts/70_install_from_pip.sh holds, so numba is held
+# with it. Drop once a numba supports numpy 2.6, together with that hold.
+# version-hold: numba
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -176,9 +177,9 @@ with record.open("w", newline="") as stream:
 PY
 
 # mom25d is not on PyPI: install the checkout of its tool image. pip builds it
-# in the source tree, so remove what that leaves there. Its extra triangle is
-# left out, see KNOWN_ISSUES.md.
-pip3 install $PIP_FLAGS --no-deps "${TOOLS}/mom25d/Engine"
+# in the source tree, so remove what that leaves there. Its extra tri
+# (triangle) is left out, see KNOWN_ISSUES.md.
+pip3 install $PIP_FLAGS "${TOOLS}/mom25d/Engine[chip,dxf,odb,vf]"
 rm -rf "${TOOLS}/mom25d/Engine/build" "${TOOLS}/mom25d/Engine/mom25d.egg-info"
 
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
