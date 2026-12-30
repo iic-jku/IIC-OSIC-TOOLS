@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS netlistsvg
 ARG NETLISTSVG_REPO_URL="https://github.com/iic-jku/netlistsvg.git"
-ARG NETLISTSVG_REPO_COMMIT="02295141149404122808d4b79ea42fe21fde87d9"
+ARG NETLISTSVG_REPO_COMMIT="99b4579713540164fd54271f4eb423f762210ee9"
 ARG NETLISTSVG_NAME="netlistsvg"
 RUN --mount=type=bind,source=images/netlistsvg,target=/images/netlistsvg \
     bash /images/netlistsvg/scripts/install.sh
