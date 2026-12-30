@@ -204,6 +204,16 @@ On arm64 this fails: `triangle` has no wheel for it, and pip falls back to its s
 export NUMBA_CACHE_DIR=/foss/designs/.numba-cache
 ```
 
+### numba Stops With "Illegal instruction" on an Apple M4
+
+In a Linux VM on an Apple M4 (seen with Podman and kernel 6.12.13), the CPU can report the feature `sve2` without `sve`. `numba` code, and with it `mom25d`, then stops with `Illegal instruction`. A login shell of the image detects this and sets `NUMBA_CPU_NAME=generic`. A command started without one (`docker exec`, a CI step, `docker run --entrypoint`) needs the setting by hand.
+
+**Workaround:** Set the variable before starting Python:
+
+```bash
+export NUMBA_CPU_NAME=generic
+```
+
 ### PyOPUS Runs Over MPI
 
 - PyOPUS copies everything in the folder a run starts from to each worker. Start it from a folder of its own: started in `/tmp` itself, the copy stops on Open MPI's files there and the run hangs. Copy a demo with `cp -r` to keep its hidden `.vacaskrc.toml`.
