@@ -4,7 +4,7 @@
 
 ### Using the X11-mode on Linux with Docker Desktop
 
-Docker Desktop passes no sockets into the container. On a Wayland desktop (Xwayland), `start_x.sh` therefore needs `socat` to forward the X11 socket to the container. On a plain X11 desktop it is not needed.
+Docker Desktop passes no sockets into the container, so `start_x.sh` forwards the X11 socket with `socat` and stops with an error if it is not installed. If your X server accepts TCP connections, set `DISP` (e.g. `DISP=host.docker.internal:0`) to do without `socat`.
 To install `socat`, here are the commands for popular distributions:
 
 - Ubuntu/Debian (deb-based): `sudo apt-get -y install socat`
@@ -31,8 +31,6 @@ export LIBGL_ALWAYS_SOFTWARE=1
 Some browsers reserve *hold the right mouse button and move* for their own mouse gestures and consume it before the page sees it. In the browser session this silently swallows every right-button drag: the press and the release still arrive, the motion in between does not. In KLayout the visible effect is that the right-drag zoom box never appears and the context menu opens instead; the same applies to any other right-button drag in any tool.
 
 `Vivaldi` ships this enabled; switch it off under `Settings > Mouse > Gestures` by unticking `Allow Gestures`. If left/right button combinations misbehave as well, `Rocker Gestures` on the same page does the same thing to those. Other browsers with a gesture feature (`Opera`, or a gesture extension in `Chrome`/`Firefox`) can intercept the drag in the same way; look for a "mouse gestures" option and turn it off. `Safari`, `Chrome` and `Firefox` have no such feature by default and are unaffected, as is the plain VNC mode, where no browser sits in the path.
-
-Note that up to image `2026.07` this was partly masked by a defect in the shipped noVNC `1.3.0`: a lost button release left the button held down at the X server, which made the zoom box follow the pointer anyway. Fixing that in `2026.08` (noVNC `1.7.0`) removed the accidental workaround, so the gesture conflict now shows up plainly.
 
 ### Issues with KLayout PCell Libraries
 
@@ -75,9 +73,7 @@ The ORFS have no platform for `ics55`, the PDK brings its own. In a clone, set `
 Yosys reads SystemVerilog either through its built-in frontend (`read_verilog -sv`) or through the `yosys-slang` plugin (`read_slang`). LibreLane uses the built-in frontend unless `USE_SLANG: true` is set. Synthesis of the OpenBLAU SoC found the following defects of the built-in frontend in Yosys `0.70`:
 
 - **Silent wrong netlist:** a unary `-`, `~` or `!` in front of a size cast is parsed as part of the cast width, so `-8'(16)` is read as `(-8)'(16)`. With a constant operand the operator is dropped without any message (`-8'(16)` synthesizes to `8'd16` instead of `8'd240`). With a non-constant operand Yosys stops with `ERROR: Static cast with zero or negative size!`. RTL simulation and lint stay clean, only gate-level simulation or an equivalence check catches it. See <https://github.com/YosysHQ/yosys/issues/6249>. This affected images up to `2026.10` and is fixed since `2026.11` (Yosys `0.71`). On older images write `-(8'(x))`, `8'(-x)` or `a - 8'(x)` instead, or use `read_slang`.
-- **Rejected constructs:** the built-in frontend stops with a syntax error on unpacked `localparam` arrays (e.g. ROM tables), packed 2-D `localparam`s, a package `import` inside a module, a part-select of a function call (`f(x)[3:0]`), and `return` in a function. Rewriting a design around these ended in an internal assertion in `frontends/ast/simplify.cc`. `read_slang` (LibreLane `USE_SLANG: true`) reads all of them as written, alternatively convert the sources with `sv2v` first. Yosys `0.71` (image `2026.12`) still rejects all five constructs, and the parser of Yosys `0.72` has no change for them. The assertion was not rechecked.
-
-The `arith_tree` pass dropped the width of a narrower operand folded into a wider sum (<https://github.com/YosysHQ/yosys/pull/6130>). This affected images up to `2026.08` and is fixed since `2026.09` (Yosys `0.69`).
+- **Rejected constructs:** the built-in frontend stops with a syntax error on unpacked `localparam` arrays (e.g. ROM tables), packed 2-D `localparam`s, a package `import` inside a module, a part-select of a function call (`f(x)[3:0]`), and `return` in a function. Rewriting a design around these ended in an internal assertion in `frontends/ast/simplify.cc`. `read_slang` (LibreLane `USE_SLANG: true`) reads all of them as written, alternatively convert the sources with `sv2v` first. Yosys `0.72` (image `2027.01`) still rejects all five constructs. The assertion was not rechecked.
 
 ### Magic DRC Error Count Is Not Exact
 
@@ -85,9 +81,7 @@ The `arith_tree` pass dropped the width of a narrower operand folded into a wide
 
 ### Surfer Crashing
 
-As of image `2025.01` Surfer has been added. Surfer used to crash on various platforms due to issues with OpenGL drivers, most notably on macOS in X11 mode (`start_x.sh` with XQuartz), where it aborted with a `GLXBadFBConfig` panic.
-
-Since image `2026.07` Surfer is started through a wrapper that forces the EGL rendering path (GLX is unusable against XQuartz) and, on TCP X connections, disables MIT-SHM presentation (SHM cannot be shared between the container and the host X server, which previously resulted in a blank window). With this wrapper, Surfer works in both VNC and X11 mode.
+Before image `2026.07`, Surfer crashed or showed a blank window on some platforms, most notably on macOS in X11 mode (`start_x.sh` with XQuartz). Since image `2026.07` a wrapper selects a rendering path that works in both VNC and X11 mode.
 
 Note that in X11 mode Surfer is software-rendered inside the container and every frame is pushed uncompressed over the X connection, so the VNC mode feels snappier when working with Surfer. If Surfer still crashes on your platform, please file a bug report.
 
@@ -100,22 +94,9 @@ instructions then trap. The CPU probe of AWS-LC/OpenSSL trusts the SVE2 bit and
 executes one (`cntb`, in `_armv8_sve_get_vl_bytes`) at library load time, so any
 binary using that dispatch dies with `Illegal instruction (core dumped)`.
 
-Which consumers trip over this changes as the bundled libraries move, so the
-symptom is a better guide than any single example. Re-checked on an Apple M4 with
-Podman 6.1.1 (Fedora CoreOS 41, kernel 6.12.13) against image `2026.08`:
-`import siliconcompiler` dies with `Illegal instruction (core dumped)` and exit
-code 132, and every `cocotb` simulation dies the same way inside the simulator
-process, right after cocotb prints its `Initialized cocotb` banner. The backend
-makes no difference, both the Icarus and the Verilator flow were checked: the
-crash happens in the embedded Python that cocotb loads, before the simulator
-itself does any work. `import cryptography` is *not* affected any more, though
-it was in earlier images, so it is no longer a usable probe for this problem.
-Older cocotb releases reported the crash as `Simulation failed: -4`, that is the
-negative of signal 4, `SIGILL`; cocotb 2.x lets the `Illegal instruction`
-message through instead.
+The crash was last seen in image `2026.08`, with `import siliconcompiler` and with every `cocotb` simulation (exit code 132, or `Simulation failed: -4` with older `cocotb` releases). It no longer occurred in image `2026.12` and in the nightly image of 2026-12-30, checked without the workaround below on an Apple M4 with Podman 6.2.1 (kernel 6.12.13): `import siliconcompiler`, `import cryptography` and a `cocotb` simulation with Icarus Verilog run. The VM still reports the same feature pair, so another library can bring the crash back, and the workaround stays in place. `numba` has the same problem with a workaround of its own, see [below](#numba-stops-with-illegal-instruction-on-an-apple-m4).
 
-That the mask is what matters can be confirmed directly: pinning
-`OPENSSL_armcap` to any value avoids the crash, both `0` and `1` do, because the
+Pinning `OPENSSL_armcap` to any value avoided the crash, both `0` and `1` did, because the
 pin replaces the runtime capability detection rather than correcting it.
 
 The same image and library versions run fine on native `arm64` Linux, so this is
@@ -132,7 +113,7 @@ pin a different mask, or export it empty to switch the workaround off.
 
 Container options are fixed at create time, so a container created before this
 fix has to be removed (press `r` at the prompt) and re-created; a container that
-is reused silently keeps its old environment and still crashes. Check from
+is reused silently keeps its old environment. Check from
 inside the container with `printenv OPENSSL_armcap`: the workaround is in effect
 when that prints `0`, and absent when it prints nothing. Starting the container
 directly with `docker run` or `podman run` instead of through a `start_*.sh`
@@ -228,7 +209,7 @@ Unlike every other component of the image, the IHP PDKs are installed from the t
 
 That is not free, and the failure it causes is indirect. When the PDK gains a device, the corner files gain an `.include` for it, while the tools that consume the PDK are pinned and know nothing about it. VACASK's `sg13cmos5ltovc.py` converter, for example, names the model files it converts and the Verilog-A it compiles in two hardcoded lists, so a device missing there is silently skipped, yet the corner file including it is converted verbatim. Every VACASK deck pulling in that corner then fails on a missing include, even one that uses none of its devices. The metal fringe MoM capacitor `cap_cmomf`, added to both PDKs on 2026-08-11, broke the entire `ihp-sg13cmos5l` VACASK capacitor path exactly this way.
 
-The converters of the pinned VACASK cover the MOS and MoM capacitors themselves by now. With the PDK of 2026-12-24, the steps below that complete their lists only add the Verilog-A model `vbic_1p3` to `sg13g2tovc.py`. They stay in place for the next device, as the image does not assume the two sides agree:
+The converters of the pinned VACASK cover the MOS and MoM capacitors themselves by now. With the PDK of 2026-12-28 (`e5c53db7`), the steps below that complete their lists only add the Verilog-A model `vbic_1p3` to `sg13g2tovc.py`. They stay in place for the next device, as the image does not assume the two sides agree:
 
 - `sg13cmos5ltovc.py`'s device lists are completed from the installed PDK before it runs, so a device the PDK ships but VACASK does not know about is converted and compiled anyway (a no-op once VACASK catches up). A model file the PDK no longer ships is dropped from them, unless a model file of the PDK still includes it. Without that, the converter aborts the image build on `resistors_mod_mismatch.lib`, which IHP folded into `resistors_mod.lib` (IHP-Open-PDK#1286, 2026-10-19);
 - `sg13g2tovc.py`'s model file list is reconciled with the PDK in both directions before it runs: a file the PDK no longer ships is dropped, unless a model file of the PDK still includes it, and a corner file the PDK ships, or a file a corner file includes, is added if the list lacks it. Without the former, the converter aborts on the first stale entry and takes the image build with it, as it did when `sg13g2_hbt_mod_mismatch.lib` was folded into `sg13g2_hbt_mod.lib` on 2026-09-17. Without the latter, the `dio_tt_stat` section of `cornerDIO.lib` shipped unloadable from 2025-09 to 2026.09, because `sg13g2_dschottky_nbl1_stat.lib` was never converted, and the MOS capacitor (`cornerMOSCAP.lib`, in the PDK since 2026-07-22) never reached VACASK at all;
