@@ -16,3 +16,6 @@ cargo install verylup --features no-self-update
 mv "$CARGO_HOME/bin/verylup" "${TOOLS}/${VERYL_NAME}/bin"
 
 echo "${VERYL_NAME} verylup" > "${TOOLS}/${VERYL_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

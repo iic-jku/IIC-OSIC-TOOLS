@@ -66,3 +66,6 @@ install -m 755 target/release/rIC3 "${PREFIX}/bin/rIC3"
     echo "btor2tools ${BTOR2TOOLS_REPO_COMMIT}"
     echo "ric3 ${RIC3_REPO_COMMIT}"
 } > "${PREFIX}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

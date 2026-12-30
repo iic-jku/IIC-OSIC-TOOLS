@@ -30,3 +30,9 @@ bash .github/bin/simple-install.sh "${TOOLS}/${VERIBLE_NAME}/bin"
 strip "${TOOLS}/${VERIBLE_NAME}/bin"/*
 
 echo "${VERIBLE_NAME} ${VERIBLE_REPO_COMMIT}" > "${TOOLS}/${VERIBLE_NAME}/SOURCES"
+
+# Bazel builds below $HOME/.cache
+bazel shutdown
+rm -rf "${HOME}/.cache/bazel"
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

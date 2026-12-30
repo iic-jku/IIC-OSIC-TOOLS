@@ -116,3 +116,6 @@ cp bin/sv2v "${TOOLS}/${PULP_NAME}/bin"
 
 echo "bender ${BENDER_REPO_COMMIT}" > "${TOOLS}/${PULP_NAME}/SOURCES"
 echo "sv2v ${SV2V_REPO_COMMIT}" >> "${TOOLS}/${PULP_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*
