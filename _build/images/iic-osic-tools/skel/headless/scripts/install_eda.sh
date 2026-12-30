@@ -65,6 +65,11 @@ pip3 install $PIP_FLAGS --no-deps gds2openEMS==0.12.0
 # yosys from PATH instead
 #
 # pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
+#
+# ezdxf and numba are for mom25d, installed below. numba 0.68.1 needs numpy
+# below 2.6, which base/scripts/70_install_from_pip.sh holds, so numba is held
+# with it. Drop once a numba supports numpy 2.6, together with that hold.
+# version-hold: numba
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -75,6 +80,7 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
+	ezdxf==1.4.5 \
 	fusesoc==2.4.7 \
 	gds2palace==0.18.0 \
 	gdsfactory==9.51.0 \
@@ -89,6 +95,7 @@ pip3 install $PIP_FLAGS \
 	lctime==0.0.26 \
 	librelane==3.1.1 \
 	najaeda==0.8.15 \
+	numba==0.68.1 \
 	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
@@ -168,6 +175,12 @@ entry[1:] = ["sha256=" + digest, str(len(data))]
 with record.open("w", newline="") as stream:
     csv.writer(stream, lineterminator="\n").writerows(rows)
 PY
+
+# mom25d is not on PyPI: install the checkout of its tool image. pip builds it
+# in the source tree, so remove what that leaves there. Its extra tri
+# (triangle) is left out, see KNOWN_ISSUES.md.
+pip3 install $PIP_FLAGS "${TOOLS}/mom25d/Engine[chip,dxf,odb,vf]"
+rm -rf "${TOOLS}/mom25d/Engine/build" "${TOOLS}/mom25d/Engine/mom25d.egg-info"
 
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
 # that opens the file with a plain open(), so with the PDKs' LIB pointing at
@@ -279,6 +292,12 @@ echo "[INFO] Installing Hdl21/vlsirtools"
 python3 -m venv --system-site-packages /foss/tools/vlsirtools
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir \
 	git+https://github.com/dan-fritchman/Hdl21
+
+# triangle may not be used in commercial products without its author's permission, so it must not come in as a dependency, e.g. of a newer mom25d.
+if find /usr/local/lib/python3*/dist-packages /foss/tools/charlib/lib /foss/tools/vlsirtools/lib -iname "triangle-*.dist-info" | grep .; then
+	echo "[ERROR] The Python package triangle is installed, its license does not allow shipping it"
+	exit 1
+fi
 
 # Setup Qucs-S for IHP SG13G2
 echo "[INFO] Setting up Qucs-S for IHP SG13G2"

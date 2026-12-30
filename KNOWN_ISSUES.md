@@ -184,6 +184,36 @@ The image does not ship the `vtk` and `pyvista` Python packages (about 600 MB on
 pip3 install --user --break-system-packages pyvista pyvistaqt
 ```
 
+### mom25d Runs Without triangle
+
+The image ships `mom25d` without its optional package `triangle`, which wraps Shewchuk's Triangle: that may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`), the copper loss of planes around their openings (`Layout.add_aperture` in a stack with `sigma`), the de-embedding of slot ports (`Layout.add_slot_port(deembed=True)`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh and the chip solver `mom25d.skeleton` do not need it.
+
+**Workaround:** Install it into the user site of the running container:
+
+```bash
+pip3 install --user --break-system-packages triangle
+```
+
+On arm64 this fails: `triangle` has no wheel for it, and pip falls back to its source release of 2020, which needs the Python headers that the image does not have.
+
+### mom25d Compiles Its Kernels at First Use
+
+`mom25d` compiles its `numba` kernels at the first solve in a container. A line on a chip, solved with the chip solver `mom25d.skeleton` and the dense solver, took 448 s of CPU time on a laptop the first time and 34 s once the kernels were compiled. They are kept in `~/.cache/numba` (about 10 MB) for later runs in the same container. To keep them for a new container as well, set `NUMBA_CACHE_DIR` to a folder in the designs folder before starting Python:
+
+```bash
+export NUMBA_CACHE_DIR=/foss/designs/.numba-cache
+```
+
+### numba Stops With "Illegal instruction" on an Apple M4
+
+In a Linux VM on an Apple M4 (seen with Podman and kernel 6.12.13), the CPU can report the feature `sve2` without `sve`. `numba` code, and with it `mom25d`, then stops with `Illegal instruction`. A login shell of the image detects this and sets `NUMBA_CPU_NAME=generic`. A command started without one (`docker exec`, a CI step, `docker run --entrypoint`) needs the setting by hand.
+
+**Workaround:** Set the variable before starting Python:
+
+```bash
+export NUMBA_CPU_NAME=generic
+```
+
 ### PyOPUS Runs Over MPI
 
 - PyOPUS copies everything in the folder a run starts from to each worker. Start it from a folder of its own: started in `/tmp` itself, the copy stops on Open MPI's files there and the run hangs. Copy a demo with `cp -r` to keep its hidden `.vacaskrc.toml`.
