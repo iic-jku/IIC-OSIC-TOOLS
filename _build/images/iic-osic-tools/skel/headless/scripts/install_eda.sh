@@ -88,7 +88,7 @@ pip3 install $PIP_FLAGS \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.1 \
-	najaeda==0.8.14 \
+	najaeda==0.8.15 \
 	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
