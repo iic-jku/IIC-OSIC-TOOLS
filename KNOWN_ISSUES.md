@@ -184,22 +184,25 @@ The image does not ship the `vtk` and `pyvista` Python packages (about 600 MB on
 pip3 install --user --break-system-packages pyvista pyvistaqt
 ```
 
-### mom25d Runs Without numba and triangle
+### mom25d Runs Without triangle
 
-The image ships `mom25d` without its optional packages `numba` and `triangle`.
+The image ships `mom25d` without its optional package `triangle`, which wraps Shewchuk's Triangle: that may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`), the copper loss of planes around their openings (`Layout.add_aperture` in a stack with `sigma`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh and the chip solver `mom25d.skeleton` do not need it.
 
-`numba` takes 207 MB on disk and would be the only package in the image to hold `numpy` below its next minor release (`numba` 0.68.1 needs `numpy<2.6`). Without it, a shielding box (`Layout.add_box`) and the FFT solver (`Solver(method="pfft")`) stop with an error, `method="auto"` takes the H-matrix solver instead of the FFT solver for large models, and filling the matrix takes 2 to 3 times longer at about 1000 unknowns and, by upstream's figures, 7 to 9 times longer at 3000 to 7000 unknowns.
-
-`triangle` wraps Shewchuk's Triangle, which may not be used in commercial products without its author's permission. Without it, the unstructured mesh (`Layout.mesh(kind="tri")`), the 3D viewers (`mom25d.view3d`), the leakage map (`mom25d.leakage`) and the EM steps of `python -m mom25d.rfpcb`, which always meshes with `kind="tri"`, stop with `ModuleNotFoundError: No module named 'triangle'`. The default grid mesh does not need it.
-
-**Workaround:** Install them into the user site of the running container. Pinning `numpy` to the version of the image keeps pip from installing a second one, and if no `numba` supports that version yet, pip stops with an error and installs nothing:
+**Workaround:** Install it into the user site of the running container:
 
 ```bash
-pip3 install --user --break-system-packages numba "numpy==$(python3 -c 'import numpy; print(numpy.__version__)')"
 pip3 install --user --break-system-packages triangle
 ```
 
-On arm64 the second line fails: `triangle` has no wheel for it, and pip falls back to its source release of 2020, which needs the Python headers that the image does not have.
+On arm64 this fails: `triangle` has no wheel for it, and pip falls back to its source release of 2020, which needs the Python headers that the image does not have.
+
+### mom25d Compiles Its Kernels at First Use
+
+`mom25d` compiles its `numba` kernels at the first solve in a container. A line on a chip, solved with the chip solver `mom25d.skeleton` and the dense solver, took 448 s of CPU time on a laptop the first time and 34 s once the kernels were compiled. They are kept in `~/.cache/numba` (about 10 MB) for later runs in the same container. To keep them for a new container as well, set `NUMBA_CACHE_DIR` to a folder in the designs folder before starting Python:
+
+```bash
+export NUMBA_CACHE_DIR=/foss/designs/.numba-cache
+```
 
 ### PyOPUS Runs Over MPI
 

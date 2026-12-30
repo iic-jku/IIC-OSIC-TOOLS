@@ -66,7 +66,9 @@ pip3 install $PIP_FLAGS --no-deps gds2openEMS==0.12.0
 #
 # pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
 #
-# ezdxf is the DXF reader of mom25d, registered below.
+# ezdxf and numba are for mom25d, installed below. numba 0.68.1 needs numpy
+# below 2.6, which base/scripts/70_install_from_pip.sh holds: lift that with a
+# numba that supports numpy 2.6.
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -92,6 +94,7 @@ pip3 install $PIP_FLAGS \
 	lctime==0.0.26 \
 	librelane==3.1.1 \
 	najaeda==0.8.14 \
+	numba==0.68.1 \
 	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
@@ -172,11 +175,11 @@ with record.open("w", newline="") as stream:
     csv.writer(stream, lineterminator="\n").writerows(rows)
 PY
 
-# mom25d is not on PyPI. Its wheel leaves out the subpackage mom25d.rfpcb
-# (pyproject.toml lists only "mom25d", no upstream issue yet), the editable
-# install of the pinned checkout imports it. Its extras numba and triangle are
+# mom25d is not on PyPI: install the checkout of its tool image. pip builds it
+# in the source tree, so remove what that leaves there. Its extra triangle is
 # left out, see KNOWN_ISSUES.md.
-pip3 install $PIP_FLAGS --no-deps -e "${TOOLS}/mom25d/Engine"
+pip3 install $PIP_FLAGS --no-deps "${TOOLS}/mom25d/Engine"
+rm -rf "${TOOLS}/mom25d/Engine/build" "${TOOLS}/mom25d/Engine/mom25d.egg-info"
 
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
 # that opens the file with a plain open(), so with the PDKs' LIB pointing at

@@ -2,11 +2,13 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
-"""mom25d in the image: the pinned checkout with its subpackage rfpcb, a
-layout read from DXF, a solve checked against closed-form microstrip formulas
-and the H-matrix solver, and the Touchstone output read by scikit-rf and
-mom25d.sparcheck."""
+"""mom25d in the image: the installed package is the pinned checkout, a board
+layout read from DXF is solved and checked against closed-form microstrip
+formulas and the H-matrix and FFT solvers, its Touchstone output is read by
+scikit-rf and mom25d.sparcheck, and the chip solver mom25d.skeleton (numba)
+agrees with the dense solver on a line over silicon."""
 
+import filecmp
 import json
 import math
 import subprocess
@@ -18,10 +20,12 @@ import numpy as np
 import skrf
 import yaml
 
+import shapely
 import mom25d
-import mom25d.rfpcb.dxfio  # noqa: F401  (left out by the wheel, needs ezdxf)
-from mom25d import GHz, Layout, Solver, Substrate, mm
+import mom25d.rfpcb.dxfio  # noqa: F401  (needs ezdxf)
+from mom25d import GHz, Layout, Solver, Substrate, _fast, mm
 from mom25d.dxf import read_layers
+from mom25d.skeleton import Slab, Structure
 
 WORK = Path.cwd()
 TOOL = Path("/foss/tools/mom25d")
@@ -52,8 +56,12 @@ def open_end_extension(u, eeff, h):
     return 0.412 * h * (eeff + 0.3) * (u + 0.264) / ((eeff - 0.258) * (u + 0.8))
 
 
-src = Path(mom25d.__file__).resolve()
-check(src.is_relative_to(TOOL / "Engine"), f"mom25d imported from {src.parent}")
+pkg, src = Path(mom25d.__file__).resolve().parent, TOOL / "Engine" / "mom25d"
+files = sorted(f.relative_to(src) for f in src.rglob("*") if f.is_file() and "__pycache__" not in f.parts)
+have = sorted(f.relative_to(pkg) for f in pkg.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc")
+check(files == have and all(filecmp.cmp(src / f, pkg / f, shallow=False) for f in files),
+      f"installed package {pkg} is the checkout in {src}, {len(files)} files")
+check(_fast.ENABLED, "numba compiles the matrix fill")
 pin = {t["name"]: str(t["commit"]) for t in yaml.safe_load(Path("/tool_metadata.yml").read_text(encoding="utf-8"))}
 installed = (TOOL / "SOURCES").read_text(encoding="utf-8").split()[1]
 check(installed == pin["mom25d"], f"installed commit {installed} is the pin of /tool_metadata.yml")
@@ -103,11 +111,11 @@ check(recip < 1e-5, f"reciprocal, max |S12 - S21| {recip:.1e}")
 sv = float(np.max(np.linalg.svd(S, compute_uv=False)))
 check(sv < 1 + 1e-6, f"passive, largest singular value {sv:.6f}")
 
-# method="auto" takes the H-matrix solver for large models when numba is missing
+# The solvers that method="auto" takes for large models
 k = [int(np.argmin(np.abs(freqs - f))) for f in (1 * GHz, 6.5 * GHz)]
-sh = Solver(mesh, sub, method="hmatrix")
-dev = float(np.max(np.abs(sh.sweep(freqs[k]).renormalize(50) - S[k])))
-check(dev < 1e-4, f"H-matrix solver equals dense, max |dS| {dev:.1e}")
+for method in ("hmatrix", "pfft"):
+    dev = float(np.max(np.abs(Solver(mesh, sub, method=method).sweep(freqs[k]).renormalize(50) - S[k])))
+    check(dev < 1e-4, f"{method} solver equals dense, max |dS| {dev:.1e}")
 
 res.write_touchstone(str(WORK / "stub.s2p"))
 ntw = skrf.Network(str(WORK / "stub.s2p"))
@@ -122,3 +130,21 @@ rep = json.loads((WORK / "sparcheck" / "stub_check.json").read_text(encoding="ut
 errors = [t for lv, t in rep["verdict"] if lv == "error"]
 check(not errors and rep["fit"] and rep["fit"]["converged"],
       f"sparcheck: no errors, vector fit with {rep['fit'] and rep['fit']['n_poles']} poles converged")
+
+# A thin line over a meshed ground on conducting silicon, from upstream's test_skeleton.py
+um = 1e-6
+chip = Structure([Slab(100 * um, 11.9, sigma=2.0), Slab(2 * um, 4.1), Slab(8 * um, 4.1, 1e-3)], bottom="air")
+chip.add_metal("ground", 101 * um, 1 * um, 3e7, ground=True)
+chip.add_metal("signal", 107 * um, 1 * um, 3e7)
+chip.add_polygon("ground", shapely.box(-20 * um, -30 * um, 170 * um, 30 * um))
+chip.add_polygon("signal", shapely.box(0, -4 * um, 150 * um, 4 * um))
+for name, x in (("P1", 0), ("P2", 150 * um)):
+    chip.add_port(name, "signal", "ground", line=((x, -4 * um), (x, 4 * um)))
+cmesh = chip.mesh(edge=0.8 * um, cell=8 * um)
+cfreqs = [5 * GHz, 110 * GHz]
+Sk, err = chip.solver(cmesh, tol=1e-3).solve(cfreqs)
+dev = float(np.max(np.abs(Sk - chip.solve_dense(cmesh, cfreqs))))
+check(dev < 5e-3 and err.max() < 1e-3, f"chip solver equals dense on a line over silicon, max |dS| {dev:.1e}")
+sv = float(np.max(np.linalg.svd(Sk, compute_uv=False)))
+recip = float(np.max(np.abs(Sk - Sk.transpose(0, 2, 1))))
+check(sv < 1 + 1e-5 and recip < 1e-6, f"chip solver passive and reciprocal, largest singular value {sv:.6f}")

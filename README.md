@@ -302,6 +302,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
+- [mom25d](https://github.com/erdarnel/mom25d) 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates, from boards to chip passives (S-parameters, currents and fields, DXF and ODB++ import, fast direct solver `mom25d.skeleton` for chips), with the example models in `/foss/tools/mom25d/Models`
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
 - [netlistsvg](https://github.com/iic-jku/netlistsvg) (our fork) draws schematics as SVG from `yosys` JSON, SPICE and Spectre netlists, used by `sak-net2svg.py` (Verilog, SystemVerilog, VHDL, SPICE, CDL or Spectre to SVG)
@@ -388,7 +389,7 @@ cp -r /foss/tools/mom25d /foss/designs/mom25d
 python3 /foss/designs/mom25d/Models/notch_filter/analysis/vs_openems.py
 ```
 
-Some examples need `numba` or `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
+Some examples need `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
 
 The tool versions used for `librelane` (and other tools) are documented in `tool_metadata.yml`. The versions of the installed Python packages are listed in `/tool_metadata_python.txt` in the image, one `name==version` line per package. In addition to the EDA tools above, further valuable tools (like `git`) and editors (like `gvim`) are installed. If something useful is missing, please let us know!
 

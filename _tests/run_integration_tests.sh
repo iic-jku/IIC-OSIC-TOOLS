@@ -140,9 +140,10 @@ mkdir -p "$HOST_RUNDIR"
 # Test 53 runs the LibreLane flow of 04 with the 3.3V standard cells, so it is queued right after it.
 # Test 59 (LibreLane, DRC and LVS with ics55) took 3.3 min standalone, so it is queued after 53.
 # Test 83 (ORFS, LVS and DRC with ics55) took 3.6 min standalone, so it is queued after 59.
+# Test 105 (mom25d) first compiles the numba kernels of its chip solver, 448 s of CPU time on a laptop, and took 7 to 12 min with a cold numba cache on a loaded laptop, so it is queued after 21.
 # Test 23 takes about 3 min standalone (not measured under contention), so it
 # is queued last.
-SLOW_TESTS="28 49 47 48 26 31 35 24 20 32 21 01 10 07 18 22 19 04 53 59 83 62 15 23"
+SLOW_TESTS="28 49 47 48 26 31 35 24 20 32 21 105 01 10 07 18 22 19 04 53 59 83 62 15 23"
 
 # The current directory is bind-mounted at $WORKDIR in the container, so the
 # test list can be assembled here and the paths just re-based. Matching the
