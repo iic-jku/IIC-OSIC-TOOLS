@@ -17,6 +17,9 @@ cmake .. \
 make -j"$(nproc)"
 make install
 
+# Drop the static libraries, no other tool links them
+find "${TOOLS}/${KEPLER_FORMAL_NAME}" -type f -name "*.a" -delete
+
 echo "${KEPLER_FORMAL_NAME} ${KEPLER_FORMAL_REPO_COMMIT}" > "${TOOLS}/${KEPLER_FORMAL_NAME}/SOURCES"
 
 # The build tree would stay in the image layer (several hundred MB or more)
