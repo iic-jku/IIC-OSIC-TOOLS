@@ -208,6 +208,26 @@ test_analog() {
     "$NET2SVG" "$DIR/ota.spice" plain.svg ota -- --no-values > plain.log 2>&1 || fail "sak-net2svg.py does not accept options of netlistsvg."
     grep -q ">10/1<" plain.svg && fail "sak-net2svg.py does not pass the options to netlistsvg."
 
+    # Fingers as extracted by Magic: drain and source of every second one are swapped, and
+    # the outer ones have other diffusions. They are one transistor with the source at the rail.
+    cat > fingers.spice << 'EOF'
+.subckt inv vin vout vdd vss
+XM1 vss vin vout vss sg13_lv_nmos l=1u w=1u as=0.19p ps=1.38u ad=0.34p pd=2.68u
+XM2 vout vin vss vss sg13_lv_nmos l=1u w=1u as=0.34p ps=2.68u ad=0.19p pd=1.38u
+XM3 vout vin vdd vdd sg13_lv_pmos l=1u w=6u as=1.14p ps=6.38u ad=2.04p pd=12.68u
+XM4 vdd vin vout vdd sg13_lv_pmos l=1u w=6u as=2.04p ps=12.68u ad=1.14p pd=6.38u
+.ends
+EOF
+    cat > merged.spice << 'EOF'
+.subckt inv vin vout vdd vss
+XM1 vout vin vss vss sg13_lv_nmos l=1u w=1u
+XM3 vout vin vdd vdd sg13_lv_pmos l=1u w=6u
+.ends
+EOF
+    "$NET2SVG" fingers.spice fingers.svg inv > fingers.log 2>&1 || fail "sak-net2svg.py cannot draw fingers.spice."
+    python3 "$DIR/check_analog.py" merged.spice fingers.svg inv > check_fingers.log 2>&1 || fail "Fingers with drain and source swapped are not merged."
+    grep -q ">1/1 ×2<" fingers.svg && grep -q ">6/1 ×2<" fingers.svg || fail "The merged fingers have no multiplier."
+
     # PDK devices are subcircuits, without the PDK they are still transistors
     grep -q 'data-kind="pmos"' ota.svg || fail "The transistors of the PDK are not recognized."
 
