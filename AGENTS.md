@@ -61,7 +61,7 @@ A new tool touches the same files every time (precedent: commits `33d6fb6b` Open
 1. `_build/images/<tool>/Dockerfile` with `ARG <TOOL>_REPO_URL`, `ARG <TOOL>_REPO_COMMIT` and `ARG <TOOL>_NAME`, plus `scripts/install.sh`, which clones, checks out `${<TOOL>_REPO_COMMIT}`, installs to `${TOOLS}/${<TOOL>_NAME}` and writes `${TOOLS}/${<TOOL>_NAME}/SOURCES`. `_build/images/xschem/` is a compact template.
 2. An entry in `_build/tool_metadata.yml`.
 3. A target in `docker-bake.hcl`, listed in the `tools` group and the matching `tools-level-*` group, plus a context and an arg in `image-full`.
-4. `ARG TOOL_IMAGE_<TOOL>`, a `FROM` line and a `COPY --link --from` line in `_build/images/iic-osic-tools/Dockerfile`.
+4. `ARG TOOL_IMAGE_<TOOL>`, a `FROM` line and a `COPY --link --from` line in `_build/images/iic-osic-tools/Dockerfile`. The `COPY` of a tool below 5 MB (compressed) goes into the stage `small-tools`, which ends up as one layer.
 5. A line in the tool list of `README.md` section 3.
 
 Build-only packages go into `_build/images/base-dev/scripts/install.sh`, runtime libraries into `_build/images/base/scripts/00_base_install.sh`. Executables in `$TOOLS/<tool>/bin` are linked into `$TOOLS/bin` by `_build/images/iic-osic-tools/skel/headless/scripts/install_links.sh` at image build. Other `PATH`, `PYTHONPATH` and `LD_LIBRARY_PATH` entries go into `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`. Repeat them in the `ENV` block at the end of `_build/images/iic-osic-tools/Dockerfile`, which serves commands started without a login shell (`_tests/98` compares the two).
