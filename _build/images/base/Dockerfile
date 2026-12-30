@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -112,9 +112,11 @@ RUN set -eu; \
         { echo "ERROR: $JUPYTER_STATIC/favicons/favicon.ico not found - jupyter_server layout changed?" >&2; exit 1; }; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicon.ico "$JUPYTER_STATIC/favicon.ico"; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicons/*.ico "$JUPYTER_STATIC/favicons/"; \
-    chmod -R a+rX "$JUPYTER_STATIC"
+    chmod -R a+rX "$JUPYTER_STATIC" /usr/share/iic-osic-tools
 
 # Finalize setup/install
 WORKDIR ${DESIGNS}
-ENTRYPOINT ["/dockerstartup/scripts/ui_startup.sh"]
+# ui_startup.sh replaces itself with a given command, which as PID 1 would neither reap orphans nor stop on SIGTERM (issue #623).
+# With -s, tini also adopts orphans where it is not PID 1 (enroot without a PID namespace, docker run --init).
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/dockerstartup/scripts/ui_startup.sh"]
 CMD ["--wait"]

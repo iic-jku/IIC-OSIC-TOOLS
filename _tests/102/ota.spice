@@ -1,0 +1,18 @@
+* Five-transistor OTA with a cross-coupled load, and a buffer that uses it
+.subckt ota inp inn out ib vdd vss
+XM1 x inp tail vss sg13_lv_nmos w=20u l=0.5u ng=4 m=1
+XM2 out inn tail vss sg13_lv_nmos w=20u l=0.5u ng=4 m=1
+XM3 x x vdd vdd sg13_lv_pmos w=10u l=1u ng=2 m=1
+XM4 out x vdd vdd sg13_lv_pmos w=10u l=1u ng=2 m=1
+XM5 tail ib vss vss sg13_lv_nmos w=8u l=1u ng=1 m=1
+XM6 ib ib vss vss sg13_lv_nmos w=4u l=1u ng=1 m=1
+XC1 out vss cap_cmim w=10u l=10u m=1
+.ends
+.subckt vco outp outn vb vdd vss
+L1 vdd outp 1n
+L2 vdd outn 1n
+C1 outp outn 200f
+XM1 outp outn t vss sg13_lv_nmos w=20u l=0.13u
+XM2 outn outp t vss sg13_lv_nmos w=20u l=0.13u
+XM3 t vb vss vss sg13_lv_nmos w=40u l=0.5u
+.ends

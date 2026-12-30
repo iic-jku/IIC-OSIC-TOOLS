@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #######################################################################
@@ -7,9 +7,9 @@
 ARG TOOL_IMAGE_RISCV_GNU_TOOLCHAIN="registry.iic.jku.at:5000/iic-osic-tools:tool-riscv-gnu-toolchain-latest"
 FROM ${TOOL_IMAGE_RISCV_GNU_TOOLCHAIN} AS spike
 ARG SPIKE_REPO_URL="https://github.com/riscv-software-src/riscv-isa-sim.git"
-ARG SPIKE_REPO_COMMIT="54903acfd2d03341609eda9ceb103e01ccc0ec0b"
+ARG SPIKE_REPO_COMMIT="7d673bdd2582a39e39d128167c80d0e068124f5d"
 ARG SPIKE_NAME="spike"
 ARG RISCV_PK_REPO_URL="https://github.com/riscv-software-src/riscv-pk.git"
-ARG RISCV_PK_REPO_COMMIT="63ec556e258fcf8de2b6ad2a2d9d5550f646f536"
+ARG RISCV_PK_REPO_COMMIT="ecb4c8fbfe1dcd2e3a91a8e4f7bc5d902ee91c15"
 RUN --mount=type=bind,source=images/spike,target=/images/spike \
     bash /images/spike/scripts/install.sh

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 """Teach VACASK's sg13cmos5ltovc.py about the CMOS5L-own OSDI devices it misses.
@@ -12,7 +12,7 @@ names the devices it converts in two hardcoded lists:
         ...
     ]
     included_va_files = [
-        ( "cap_cmomi/cap_cmomi.va",     [ "-D__NGSPICE" ] ),
+        ( "cap_cmomi/cap_cmomi.va",     [ "-D__NGSPICE__" ] ),
     ]
 
 The CMOS5L PDK is installed from the tip of the IHP dev branch rather than from
@@ -67,7 +67,7 @@ import sys
 # converter's own cap_cmomi entry. Both CMOS5L Verilog-A sources only test
 # __XYCE__, so the define is inert -- it is kept for consistency with the
 # neighbouring entry rather than for effect.
-VA_OPTIONS = '[ "-D__NGSPICE" ]'
+VA_OPTIONS = '[ "-D__NGSPICE__" ]'
 
 # A tech_files entry for a model file. Group 1 is the indentation before "(".
 MODEL_ENTRY = re.compile(r'^(\s*)\(\s*"([^"]+\.lib)"', re.MULTILINE)

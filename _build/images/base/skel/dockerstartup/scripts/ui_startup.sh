@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 # every exit != 0 fails the script
@@ -285,5 +285,8 @@ if [ "$par_wait" = true ]; then
     trap cleanup SIGINT SIGTERM
     [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo -e "[INFO] Waiting until one of the sub-processes stops..."
     wait -n
-    [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo -e "[INFO] One sub process stopped, exiting..."
+    # The status of this command is the one of the container
+    if [ -z "${IIC_OSIC_TOOLS_QUIET}" ]; then
+        echo -e "[INFO] One sub process stopped, exiting..."
+    fi
 fi

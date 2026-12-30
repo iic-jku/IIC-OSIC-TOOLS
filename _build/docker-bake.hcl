@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -390,6 +390,20 @@ target "netgen" {
   }
   cache-from = tool_cache_from("netgen")
   cache-to   = cache_to("netgen")
+}
+
+target "netlistsvg" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/netlistsvg/Dockerfile"
+  tags       = [img("tool-netlistsvg-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("netlistsvg")
+  cache-to   = cache_to("netlistsvg")
 }
 
 target "ngspyce" {
@@ -971,6 +985,7 @@ target "image-full" {
     "ctx-magic"                = tooldep("magic")
     "ctx-mom25d"               = tooldep("mom25d")
     "ctx-netgen"               = tooldep("netgen")
+    "ctx-netlistsvg"           = tooldep("netlistsvg")
     "ctx-ngspice"              = tooldep("ngspice")
     "ctx-ngspyce"              = tooldep("ngspyce")
     "ctx-nvc"                  = tooldep("nvc")
@@ -1029,6 +1044,7 @@ target "image-full" {
     TOOL_IMAGE_MAGIC               = "ctx-magic"
     TOOL_IMAGE_MOM25D              = "ctx-mom25d"
     TOOL_IMAGE_NETGEN              = "ctx-netgen"
+    TOOL_IMAGE_NETLISTSVG          = "ctx-netlistsvg"
     TOOL_IMAGE_NGSPICE             = "ctx-ngspice"
     TOOL_IMAGE_NGSPYCE             = "ctx-ngspyce"
     TOOL_IMAGE_NVC                 = "ctx-nvc"
@@ -1104,6 +1120,7 @@ group "tools" {
     "magic",
     "mom25d",
     "netgen",
+    "netlistsvg",
     "ngspice",
     "ngspyce",
     "nvc",
@@ -1166,6 +1183,7 @@ group "tools-level-1" {
     "magic",
     "mom25d",
     "netgen",
+    "netlistsvg",
     "ngspyce",
     "nvc",
     "openems",

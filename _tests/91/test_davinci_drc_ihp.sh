@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -12,7 +12,6 @@ fi
 # test output is kept out of the bind-mounted source tree (see run_integration_tests.sh)
 RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 
-# not named ERROR, which sak-pdk-script.sh sets to 0
 FAILED=0
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CELLS=$DIR/../24

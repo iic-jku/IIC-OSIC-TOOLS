@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2024-2026 Harald Pretl
+# SPDX-FileCopyrightText: 2024-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -85,6 +85,26 @@ then
     ERR=1
 else
     echo "[INFO] Test <setupEM without vtk> passed."
+fi
+
+# setupEM and gds2openEMS both install a stackupEditor command, install_eda.sh
+# keeps the one of setupEM.
+if ! grep -q "from setupEM" "$(command -v stackupEditor)" || ! python -c "import gds2openEMS"
+then
+    echo "[ERROR] Test <gds2openEMS next to setupEM> FAILED."
+    ERR=1
+else
+    echo "[INFO] Test <gds2openEMS next to setupEM> passed."
+fi
+
+# The IHP PDKs come from Git, so ciel lists no version of them. It stopped with
+# a PermissionError, as it creates the directory it lists (issue #614).
+if ! LIST=$(ciel ls --pdk-family ihp-sg13g2 2> /dev/null) || [ -n "$LIST" ]
+then
+    echo "[ERROR] Test <ciel ls for the IHP PDKs> FAILED."
+    ERR=1
+else
+    echo "[INFO] Test <ciel ls for the IHP PDKs> passed."
 fi
 
 # Clean up log file created by najaeda import

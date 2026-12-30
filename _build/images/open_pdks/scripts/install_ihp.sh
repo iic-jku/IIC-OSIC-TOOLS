@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -21,6 +21,10 @@ fi
 PDK="ihp-sg13g2"
 PDK_CMOS5L="ihp-sg13cmos5l"
 IHP_REPO_URL="https://github.com/iic-jku/IHP-Open-PDK.git"
+
+# `ciel ls` creates the versions directory of a PDK family when it only lists it, which fails for users (Version.get_all_installed() in ciel/common.py of ciel 3.3.0).
+# Drop this when a newer ciel lists a missing directory as empty.
+mkdir -p "$PDK_ROOT/ciel/ihp-sg13/versions"
 
 echo "[INFO] Installing the IHP PDKs."
 # For now uses branch "dev" to get the latest releases
@@ -262,26 +266,42 @@ bash "$PDK_SCRIPT_DIR/gzip_liberty.sh" "$PDK_ROOT/$PDK"
 echo "[INFO] Preparing IHP PDK for VACASK."
 cd /tmp || exit 1
 
-if [ -z "${VACASK_REPO_COMMIT:-}" ]; then
-	# No specific ref -> shallow clone the default branch for speed
-	git clone --filter=blob:none --depth 1 "${VACASK_REPO_URL}" "${VACASK_NAME}"
-	cd "${VACASK_NAME}" || exit 1
-else
+clone_vacask () {
+	rm -rf "${VACASK_NAME}"
+	if [ -z "${VACASK_REPO_COMMIT:-}" ]; then
+		# No specific ref -> shallow clone the default branch for speed
+		git clone --filter=blob:none --depth 1 "${VACASK_REPO_URL}" "${VACASK_NAME}"
+		return
+	fi
 	# When a specific ref (branch, tag, or commit) is given try a shallow fetch of that ref.
 	# Use --no-checkout so we can fetch a single ref shallowly without downloading history.
-	git clone --filter=blob:none --no-checkout "${VACASK_REPO_URL}" "${VACASK_NAME}"
-	cd "${VACASK_NAME}" || exit 1
+	git clone --filter=blob:none --no-checkout "${VACASK_REPO_URL}" "${VACASK_NAME}" || return 1
 
 	# Try to fetch the exact ref shallowly. This usually works for branches and tags and
 	# for commit SHAs on servers that allow fetching by SHA with depth.
-	if git fetch --depth 1 origin "${VACASK_REPO_COMMIT}" >/dev/null 2>&1; then
-		git checkout FETCH_HEAD
+	if git -C "${VACASK_NAME}" fetch --depth 1 origin "${VACASK_REPO_COMMIT}" >/dev/null 2>&1; then
+		git -C "${VACASK_NAME}" checkout FETCH_HEAD
 	else
 		# Fallback: fetch all refs and tags, then checkout the requested ref (slower but reliable)
-		git fetch --all --tags --prune
-		git checkout "${VACASK_REPO_COMMIT}"
+		git -C "${VACASK_NAME}" fetch --all --tags --prune &&
+			git -C "${VACASK_NAME}" checkout "${VACASK_REPO_COMMIT}"
 	fi
-fi
+}
+
+# Codeberg answers with HTTP 504 at times, so retry the clone and the checkout.
+CLONE_ATTEMPTS=5
+for attempt in $(seq 1 "${CLONE_ATTEMPTS}"); do
+	if clone_vacask; then
+		break
+	fi
+	if [ "${attempt}" -eq "${CLONE_ATTEMPTS}" ]; then
+		echo "[ERROR] Could not clone ${VACASK_REPO_URL}"
+		exit 1
+	fi
+	echo "[WARNING] Cloning ${VACASK_REPO_URL} failed (attempt ${attempt} of ${CLONE_ATTEMPTS}), retrying in $((attempt * 30)) s"
+	sleep $((attempt * 30))
+done
+cd "${VACASK_NAME}" || exit 1
 
 # The converter names the model files it converts in a hardcoded list, while
 # the PDK is installed unpinned and drifts away from it in both directions: it

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 
@@ -246,7 +246,7 @@ if [ -d "$PDK_ROOT/gf180mcuD" ]; then
 
     # Give universal write access to the macro directory, necessary for saving options
     # and creating the run directory.
-    chmod -R 777 "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/macros"
+    chmod -R a+rwX "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/macros"
 fi
 
 echo "[INFO] GF180 PDK installation complete."

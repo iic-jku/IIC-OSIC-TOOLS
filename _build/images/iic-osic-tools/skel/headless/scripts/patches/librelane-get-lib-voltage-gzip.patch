@@ -14,7 +14,7 @@ compressed bytes and fails identically (an io.StringIO fails outright with
 "UnsupportedOperation: fileno"). The gzipped file has to be materialized.
 
 Reported upstream as https://github.com/librelane/librelane/issues/627
-Against librelane 3.1.0rc2. Drop this once the pinned release carries a fix.
+Against librelane 3.1.1. Drop this once the pinned release carries a fix.
 ---
 --- librelane/common/toolbox.py
 +++ librelane/common/toolbox.py

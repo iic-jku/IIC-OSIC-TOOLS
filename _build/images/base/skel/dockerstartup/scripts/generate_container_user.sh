@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2022-2026 Harald Pretl and Georg Zachl
+# SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 # Set current user in nss_wrapper
@@ -20,7 +20,10 @@ if [ -n "${IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER}" ] && ! getent passwd "$USER_ID" >
     IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER=""
 fi
 if [ -n "${IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER}" ]; then
-    [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] nss_wrapper disabled via IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER."
+    # No `[ ... ] && echo` here: as the last command it would return 1 when quiet, and ui_startup.sh sources this file with `set -e`.
+    if [ -z "${IIC_OSIC_TOOLS_QUIET}" ]; then
+        echo "[INFO] nss_wrapper disabled via IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER."
+    fi
 elif [[ "$USER_ID" != "0" ]]; then
     if [ -z "${HOME}" ]; then
         echo "[ERROR] HOME is not set; cannot generate nss_wrapper passwd entry."
@@ -37,14 +40,12 @@ elif [[ "$USER_ID" != "0" ]]; then
         return 1 2>/dev/null || exit 1
     fi
 
-    # Guard against duplicate entries when this script is sourced more than once.
-    if ! grep -q "^designer:" "$NSS_WRAPPER_PASSWD"; then
-        echo "designer:x:${USER_ID}:${GROUP_ID}:Default Application User:${HOME}:/bin/bash" >> "$NSS_WRAPPER_PASSWD"
-    fi
-    if ! grep -q "^designers:" "$NSS_WRAPPER_GROUP"; then
-        # 4th field of /etc/group is a comma-separated list of *usernames*, not UIDs.
-        echo "designers:x:${GROUP_ID}:designer" >> "$NSS_WRAPPER_GROUP"
-    fi
+    # Replace the entries of the image, which are for UID and GID 1000 and its default home.
+    sed -i '/^designer:/d' "$NSS_WRAPPER_PASSWD"
+    echo "designer:x:${USER_ID}:${GROUP_ID}:Default Application User:${HOME}:/bin/bash" >> "$NSS_WRAPPER_PASSWD"
+    sed -i '/^designers:/d' "$NSS_WRAPPER_GROUP"
+    # 4th field of /etc/group is a comma-separated list of *usernames*, not UIDs.
+    echo "designers:x:${GROUP_ID}:designer" >> "$NSS_WRAPPER_GROUP"
 
     export NSS_WRAPPER_PASSWD
     export NSS_WRAPPER_GROUP

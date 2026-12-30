@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Simon Dorrer
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -122,6 +122,13 @@ check "ihp: -c clean rerun"                0 "$SAK" -m -c -w "$W" "$D/$CELL.gds"
 # a layout with known errors, two Metal2 spacing violations (M2.b) in its top cell and two in a subcell: every engine has to fail it, so a clean verdict here means the check did not run
 check "ihp: -m finds known errors"         1 "$SAK" -m -w "$W/err" "$D/drc_errors.gds"
 check "ihp: magic report counts them"      0 bash -c "grep -q 'COUNT: [1-9]' '$W/err/drc_errors.magic.drc/drc_errors.magic.drc.rpt'"
+# Magic lists only the markers inside the box it checks, and the errors of a subcell only once it has checked that cell: a wire too narrow that fills its cell, with the marker beside it, and a top cell that holds only an instance of drc_errors_sub
+check "ihp: -m finds an error on the edge"  1 "$SAK" -m -w "$W/edge" "$D/drc_edge.gds"
+check "ihp: Magic reports M1.a"             0 grep -q -F "(M1.a)" "$W/edge/drc_edge.magic.drc/drc_edge.magic.drc.rpt"
+check "ihp: -k finds an error on the edge"  1 "$SAK" -k -w "$W/edge" "$D/drc_edge.gds"
+check "ihp: -m finds errors of an instance" 1 "$SAK" -m -w "$W/inst" "$D/drc_errors_inst.gds"
+check "ihp: Magic reports M2.b"             0 grep -q -F "(M2.b)" "$W/inst/drc_errors_inst.magic.drc/drc_errors_inst.magic.drc.rpt"
+check "ihp: -k finds errors of an instance" 1 "$SAK" -k -w "$W/inst" "$D/drc_errors_inst.gds"
 check "ihp: -f on the subcell finds them"  1 "$SAK" -m -f 'drc_errors_sub' -w "$W/err_f" "$D/drc_errors.gds"
 check "ihp: -f flattened the subcell"      0 bash -c "grep -q 'Saving contents of cell drc_errors_sub' '$W/err_f/drc_errors.magic.drc/drc_errors.magic.drc.log'"
 # the pattern reaches Magic verbatim: a [...] set must match like a glob, an escaped * must stay literal and flatten nothing
@@ -286,7 +293,7 @@ check "guard: magic not in PATH"           4 env PATH=/usr/bin:/bin "$SAK" -m -w
 check "guard: klayout not in PATH"         4 env PATH=/usr/bin:/bin "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w "$W" "$D/$CELL.gds"
 
-# long options: every one must reach the getopts loop as its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
+# long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
 SHORT=$(env PDK= "$SAK" -d -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
 LONG=$(env PDK= "$SAK" --debug --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
 LONG_EQ=$(env PDK= "$SAK" --debug --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
@@ -314,6 +321,13 @@ check "guard: long option behind the cell" 3 "$SAK" x --debug
 check "guard: letter then a dash"           3 "$SAK" -d-debug x
 check "guard: --engine without value"      3 "$SAK" --engine
 check "guard: unknown engine"              3 "$SAK" --engine nosuch x
+# a letter the script does not know (a newer one on an older image), one without its value or one behind the cell name stops the run
+check "guard: unknown letter"              3 "$SAK" -x -m -w "$W" "$D/$CELL.gds"
+check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -w '$W' '$D/$CELL.gds' 2>&1 | grep -q -F 'Unknown option -x'"
+check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
+check "guard: letter behind the cell"      3 "$SAK" -m -w "$W" "$D/$CELL.gds" -k
+check "guard: letter behind it is named"   0 bash -c "'$SAK' -m -w '$W' '$D/$CELL.gds' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
+check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -w '$W' '$D/$CELL.gds' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 
 # a stand-in gdscheck covers what a real run on a small cell cannot provoke: exit
 # code 3 of a run that left rules unchecked for lack of memory, gdscheck 0.1,
@@ -378,6 +392,24 @@ sed -e 's/sg13g2_io/sg13cmos5l_io/g' -e 's/sg13g2_IOPadVss/sg13cmos5l_IOPadVss/g
 IO_DIR=$W/io klayout -b -r "$W/io/cut.py" >> "$LOG" 2>&1
 check "cmos5l: IO pad fails without -p"    1 "$SAK" -m -w "$W/io" "$W/io/sg13cmos5l_IOPadVss.gds"
 check "cmos5l: IO pad is clean with -p"    0 "$SAK" -m -p -w "$W/io_p" "$W/io/sg13cmos5l_IOPadVss.gds"
+# a bond pad in a subcell under an empty top cell, as the chip template draws it: Magic's Slt.c exempts TopMetal1 under Passiv and dfpad
+# (IHP-GmbH/IHP-Open-PDK#1465), so the pad must pass while the bare plate fails, which drc catchup finds in the subcell
+mkdir -p "$W/slt"
+cat > "$W/slt/plates.py" <<'PY'
+import klayout.db as db
+for name, layers in (("slt_pad", ((126, 0), (9, 0), (41, 0))), ("slt_plate", ((126, 0),))):
+    ly = db.Layout()
+    ly.dbu = 0.001
+    top, sub = ly.create_cell(name), ly.create_cell(name + "_sub")
+    for layer in layers:
+        sub.shapes(ly.layer(*layer)).insert(db.Box(0, 0, 40000, 40000))
+    top.insert(db.CellInstArray(sub.cell_index(), db.Trans()))
+    ly.write(name + ".gds")
+PY
+(cd "$W/slt" && python3 plates.py >> "$LOG" 2>&1)
+check "cmos5l: -m passes a bond pad"       0 "$SAK" -m -w "$W/slt" "$W/slt/slt_pad.gds"
+check "cmos5l: -m fails a bare plate"      1 "$SAK" -m -w "$W/slt" "$W/slt/slt_plate.gds"
+check "cmos5l: Magic reports Slt.c"        0 grep -q -F "(Slt.c)" "$W/slt/slt_plate.magic.drc/slt_plate.magic.drc.rpt"
 
 # ============================================================================
 # gf180mcuD

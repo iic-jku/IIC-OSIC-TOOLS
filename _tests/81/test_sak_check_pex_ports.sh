@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Simon Dorrer and Harald Pretl
+# SPDX-FileCopyrightText: 2026-2027 Simon Dorrer and Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -76,6 +76,175 @@ sed 's/w_1#/S/' lost.spice > well.spice
 check "port of a well" 0 "All ports are connected." well.spice
 
 check "one bad netlist of two" 1 "1 problem(s) found" good.spice lost.spice
+
+# The node between two devices in series is driven through them, also when the netlist names it the same end of both,
+# so the unused pin C passes: two NMOS named the source of both, two PMOS named the drain of both, two resistors.
+cat > nand2.spice <<'EOS'
+.subckt nand2 A B C Y VDD VSS
+X0 Y A VDD VDD PFET w=1 l=0.13
+X1 VDD B Y VDD PFET w=1 l=0.13
+X2 Y A a_1# VSS NFET w=1 l=0.13
+X3 VSS B a_1# VSS NFET w=1 l=0.13
+C0 C VSS 0.1f
+.ends
+EOS
+cat > nor2.spice <<'EOS'
+.subckt nor2 A B C Y VDD VSS
+X0 a_2# A VDD VDD PFET w=2 l=0.13
+X1 a_2# B Y VDD PFET w=2 l=0.13
+X2 Y A VSS VSS NFET w=1 l=0.13
+X3 Y B VSS VSS NFET w=1 l=0.13
+C0 C VSS 0.1f
+.ends
+EOS
+cat > divider.spice <<'EOS'
+.subckt divider A Y C VSS
+X0 a_3# A VSS RES l=20 w=1
+X1 a_3# Y VSS RES l=20 w=1
+C0 C VSS 0.1f
+.ends
+EOS
+for mos in sg13_lv_nmos:sg13_lv_pmos sky130_fd_pr__nfet_01v8:sky130_fd_pr__pfet_01v8_hvt nfet_03v3:pfet_03v3 nmos:pmos; do
+    for cell in nand2 nor2; do
+        sed "s/NFET/${mos%:*}/; s/PFET/${mos#*:}/" $cell.spice > series.spice
+        check "series MOS of $cell, $mos" 0 "All ports are connected." series.spice
+    done
+done
+sed 's/^X/M/' series.spice > series_m.spice
+check "series MOS as M elements" 0 "All ports are connected." series_m.spice
+for res in rppd sky130_fd_pr__res_high_po_0p35 ppolyf_u_1k mrdn_hv nplus_u nwell rm1 tm11k efuse; do
+    sed "s/RES/$res/" divider.spice > series.spice
+    check "series resistors, $res" 0 "All ports are connected." series.spice
+done
+sed 's/VSS RES/sky130_fd_pr__res_generic_po/' divider.spice > series.spice
+check "series resistors with two nodes" 0 "All ports are connected." series.spice
+sed 's/NFET/sg13_lv_rfnmos/; s/PFET/sg13_lv_pmos/' nand2.spice > series.spice
+check "series RF MOS" 0 "All ports are connected." series.spice
+
+# The limit of the check: a supply cut from the gates it feeds looks like a node between devices in series, once the bulk
+# has a pin of its own. A change that finds it again has to pass the series cases above.
+cat > supply.spice <<'EOS'
+.subckt supply A1 A2 Y1 Y2 VDD NW VSS
+X0 Y1 A1 VDD.t0 NW pmos w=1
+X1 Y2 A2 VDD.t0 NW pmos w=1
+X2 Y1 A1 VSS VSS nmos w=1
+X3 Y2 A2 VSS VSS nmos w=1
+R0 VDD VDD.n9 10
+.ends
+EOS
+check "supply cut from two gates, a known limit" 0 "All ports are connected." supply.spice
+
+printf '.subckt decap VDD VSS\nX0 VDD VSS cap_nmos_06v0 c_width=1\n.ends\n' > decap.spice
+check "MOS capacitor with two nodes" 0 "All ports are connected." decap.spice
+
+# cut_off <name> <port> <subcircuit>: the netlist on stdin has lost the connection of the port
+cut_off() {
+    cat > cut_off.spice
+    check "$1" 1 "port '$2' of subcircuit '$3' reaches no device" cut_off.spice
+}
+cut_off "pin cut from its gates" B gates <<'EOS'
+.subckt gates A B Y VDD VSS
+X0 Y A VDD VDD pmos w=1
+X1 VDD B.n1 Y VDD pmos w=1
+X2 Y A a_1# VSS nmos w=1
+X3 VSS B.n2 a_1# VSS nmos w=1
+R0 B B.n9 10
+.ends
+EOS
+cut_off "pin cut from the drains of parallel MOS" D parallel <<'EOS'
+.subckt parallel D G S VSS
+X0 D.t0 G S VSS nmos w=1
+X1 D.t0 G S VSS nmos w=1
+R0 D D.n9 10
+.ends
+EOS
+cut_off "pin cut from parallel MOS, their sources joined by resistance fragments" D fragments <<'EOS'
+.subckt fragments D G S VSS
+X0 D.t0 G S.t0 VSS nmos w=1
+X1 D.t0 G S.t1 VSS nmos w=1
+R1 S S.t0 5
+R2 S.t0 S.t1 5
+R0 D D.n9 10
+.ends
+EOS
+cut_off "pin cut from the bulk of two MOS with different drains" SUB wells <<'EOS'
+.subckt wells A Y1 Y2 S SUB
+X0 Y1 A S SUB.t0 nmos w=1
+X1 Y2 A S SUB.t0 nmos w=1
+R0 SUB SUB.n9 10
+.ends
+EOS
+cut_off "pin cut from the source of one MOS" S source <<'EOS'
+.subckt source D G S VSS
+X0 D G S.t0 VSS nmos w=1
+R0 S S.n9 10
+.ends
+EOS
+cut_off "pin cut from parallel resistors" A strips <<'EOS'
+.subckt strips A Y VSS
+X0 A.t0 Y VSS rppd w=1
+X1 A.t0 Y VSS rppd w=1
+R0 A A.n9 10
+.ends
+EOS
+cut_off "pin cut from the bulk of two resistors" SUB tubs <<'EOS'
+.subckt tubs A B Y SUB
+X0 A Y SUB.t0 rppd w=1
+X1 B Y SUB.t0 rppd w=1
+R0 SUB SUB.n9 10
+.ends
+EOS
+# cells pass no current between two pins, also when their name holds that of a MOS: a standard cell, a cell of the netlist
+cut_off "supply cut from two standard cells" VDD rail <<'EOS'
+.subckt rail A1 A2 Y1 Y2 VDD VSS
+X0 VDD.t0 A1 Y1 VSS sg13cmos5l_inv_1
+X1 VDD.t0 A2 Y2 VSS sg13cmos5l_inv_1
+R0 VDD VDD.n9 10
+.ends
+EOS
+for cell in lvl_pmos_shifter efuse_sense; do
+    cut_off "supply cut from two cells $cell" VDD cells <<EOS
+.subckt cells A1 A2 Y1 Y2 VDD VSS
+X0 VDD.t0 A1 Y1 VSS $cell
+X1 VDD.t0 A2 Y2 VSS $cell
+R0 VDD VDD.n9 10
+.ends
+EOS
+done
+cut_off "supply cut from two cells of the netlist" VDD pair <<'EOS'
+.subckt nfet_05v0_I02 VDD A Y VSS
+X0 Y A VSS VSS nmos w=1
+X1 Y A VDD VDD pmos w=1
+.ends
+.subckt pair A1 A2 Y1 Y2 VDD VSS
+X0 VDD.t0 A1 Y1 VSS nfet_05v0_I02
+X1 VDD.t0 A2 Y2 VSS nfet_05v0_I02
+R0 VDD VDD.n9 10
+.ends
+EOS
+# models with another node order: bulk, drain, gate and source, and drain, gate and substrate
+cut_off "well cut from two RF PMOS of sky130" NW rfwell <<'EOS'
+.subckt rfwell D1 D2 G1 G2 S NW
+X0 NW.t0 D1 G1 S sky130_fd_pr__rf_pfet_01v8_aM02W1p65L0p15
+X1 NW.t0 D2 G2 S sky130_fd_pr__rf_pfet_01v8_aM02W1p65L0p15
+R0 NW NW.n9 10
+.ends
+EOS
+cut_off "pin cut from two devices with three nodes" D aup <<'EOS'
+.subckt aup D G S1 S2
+X0 D.t0 G S1 sky130_fd_pr__rf_nfet_20v0_nvt_aup
+X1 D.t0 G S2 sky130_fd_pr__rf_nfet_20v0_nvt_aup
+R0 D D.n9 10
+.ends
+EOS
+# capacitors in series leave the node between them floating
+cut_off "pin cut from two MIM capacitors" A mim <<'EOS'
+.subckt mim A B C
+X0 A.t0 B cap_cmim w=1
+X1 A.t0 C cap_cmim w=1
+R0 A A.n9 10
+.ends
+EOS
 
 # the spelling of kpex: upper case, $ in the names, parameters on the .SUBCKT line, blanks around "=", inline comments
 cat > kpex.spice <<'EOS'

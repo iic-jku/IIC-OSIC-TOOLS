@@ -1,8 +1,8 @@
 /*
 * counter_tb.v -- Simple Digital Counter Example Testbench in Verilog
 *
-* (c) 2021-2025 Harald Pretl (harald.pretl@jku.at)
-* Johannes Kepler University Linz, Department for Integrated Circuits
+* (c) 2021-2027 Harald Pretl (harald.pretl@jku.at)
+* Johannes Kepler University, Department for Integrated Circuits
 */
 
 `timescale 1ns / 1ns
