@@ -90,14 +90,19 @@ def compare_gds(name, lef, path):
     return len(found)
 
 
-bad = 0
-for ref in sys.argv[1:]:
-    reference = read_lef(*glob.glob(ref + "/lef/*.lef"))
-    layout = [f for f in glob.glob(ref + "/gds/*.gds") if "filldens" not in f]
-    bad += compare_gds(layout[0].rsplit("/", 1)[-1], reference, *layout)
-    for kind, reader in (("verilog/*.v", read_verilog), ("cdl/*.cdl", read_cdl), ("lib/*.lib.gz", read_liberty)):
-        files = sorted(glob.glob(f"{ref}/{kind}"))
-        if not files:
-            sys.exit(f"[ERROR] No {kind} in {ref}.")
-        bad += sum(compare(f.rsplit("/", 1)[-1], reference, reader(f)) for f in files)
-sys.exit(bad > 0)
+def main(libraries):
+    bad = 0
+    for ref in libraries:
+        reference = read_lef(*glob.glob(ref + "/lef/*.lef"))
+        layout = [f for f in glob.glob(ref + "/gds/*.gds") if "filldens" not in f]
+        bad += compare_gds(layout[0].rsplit("/", 1)[-1], reference, *layout)
+        for kind, reader in (("verilog/*.v", read_verilog), ("cdl/*.cdl", read_cdl), ("lib/*.lib.gz", read_liberty)):
+            files = sorted(glob.glob(f"{ref}/{kind}"))
+            if not files:
+                sys.exit(f"[ERROR] No {kind} in {ref}.")
+            bad += sum(compare(f.rsplit("/", 1)[-1], reference, reader(f)) for f in files)
+    sys.exit(bad > 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

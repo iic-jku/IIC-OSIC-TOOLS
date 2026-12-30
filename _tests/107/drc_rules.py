@@ -186,8 +186,8 @@ def antennas():
     case("METAL2_ANTENNA", net(2, 1400) + diode + late, net(2, 1400) + diode + [("m2", 13, -0.6, 20.3, -0.3)])
 
 
-def write(gds, listing):
-    for add in (wells_and_devices, contacts, metals, grid, antennas):
+def write(gds, listing, layers=LAYERS, datatype=0, sections=(wells_and_devices, contacts, metals, grid, antennas)):
+    for add in sections:
         add()
     layout = db.Layout()
     layout.dbu = 0.0005
@@ -198,14 +198,14 @@ def write(gds, listing):
             n = len(names)
             cell = layout.create_cell(f"case__{n}")
             for layer, *box in shapes:
-                cell.shapes(layout.layer(LAYERS[layer], 0)).insert(db.DBox(*box))
+                cell.shapes(layout.layer(layers[layer], datatype)).insert(db.DBox(*box))
             top.insert(db.DCellInstArray(cell.cell_index(), db.DTrans(db.DVector(n % COLUMNS * PITCH, n // COLUMNS * PITCH))))
             names.append(f"{rule} {kind}\n")
     layout.write(gds)
     open(listing, "w").writelines(names)
 
 
-def check(report, listing):
+def check(report, listing, all_rules=True):
     cases = [line.split() for line in open(listing)]
     database = rdb.ReportDatabase("")
     database.load(report)
@@ -229,11 +229,13 @@ def check(report, listing):
             print(f"[ERROR] Structure {n}, {kind} for {rule}: found {sorted(found[n])}")
             wrong += 1
     rules = {c.name() for c in database.each_category()}
-    untested = sorted(rules ^ {rule for rule, _ in cases})
+    tested = {rule for rule, _ in cases}
+    untested = sorted(rules ^ tested if all_rules else tested - rules)
     if untested:
         print(f"[ERROR] Rules without a structure or not in the deck: {untested}")
     print(f"{len(cases)} structures, {len(rules)} rules, {wrong} wrong")
     sys.exit(1 if wrong or untested or not cases else 0)
 
 
-{"write": write, "check": check}[sys.argv[1]](*sys.argv[2:])
+if __name__ == "__main__":
+    {"write": write, "check": check}[sys.argv[1]](*sys.argv[2:])
