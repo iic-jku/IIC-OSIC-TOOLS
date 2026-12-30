@@ -37,6 +37,15 @@ IIC_TEST_RUNDIR=/mnt/scratch/osic-tests ./run_integration_tests.sh hpretl/iic-os
 
 All tests run concurrently in a GNU parallel pool (one job per core). Since parallel starts the jobs in input order, the wall clock of a run is set by the longest test that starts last, so `run_integration_tests.sh` feeds the known long runners first via its `SLOW_TESTS` list. Keep that list roughly ordered by runtime; entries that are stale only cost wall clock, they never break a run.
 
+`IIC_TEST_SHARD=<i>/<n>` runs only the i-th of n parts of the suite, so one run can be split over several machines:
+
+```bash
+IIC_TEST_SHARD=1/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the first machine
+IIC_TEST_SHARD=2/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the second machine
+```
+
+The tests are dealt out in turns from the ordered list, so every test is in exactly one part, also a new one that is not in `SLOW_TESTS`, and the long runners are spread over the parts. The nightly uses two parts per architecture.
+
 Test 21 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 
 ## Test list
