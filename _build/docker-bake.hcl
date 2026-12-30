@@ -793,10 +793,10 @@ target "gds3d" {
   dockerfile = "images/gds3d/Dockerfile"
   tags       = [img("tool-gds3d-latest")]
   contexts = {
-    "ctx-open_pdks"  = tooldep("open_pdks")
+    "ctx-base-dev"  = basedep("base-dev")
   }
   args = {
-    TOOL_IMAGE_OPEN_PDKS = "ctx-open_pdks"
+    BASE_IMAGE_BUILD = "ctx-base-dev"
   }
   cache-from = tool_cache_from("gds3d")
   cache-to   = cache_to("gds3d")
@@ -1155,6 +1155,7 @@ group "tools-level-1" {
     "door",
     "fpga",
     "gaw3-xschem",
+    "gds3d",
     "ghdl",
     "gtkwave",
     "irsim",
@@ -1202,7 +1203,7 @@ group "tools-level-2" {
 }
 
 group "tools-level-3" {
-  targets = ["gds3d", "ngspice"]
+  targets = ["ngspice"]
 }
 
 group "tools-level-4" {
