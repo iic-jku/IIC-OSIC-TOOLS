@@ -132,10 +132,12 @@ end
 # ---------------------------------------------------------------------------
 # A block has to connect its rails itself. In a single cell they may be apart
 # (e.g. VDD on both ends), the next level joins them. A cell has no subcircuits
-# and a name like INV_X1, everything else is a block.
+# and a name of the installed library CDL, everything else is a block.
 # Rails of a block that only have the same name stop the run with an error.
 top_circuit = schematic.circuit_by_name(topcell || source.cell_name)
-is_cell = top_circuit && top_circuit.each_subcircuit.none? && top_circuit.name =~ /_X\d+\z/
+library_cdl = File.expand_path("../../../libs.ref/NangateOpenCellLibrary/cdl/NangateOpenCellLibrary.cdl", File.dirname(__FILE__))
+library_cells = File.read(library_cdl).scan(/^\.SUBCKT\s+(\S+)/i).flatten
+is_cell = top_circuit && top_circuit.each_subcircuit.none? && library_cells.include?(top_circuit.name)
 top_level(true) unless is_cell
 
 connect_implicit("VDD")
