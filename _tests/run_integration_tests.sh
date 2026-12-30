@@ -36,6 +36,16 @@ else
     KEEP_PASSED=0
 fi
 
+# IIC_TEST_SHARD=<i>/<n> runs only the i-th of n parts of the test list, so a
+# run can be split over n machines. Every test is in exactly one part.
+if [ -n "${IIC_TEST_SHARD:-}" ]; then
+    if [[ ! "$IIC_TEST_SHARD" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || \
+        [ "${IIC_TEST_SHARD%/*}" -gt "${IIC_TEST_SHARD#*/}" ]; then
+        echo "${RED}[ERROR] IIC_TEST_SHARD must be <i>/<n> with 1 <= i <= n (e.g.: 1/2), not <${IIC_TEST_SHARD}>!${NC}"
+        exit 1
+    fi
+fi
+
 if [ $# -ne 1 ]; then
     echo "${RED}[ERROR] Please specify the full image tag to test! (e.g.: hpretl/iic-osic-tools:latest)${NC}"
     exit 1
@@ -112,37 +122,18 @@ mkdir -p "$HOST_RUNDIR"
 # tests missing from the list simply run afterwards in directory order, so an
 # outdated entry costs some wall clock but never breaks the run.
 #
-# Order taken from a full run of hpretl/iic-osic-tools:next on 9 cores (the
-# per-test runtimes of every run are in the joblog, see below):
+# Order taken from the amd64 nightly of 2026-12-29 (4 cores, all tests in one
+# container). The per-test runtimes of every run are in the joblog, see below.
 #
-#   28: 4356 s   26: 1465 s   24:  932 s   20:  756 s   21:  555 s
-#   01:  382 s   10:  377 s   07:  366 s   18:  305 s   22:  286 s
-#   19:  270 s   04:  269 s   15:  188 s   ... rest below 150 s
+#   20: 3616 s   47: 3507 s   32: 3041 s   28: 2881 s   48: 2860 s
+#   26: 2005 s   31: 1348 s   49: 1110 s   83:  826 s   35:  777 s
+#   59:  713 s   24:  452 s   65:  435 s   61:  378 s   63:  308 s
+#   23:  276 s   25:  236 s   ... rest at or below 150 s
 #
-# Test 28 alone defines the wall clock of the whole suite, so it must start
-# first. Note these are runtimes *under full contention*; standalone they are
-# considerably shorter (21: 108 s, 27: 78 s).
-# Test 31 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# ihp-sg13cmos5l, so it is queued right next to it.
-# Test 32 runs the same kind of template regression as 20, on the
-# ihp-sg13cmos5l sibling of that template, so it is queued right next to it.
-# Test 35 runs the PEX benches of four PDKs, so it is queued after 31.
-# Test 47 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# gf180mcuD. Standalone its `make regression` takes about twice as long as that
-# of 26 (21 min against 10 min on 8 cores; not measured under contention), so
-# it is queued before 26.
-# Test 48 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# sky130A. Standalone its `make regression` takes about twice as long as that
-# of 26 (18 min against 10 min on 8 cores; not measured under contention), so
-# it is queued before 26.
-# Test 49 runs the checks of the VLSI design course in their short regression mode, three LibreLane flows among them, while the full mode with seven flows runs in the course's own CI.
-# On 64 cores the short mode took 958 s against 2025 s for the full one, which had run longer than 28 in the nightly, so 49 stays right after 28 until a nightly measures the short mode.
-# Test 53 runs the LibreLane flow of 04 with the 3.3V standard cells, so it is queued right after it.
-# Test 59 (LibreLane, DRC and LVS with ics55) took 3.3 min standalone, so it is queued after 53.
-# Test 83 (ORFS, LVS and DRC with ics55) took 3.6 min standalone, so it is queued after 59.
-# Test 23 takes about 3 min standalone (not measured under contention), so it
-# is queued last.
-SLOW_TESTS="28 49 47 48 26 31 35 24 20 32 21 01 10 07 18 22 19 04 53 59 83 62 15 23"
+# These are runtimes under full contention, standalone they are shorter.
+# IIC_TEST_SHARD deals this list out in turns, so the order also balances the
+# shards of the nightly.
+SLOW_TESTS="20 47 32 28 48 26 31 49 83 35 59 24 65 61 63 23 25 01 21 07 18 22 19 04 53 62 10 15"
 
 # The current directory is bind-mounted at $WORKDIR in the container, so the
 # test list can be assembled here and the paths just re-based. Matching the
@@ -157,6 +148,12 @@ TEST_LIST=$(
         printf '%s\n' "$ALL_TESTS"
     } 2> /dev/null | awk -v workdir="$WORKDIR" '!seen[$0]++ { sub(/^\./, workdir); print }'
 )
+
+if [ -n "${IIC_TEST_SHARD:-}" ]; then
+    TEST_LIST=$(printf '%s\n' "$TEST_LIST" \
+        | awk -v i="${IIC_TEST_SHARD%/*}" -v n="${IIC_TEST_SHARD#*/}" 'NF && NR % n == i % n')
+    echo "[INFO] IIC_TEST_SHARD=${IIC_TEST_SHARD}, running $(printf '%s\n' "$TEST_LIST" | grep -c .) of $(printf '%s\n' "$ALL_TESTS" | grep -c .) tests."
+fi
 
 if [ -z "$TEST_LIST" ]; then
     echo "${RED}[ERROR] No tests found in $PWD!${NC}"
