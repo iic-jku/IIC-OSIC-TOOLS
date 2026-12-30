@@ -93,7 +93,7 @@
   commit: 8.3.722
 - name: mom25d
   repo: https://github.com/erdarnel/mom25d.git
-  commit: 3785e95c9e297321a669156fa96bf92edb5b6177
+  commit: 5a7102e5bc65e39908758103c0d801feb7f1c35e
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
   commit: 1.5.337
