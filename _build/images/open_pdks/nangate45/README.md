@@ -93,4 +93,4 @@ Select the PDK with `sak-pdk nangate45` and run LibreLane with `--manual-pdk`. T
 
 Antenna repair in LibreLane does not count the metal of the cell pins, so a net right at the limit can be left to the KLayout DRC, which the flow runs.
 
-The cells are fast, so the hold repair buffers nearly every short flop-to-flop path. A small block may need a lower `FP_CORE_UTIL` and `"PL_RESIZER_HOLD_SLACK_MARGIN": 0.05` (regression test 106 uses both), otherwise the repair stops with `RSZ-0060`. KLayout LVS of the result is a separate step, see above.
+The cells are fast, so the hold repair buffers nearly every short flop-to-flop path. A small block may need a lower `FP_CORE_UTIL` and `"PL_RESIZER_HOLD_SLACK_MARGIN": 0.05` (regression test 109 uses both), otherwise the repair stops with `RSZ-0060`. KLayout LVS of the result is a separate step, see above.

@@ -15,7 +15,7 @@ fi
 
 # test output is kept out of the bind-mounted source tree (see run_integration_tests.sh)
 RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
-WORKDIR=${RUNS_DIR}/${RAND}/106
+WORKDIR=${RUNS_DIR}/${RAND}/109
 LOG=$WORKDIR/result_ll_nangate45.log
 STDERR_LOG=$WORKDIR/result_ll_nangate45.stderr.log
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

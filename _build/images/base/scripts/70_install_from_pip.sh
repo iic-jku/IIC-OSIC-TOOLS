@@ -8,6 +8,8 @@ set -e
 PIP_FLAGS="--upgrade --no-cache-dir --break-system-packages --ignore-installed"
 
 echo "[INFO] Install support packages via PIP"
+# Hold numpy below 2.6 for numba 0.68.1 (install_eda.sh, for mom25d). Drop once a
+# numba that supports numpy 2.6 is pinned (no numba issue yet).
 pip3 install $PIP_FLAGS \
 	anytree \
 	black \
@@ -25,7 +27,7 @@ pip3 install $PIP_FLAGS \
 	maturin \
 	nevergrad \
 	ninja \
-	numpy \
+	"numpy<2.6" \
 	orderedmultidict \
 	panda \
 	pandas \

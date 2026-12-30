@@ -316,6 +316,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [lctime](https://codeberg.org/librecell/lctime) Characterization kit for CMOS cells
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
+- [mom25d](https://github.com/erdarnel/mom25d) 2.5D method-of-moments EM solver in Python for planar circuits on layered substrates, from boards to chip passives (S-parameters, currents and fields, DXF and ODB++ import, fast direct solver `mom25d.skeleton` for chips), with the example models in `/foss/tools/mom25d/Models`
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
 - [nangate45](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/master/flow/platforms/nangate45) FreePDK45 with the Nangate Open Cell Library, a predictive 45 nm PDK (not manufacturable), digital-only, with KLayout DRC and LVS and a LibreLane configuration
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
@@ -396,6 +397,15 @@ kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1
 ```
 
 Outputs default to `./kqc-output`, including when using KQCircuits from Python. Set `KQC_TMP_PATH` before starting Python or `kqc` to choose another directory, for example `KQC_TMP_PATH="$PWD/simulation output" kqc sim waveguides_sim_compare.py --quiet --export-only --n-guides-range 1 1`. The installed source tree stays read-only to ordinary users. KQCircuits GUI integration and solver execution are outside the supported scope of this installation.
+
+`mom25d` is installed from its pinned source checkout in `/foss/tools/mom25d`, which ordinary users cannot write to. Its example models write their results next to their scripts and read reference data from `Engine/tests/data` of the checkout, so copy the whole checkout to a writable place and run them there:
+
+```bash
+cp -r /foss/tools/mom25d /foss/designs/mom25d
+python3 /foss/designs/mom25d/Models/notch_filter/analysis/vs_openems.py
+```
+
+Some examples need `triangle`, which the image does not ship (see `KNOWN_ISSUES.md`).
 
 The tool versions used for `librelane` (and other tools) are documented in `tool_metadata.yml`. The versions of the installed Python packages are listed in `/tool_metadata_python.txt` in the image, one `name==version` line per package. In addition to the EDA tools above, further valuable tools (like `git`) and editors (like `gvim`) are installed. If something useful is missing, please let us know!
 
@@ -490,6 +500,7 @@ docker run --rm --read-only --tmpfs /tmp:exec --network none -v "$PWD":/foss/des
 - `exec` allows programs in `/tmp` to run, such as a simulation that Verilator built there. Files in `/tmp` are gone when the container ends, so write results to a mounted directory.
 - `MPLCONFIGDIR` gives Matplotlib a writable directory for its font cache. Without it, every Python process that imports Matplotlib (also through `gdsfactory`) builds the cache again.
 - Tools that write to the home directory `/headless` need a writable one, e.g. `HOME=$(mktemp -d)` for Xschem.
+- `mom25d` stops at `import` with `RuntimeError: cannot cache function` when its `numba` kernels have no writable cache: set `NUMBA_CACHE_DIR=$(mktemp -d)`.
 
 ### 3.4 OpenROAD-flow-scripts with Nangate45 and ics55
 

@@ -155,6 +155,12 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     _iic_math_threads
     unset -f _iic_math_threads
 
+    # A Linux VM on an Apple M4 can report sve2 without sve. LLVM then emits SVE instructions for numba code, which stops with "Illegal instruction" (no upstream issue yet).
+    case " $(grep -m 1 '^Features' /proc/cpuinfo 2>/dev/null | tr '\t' ' ') " in
+        *" sve "*) ;;
+        *" sve2 "*) export NUMBA_CPU_NAME="${NUMBA_CPU_NAME:-generic}" ;;
+    esac
+
     # LibreLane's Odb steps run `openroad -python`, which only the CMake build
     # openroad-librelane supports. The librelane wrapper in $TOOLS/bin puts it
     # first on PATH, but `python3 -m librelane` and the Python API bypass the
