@@ -29,7 +29,7 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 
 ## KLayout LVS
 
-The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices of the GPIO library, so a design using them fails LVS and IO pads have to be black boxes. MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare.
+The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices of the GPIO library, so a design using them fails LVS and IO pads have to be black boxes. MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare. The ports have to have the same names, and in a block the metal has to connect all parts of `VDD` and of `VSS`, otherwise the run stops with a `must-connect` error. Only a netlist with the name of a library cell and without subcircuits may have them apart.
 
 The netlist has to contain the standard cells. All 719 cells of each of the three libraries match their vendor CDL in `libs.ref/*/cdl`.
 
@@ -50,7 +50,7 @@ klayout -b -r $PDKPATH/libs.tech/klayout/drc/ics55.drc -rd input=design.gds -rd 
 
 The report has one marker for all instances of a cell with the same violation. `-rd flat=1` lists each place and needs more memory.
 
-Routed blocks of 5000 to 33000 um2 have no violations with the changed LEF files (see "What is included"). A denser block can keep a few: a LibreLane run of an AES core with 45 % utilization had one `M2_S_5` location, where a wire comes within 0.115 instead of 0.12 um of a jog of its own net, which the router does not check.
+Routed blocks of 5000 to 33000 um2 have no violations with the changed LEF files (see "What is included"). A dense block can keep a few: LibreLane runs of an AES core had none with 38 % utilization and one with 45 % (`M2_S_5` or `M3_S_5`), where a wire comes within less than 0.12 um of a jog of its own net, which the router does not check. A lower `FP_CORE_UTIL` helps.
 
 ## RC extraction
 
