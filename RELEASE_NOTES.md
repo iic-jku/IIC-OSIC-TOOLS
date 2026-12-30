@@ -36,6 +36,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `vacask -n <n>` also loads the devices in parallel, not only evaluates them (default one thread), and `vacask` saves accounting statistics with the results (`save stat(<name>)`)
 * [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, and its functions are also available in the Command Line
 * [Update] various tool and Python package version bumps
+* [Changing] the image no longer ships the static libraries of `surelog`, `kepler-formal`, `ghdl` (`libghdl.a`) and the OpenROAD of LibreLane, nor the gnucap model tests of `ihp-sg13g2`, which makes the download smaller
 * [Changing] `kpex` replaces `--gds` with `--layout`. The old option still works with a warning
 * [Changing] `kpex` writes a separate 2.5D port for each pin label, including the `sky130A` well pins `VNB` and `VPB`, and orders ports by the matched schematic pins with `--schematic`. Check positional subcircuit calls
 * [Changing] Regenerate saved `kpex` 2.5D results and prepared PEX inputs. Inputs prepared with `--schematic` now include the schematic itself

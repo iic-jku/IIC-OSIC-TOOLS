@@ -358,4 +358,8 @@ rm -rf "${VACASK_NAME}"
 # Remove *.orig files created during PDK preparation
 find "$PDK_ROOT/$PDK/libs.tech/xschem" "$PDK_ROOT/$PDK/libs.ref/sg13g2_stdcell/sym" -name "*.orig" -delete
 
+# Remove the reference results of the gnucap model tests (almost 100 MB), the
+# image has no gnucap
+rm -rf "$PDK_ROOT/$PDK/libs.tech/gnucap/tests"
+
 echo "[INFO] IHP SG13G2 PDK installation complete."
