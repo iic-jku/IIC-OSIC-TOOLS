@@ -21,7 +21,7 @@
   commit: 1.0.4
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
-  commit: 64f4ef45a6b1e46d355c20f79f25466169c80a5d
+  commit: 2897e6c4b56eee11a678eb978462077a8de62162
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
@@ -49,7 +49,7 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: cf7360957147e9153a6b64699063f7139a6d872c
+  commit: 16d1c3a7722fa79307e9ea4007583a913a21e7bc
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
   commit: 3ee701cbcbbe5f97ea0820cf25312e8fec38a64e
@@ -96,7 +96,7 @@
   branch: iic-jku
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: ad890a9a615457438250af3f7bca2d4bd2bac24c
+  commit: feff2bbadb3c9431d18a80d30fa7ca4f655141e7
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -115,10 +115,10 @@
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
 - name: openems
   repo: https://github.com/thliebig/openEMS-Project.git
-  commit: 401036538484af251da5344bb65b9e6f06c56a6c
+  commit: 5e6be4263359130a71ffe4ab7494663dd602262d
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 44b0934d1deebabe610193e1117cf5b9cfb2c1ff
+  commit: 5ee6b841f8a19f10ddd6dd68e45bb66ac39a108b
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
   commit: e6d1da77a540ea5a06ab35155dd2dccda34c57bf
@@ -140,7 +140,7 @@
   commit: 3d346a7988d8c3386ed8fbd385d0fc7a763d2f5f
 - name: prjpeppercorn
   repo: https://github.com/YosysHQ/prjpeppercorn.git
-  commit: 94b7d3f8b92e49ff820b752d6cb90ad8e426ccc5
+  commit: c9fbd13c7d671a41285d2cc176842a601611ea3e
 - name: prjtrellis
   repo: https://github.com/YosysHQ/prjtrellis.git
   commit: 8e1feb3a8f8740962c409f85dc2e90bc2b178306
