@@ -155,7 +155,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     _iic_math_threads
     unset -f _iic_math_threads
 
-    # A Linux VM on an Apple M4 can report sve2 without sve. LLVM then emits SVE instructions for numba code, which stops with "Illegal instruction" (no upstream issue yet).
+    # A Linux VM on an Apple M4 can report sve2 without sve. LLVM then emits SVE instructions for numba code, which stops with "Illegal instruction" (kernel bug, fixed in Linux 6.12.14 and 6.14 by commit 064737920bdb, but older VMs stay in use).
     case " $(grep -m 1 '^Features' /proc/cpuinfo 2>/dev/null | tr '\t' ' ') " in
         *" sve "*) ;;
         *" sve2 "*) export NUMBA_CPU_NAME="${NUMBA_CPU_NAME:-generic}" ;;

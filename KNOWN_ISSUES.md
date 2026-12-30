@@ -105,6 +105,8 @@ either: the incoherent feature pair comes from the guest kernel on Apple's
 hypervisor, so Docker Desktop can be affected in the same way, depending on the
 kernel its VM ships.
 
+The cause is a bug of the Linux kernel, [fixed](https://github.com/torvalds/linux/commit/064737920bdbca86df91b96aed256e88018fef3a) in 6.12.14 and 6.14: on a CPU with SME but without SVE, such as the Apple M4, older kernels report SVE features that the CPU does not have. Check the kernel of the VM with `uname -r` in the container, and update the VM (Podman machine or Docker Desktop) if it is older. We have not tested a fixed kernel yet. Recreating a Podman machine deletes its containers and images.
+
 Since image `2026.08` the `start_*.sh` scripts detect Apple Silicon and pass
 `OPENSSL_armcap=0` into the container, which makes the probe use that mask
 instead of detecting capabilities and avoids the crash. The only cost is ARM
@@ -177,9 +179,9 @@ export NUMBA_CACHE_DIR=/foss/designs/.numba-cache
 
 ### numba Stops With "Illegal instruction" on an Apple M4
 
-In a Linux VM on an Apple M4 (seen with Podman and kernel 6.12.13), the CPU can report the feature `sve2` without `sve`. `numba` code, and with it `mom25d`, then stops with `Illegal instruction`. A login shell of the image detects this and sets `NUMBA_CPU_NAME=generic`. A command started without one (`docker exec`, a CI step, `docker run --entrypoint`) needs the setting by hand.
+In a Linux VM on an Apple M4 (seen with Podman and kernel 6.12.13), the CPU can report the feature `sve2` without `sve`. `numba` code, and with it `mom25d`, then stops with `Illegal instruction`. The cause is a kernel bug fixed in 6.12.14 and 6.14, see [above](#illegal-instruction-sigill-on-apple-silicon). A login shell of the image detects this and sets `NUMBA_CPU_NAME=generic`. A command started without one (`docker exec`, a CI step, `docker run --entrypoint`) needs the setting by hand.
 
-**Workaround:** Set the variable before starting Python:
+**Workaround:** Update the VM to a fixed kernel, or set the variable before starting Python:
 
 ```bash
 export NUMBA_CPU_NAME=generic
