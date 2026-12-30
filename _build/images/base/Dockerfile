@@ -86,22 +86,28 @@ RUN --mount=type=bind,source=images/base,target=/images/base \
 # multi-size .ico plus nine apple-touch-icon PNGs, so all of those are replaced too. The
 # three source SVGs are carried along as well: they are what the PNGs and the .ico are
 # rasterized from (see app/images/icons/Makefile upstream), not runtime assets.
-# No --chmod here: it would also apply to the directories and make them non-traversable.
-# The modes are normalized in the RUN below instead -- COPY carries the modes of the build
-# context, so with a umask of 027 on the build host the copied files land unreadable for the
-# container user, and the directories COPY touches on the way (`app`, `app/images`) lose
-# their o+x as well, which takes the whole upstream `app/` tree (ui.js, styles, locale) with
-# them. websockify answers those with a 404, so vnc.html would come up unstyled and never
+# The files carry the modes of the build context, which a umask of 027 on the build host makes
+# unreadable for the container user, so the modes are normalized at the end of the RUN below.
+# websockify answers unreadable files with a 404, so vnc.html would come up unstyled and never
 # connect.
-COPY images/base/branding/novnc/ /usr/share/novnc/
-
 # Rebrand the noVNC browser-tab title. There are three independent sources: the static
 # <title> in each entry page, plus PAGE_TITLE in app/ui.js, which vnc.html's JS uses to
 # rewrite document.title once connected ("<desktop name> - <PAGE_TITLE>"). Patching only
 # the <title> tags would leave "noVNC" in the tab as soon as the session connects.
 # Each substitution is guarded so that an upstream noVNC change fails the build loudly
 # instead of silently shipping the stock branding.
-RUN set -eu; \
+# Rebrand the JupyterLab favicons. Like the noVNC block above this must stay after the RUN above,
+# since jupyter_server is pip-installed there. JupyterLab's page references
+# `static/favicons/favicon.ico` (idle) and `.../favicon-busy-1.ico` (busy), both served out
+# of jupyter_server's package directory. The busy icons keep an inverted tile so the
+# "kernel is working" cue survives the rebrand.
+# The destination is resolved from the installed package rather than hardcoding the Python
+# version, and the build fails if the upstream layout moves.
+#
+# Both are done in one RUN with a bind mount, to get one layer instead of four.
+RUN --mount=type=bind,source=images/base/branding,target=/images/base/branding \
+    set -eu; \
+    cp -r /images/base/branding/novnc/. /usr/share/novnc/; \
     for f in /usr/share/novnc/vnc.html /usr/share/novnc/vnc_lite.html; do \
         grep -q '<title>noVNC</title>' "$f" || \
             { echo "ERROR: <title>noVNC</title> not found in $f - did noVNC change?" >&2; exit 1; }; \
@@ -110,17 +116,9 @@ RUN set -eu; \
     grep -q 'const PAGE_TITLE = "noVNC";' /usr/share/novnc/app/ui.js || \
         { echo "ERROR: PAGE_TITLE not found in app/ui.js - did noVNC change?" >&2; exit 1; }; \
     sed -i 's|const PAGE_TITLE = "noVNC";|const PAGE_TITLE = "IIC-OSIC-TOOLS";|' /usr/share/novnc/app/ui.js; \
-    chmod -R a+rX /usr/share/novnc
-
-# Rebrand the JupyterLab favicons. Like the noVNC block above this must stay after the RUN,
-# since jupyter_server is pip-installed there. JupyterLab's page references
-# `static/favicons/favicon.ico` (idle) and `.../favicon-busy-1.ico` (busy), both served out
-# of jupyter_server's package directory. The busy icons keep an inverted tile so the
-# "kernel is working" cue survives the rebrand.
-# The destination is resolved from the installed package rather than hardcoding the Python
-# version, and the build fails if the upstream layout moves.
-COPY images/base/branding/jupyter/ /usr/share/iic-osic-tools/branding/jupyter/
-RUN set -eu; \
+    chmod -R a+rX /usr/share/novnc; \
+    mkdir -p /usr/share/iic-osic-tools/branding; \
+    cp -r /images/base/branding/jupyter /usr/share/iic-osic-tools/branding/; \
     JUPYTER_STATIC="$(python3 -c 'import jupyter_server, os; print(os.path.join(os.path.dirname(jupyter_server.__file__), "static"))')"; \
     [ -f "$JUPYTER_STATIC/favicons/favicon.ico" ] || \
         { echo "ERROR: $JUPYTER_STATIC/favicons/favicon.ico not found - jupyter_server layout changed?" >&2; exit 1; }; \

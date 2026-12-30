@@ -4,8 +4,8 @@
 #######################################################################
 # Compile GDS3D
 #######################################################################
-ARG TOOL_IMAGE_OPEN_PDKS="registry.iic.jku.at:5000/iic-osic-tools:tool-open_pdks-latest"
-FROM ${TOOL_IMAGE_OPEN_PDKS} AS gds3d
+ARG BASE_IMAGE_BUILD="registry.iic.jku.at:5000/iic-osic-tools:base-dev"
+FROM ${BASE_IMAGE_BUILD} AS gds3d
 ARG GDS3D_REPO_URL="https://github.com/trilomix/GDS3D.git"
 ARG GDS3D_REPO_COMMIT="dc6d965225c9f5ed2a6faefb7ea30665429060fe"
 ARG GDS3D_NAME="gds3d"

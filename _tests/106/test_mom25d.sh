@@ -9,7 +9,7 @@ fi
 
 RUNS_DIR=${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORKDIR=${RUNS_DIR}/${RAND}/105
+WORKDIR=${RUNS_DIR}/${RAND}/106
 LOG=$WORKDIR/mom25d.log
 
 mkdir -p "$WORKDIR"

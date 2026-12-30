@@ -85,6 +85,9 @@ fi
 apt-get -y install --no-install-recommends patchelf
 patchelf --set-rpath '$ORIGIN/../lib' "${TOOLS}/${DOOR_NAME}/bin/door"
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${DOOR_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+
 echo "${DOOR_NAME} ${DOOR_REPO_COMMIT}" > "${TOOLS}/${DOOR_NAME}/SOURCES"
 
 # The build tree would stay in the image layer (several hundred MB or more)
