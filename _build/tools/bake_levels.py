@@ -29,12 +29,27 @@
 # Every target of a level depends only on targets of earlier levels, so the
 # levels can be built one after the other with DEPS_FROM_TARGETS=0. The
 # levels come from the named contexts, not from the tools-level-* groups.
+#
+# The targets of a level are listed longest build first (LONG_BUILDS), as
+# GitHub starts the jobs of a matrix in this order and runs only 20 at a time.
 
 import argparse
 import json
 import sys
 
 FIXED = ("base", "base-dev", "image-full")
+
+# Targets that take more than about 10 min without a cache hit, longest first
+# (amd64 and arm64 jobs of the nightly runs from 2026-11-30 to 2026-12-30).
+# This is a hint: a target missing here starts after these in alphabetical
+# order, and an unknown name is ignored.
+LONG_BUILDS = (
+    "openroad", "klayout", "openroad-librelane", "xyce", "riscv-gnu-toolchain",
+    "yosys", "kactus2", "palace", "kepler-formal", "fpga", "sby-solvers",
+    "open_pdks", "surfer", "verible", "xezim", "pulp-tools", "surelog",
+    "davinci", "ngspice", "verilator", "slang-yosys-plugin", "vacask",
+    "checkrtl-yosys-plugin",
+)
 
 
 def target_deps(targets):
@@ -67,6 +82,12 @@ def depths(deps):
     return result
 
 
+def build_order(name):
+    """Sort key: LONG_BUILDS in their order, then all others by name."""
+    rank = LONG_BUILDS.index(name) if name in LONG_BUILDS else len(LONG_BUILDS)
+    return rank, name
+
+
 def levels(targets, max_tool_levels):
     deps = target_deps(targets)
     for name in FIXED:
@@ -91,7 +112,7 @@ def levels(targets, max_tool_levels):
 
     out = {"base": ["base"], "base-dev": ["base-dev"]}
     for lvl in range(1, max_tool_levels + 1):
-        out[f"tools-{lvl}"] = sorted(tools.get(lvl, []))
+        out[f"tools-{lvl}"] = sorted(tools.get(lvl, []), key=build_order)
     out["image-full"] = ["image-full"]
     return out
 
