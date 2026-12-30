@@ -47,3 +47,6 @@ The packages define the UVM macros, so \`uvm_macros.svh\` here is an empty stub.
 EOF
 
 echo "${VERILATOR_NAME} ${VERILATOR_REPO_COMMIT}" > "${TOOLS}/${VERILATOR_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

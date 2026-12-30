@@ -95,3 +95,6 @@ echo "prjtrellis ${PRJTRELLIS_REPO_COMMIT}" >> "${TOOLS}/${FPGA_NAME}/SOURCES"
 echo "prjpeppercorn ${PRJPEPPERCORN_REPO_COMMIT}" >> "${TOOLS}/${FPGA_NAME}/SOURCES"
 echo "apicula ${APICULA_REPO_COMMIT}" >> "${TOOLS}/${FPGA_NAME}/SOURCES"
 echo "nextpnr ${NEXTPNR_REPO_COMMIT}" >> "${TOOLS}/${FPGA_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

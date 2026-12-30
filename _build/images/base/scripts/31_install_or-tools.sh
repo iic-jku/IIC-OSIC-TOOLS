@@ -5,7 +5,12 @@
 
 set -e
 
-# Install or-tools (dependency of OpenROAD)
+# Install or-tools (dependency of OpenROAD). Runs in its own stage of the base
+# Dockerfile, on the plain Ubuntu image, so it brings its build packages.
+source "$(dirname "$0")/apt_retry.sh"
+apt_retry apt-get -y update
+apt_retry apt-get -y install build-essential ca-certificates cmake git patch python3 wget zlib1g-dev
+
 ORTOOLS_VERSION=9.14
 echo "[INFO] Installing ORTOOLS version $ORTOOLS_VERSION"
 cd /tmp || exit 1

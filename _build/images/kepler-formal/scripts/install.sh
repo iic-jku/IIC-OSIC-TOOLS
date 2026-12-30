@@ -18,3 +18,6 @@ make -j"$(nproc)"
 make install
 
 echo "${KEPLER_FORMAL_NAME} ${KEPLER_FORMAL_REPO_COMMIT}" > "${TOOLS}/${KEPLER_FORMAL_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

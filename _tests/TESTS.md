@@ -37,6 +37,15 @@ IIC_TEST_RUNDIR=/mnt/scratch/osic-tests ./run_integration_tests.sh hpretl/iic-os
 
 All tests run concurrently in a GNU parallel pool (one job per core). Since parallel starts the jobs in input order, the wall clock of a run is set by the longest test that starts last, so `run_integration_tests.sh` feeds the known long runners first via its `SLOW_TESTS` list. Keep that list roughly ordered by runtime; entries that are stale only cost wall clock, they never break a run.
 
+`IIC_TEST_SHARD=<i>/<n>` runs only the i-th of n parts of the suite, so one run can be split over several machines:
+
+```bash
+IIC_TEST_SHARD=1/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the first machine
+IIC_TEST_SHARD=2/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the second machine
+```
+
+The tests are dealt out in turns from the ordered list, so every test is in exactly one part, also a new one that is not in `SLOW_TESTS`, and the long runners are spread over the parts. The nightly uses two parts per architecture.
+
 Test 21 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 
 ## Test list
@@ -144,7 +153,7 @@ Test 21 additionally runs its own (small) inner pool of simulation jobs; use `AC
 | 99       | Access rights: tools, PDKs and shared data are readable for every user, and nothing outside the intended places is writable for everyone |
 | 100      | `sak-pdk`: every installed PDK is selected with status 0 and its own settings, also with `set -e`, and a missing PDK or an unknown standard cell library gives status 1 and keeps the selection |
 | 101      | `verible-verilog-syntax` and `surelog` accept a correct SystemVerilog module and reject one with a syntax error |
-| 102      | `sak-net2svg.py` and `netlistsvg` draw schematics: of a Verilog, a SystemVerilog and a VHDL design (top module, simplified and raw netlist, large designs, options, the former name `sak-v2svg.sh`), and of `yosys`, SPICE, CDL and Spectre netlists. The connections are read back from the coordinates of the wires and compared with the netlist, also for undefined, undriven, shared and `inout` signals, constants at `inout` pins and wide buses. Flip-flops show their clock edge and reset polarity, long names are not cut off, and a wrong input is reported without writing a file |
+| 102      | `sak-net2svg.py` and `netlistsvg` draw schematics: of a Verilog, a SystemVerilog and a VHDL design (top module, simplified and raw netlist, large designs, options, the former name `sak-v2svg.sh`), and of `yosys`, SPICE, CDL and Spectre netlists. Transistor fingers extracted with drain and source swapped are drawn as one device. The connections are read back from the coordinates of the wires and compared with the netlist, also for undefined, undriven, shared and `inout` signals, constants at `inout` pins and wide buses. Flip-flops show their clock edge and reset polarity, long names are not cut off, and a wrong input is reported without writing a file |
 | 103      | `sak-spice-model-red.py`: a reduced tt and ss corner of sky130A gives the same operating point in ngspice as the full models, a small library is reduced as expected (nested sections, repeated and conditional definitions), and an error gives status 1 without changing the output file |
 | 104      | Init process of the container: `tini` runs the startup script, adopts and reaps orphaned processes, forwards SIGTERM and returns the exit status of the command |
 | 105      | `mom25d`: the installed package equals the pinned checkout of `/tool_metadata.yml` and `numba` is used, a microstrip with an open stub drawn in DXF, its line impedance and effective permittivity against Hammerstad-Jensen, the stub notch against a quarter wave, reciprocity and passivity, the H-matrix and FFT solvers against the dense one, the Touchstone file read by `scikit-rf` and checked by `mom25d.sparcheck`, an import of `mom25d.rfpcb`, and the chip solver `mom25d.skeleton` against the dense one on a line over silicon |

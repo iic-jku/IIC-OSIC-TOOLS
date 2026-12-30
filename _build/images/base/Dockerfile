@@ -1,10 +1,23 @@
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
+ARG BASE_IMAGE=ubuntu:noble
+
+#######################################################################
+# Compile OR-Tools
+#######################################################################
+# In its own stage on the plain Ubuntu image, since it takes about 25 min
+# (amd64 runner) and would otherwise be compiled again with every change in
+# images/base. Only the two scripts are mounted to keep the cache key small.
+FROM ${BASE_IMAGE} AS or-tools
+ENV DEBIAN_FRONTEND=noninteractive
+RUN --mount=type=bind,source=images/base/scripts/31_install_or-tools.sh,target=/images/base/scripts/31_install_or-tools.sh \
+    --mount=type=bind,source=images/base/scripts/apt_retry.sh,target=/images/base/scripts/apt_retry.sh \
+    bash /images/base/scripts/31_install_or-tools.sh
+
 #######################################################################
 # Setup base image
 #######################################################################
-ARG BASE_IMAGE=ubuntu:noble
 FROM ${BASE_IMAGE} AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -40,6 +53,8 @@ ENV HOME=/headless \
 # OpenMPI >= 5 the knob is called OMPI_MCA_btl_sm_single_copy_mechanism.
 ENV OMPI_MCA_btl_vader_single_copy_mechanism=none
 
+COPY --link --from=or-tools /opt/or-tools /opt/or-tools
+
 # Copy base skeleton into image
 COPY images/base/skel /
 
@@ -47,7 +62,6 @@ RUN --mount=type=bind,source=images/base,target=/images/base \
     bash /images/base/scripts/00_base_install.sh && \
     bash /images/base/scripts/01_base_setup.sh && \
     bash /images/base/scripts/30_install_boost.sh && \
-    bash /images/base/scripts/31_install_or-tools.sh && \
     bash /images/base/scripts/32_install_cudd.sh && \
     bash /images/base/scripts/33_install_gtest.sh && \
     bash /images/base/scripts/34_install_spdlog.sh && \

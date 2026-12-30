@@ -33,7 +33,7 @@ gh api 'repos/iic-jku/IHP-Open-PDK/commits?sha=dev&since=<last green run>&per_pa
 
 ```bash
 gh run view <run-id> -R iic-jku/IIC-OSIC-TOOLS --json jobs -q '.jobs[] | "\(.conclusion) \(.name)"'
-gh run download <run-id> -R iic-jku/IIC-OSIC-TOOLS -n failure-test-amd64 -D <scratch>/amd64   # or failure-test-arm64
+gh run download <run-id> -R iic-jku/IIC-OSIC-TOOLS -n failure-test-<arch>-<job> -D <scratch>/<arch>-<job>   # job 1 or 2, each runs half of the tests
 gh run download <run-id> -R iic-jku/IIC-OSIC-TOOLS -n failure-build-<target>-<arch> -D <scratch>/build
 ```
 

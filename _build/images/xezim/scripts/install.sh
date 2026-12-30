@@ -32,3 +32,6 @@ cp -r include "${TOOLS}/${XEZIM_NAME}/include"
 cp contrib/cocotb/xezim_runner.py "${TOOLS}/${XEZIM_NAME}/share/cocotb"
 
 echo "${XEZIM_NAME} ${XEZIM_REPO_COMMIT}" > "${TOOLS}/${XEZIM_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

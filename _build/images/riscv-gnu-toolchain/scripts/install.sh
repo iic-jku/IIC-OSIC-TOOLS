@@ -33,3 +33,6 @@ make \
 find "${TOOLS}/$RISCV_GNU_TOOLCHAIN_NAME" -type f -executable -exec strip {} \;
 
 echo "${RISCV_GNU_TOOLCHAIN_NAME} ${RISCV_GNU_TOOLCHAIN_REPO_COMMIT}" > "${TOOLS}/${RISCV_GNU_TOOLCHAIN_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*
