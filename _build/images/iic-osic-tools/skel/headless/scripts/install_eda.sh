@@ -293,6 +293,12 @@ python3 -m venv --system-site-packages /foss/tools/vlsirtools
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir \
 	git+https://github.com/dan-fritchman/Hdl21
 
+# triangle may not be used in commercial products without its author's permission, so it must not come in as a dependency, e.g. of a newer mom25d.
+if find /usr/local/lib/python3*/dist-packages /foss/tools/charlib/lib /foss/tools/vlsirtools/lib -iname "triangle-*.dist-info" | grep .; then
+	echo "[ERROR] The Python package triangle is installed, its license does not allow shipping it"
+	exit 1
+fi
+
 # Setup Qucs-S for IHP SG13G2
 echo "[INFO] Setting up Qucs-S for IHP SG13G2"
 python3 "$PDK_ROOT"/ihp-sg13g2/libs.tech/qucs-s/install.py --no-model-compile --no-qucs-check

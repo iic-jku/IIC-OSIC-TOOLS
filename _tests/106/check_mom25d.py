@@ -9,6 +9,7 @@ scikit-rf and mom25d.sparcheck, and the chip solver mom25d.skeleton (numba)
 agrees with the dense solver on a line over silicon."""
 
 import filecmp
+import importlib.util
 import json
 import math
 import subprocess
@@ -61,6 +62,7 @@ files = sorted(f.relative_to(src) for f in src.rglob("*") if f.is_file() and "__
 have = sorted(f.relative_to(pkg) for f in pkg.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc")
 check(files == have and all(filecmp.cmp(src / f, pkg / f, shallow=False) for f in files),
       f"installed package {pkg} is the checkout in {src}, {len(files)} files")
+check(importlib.util.find_spec("triangle") is None, "triangle, which must not be shipped for its license, is not installed")
 check(_fast.ENABLED, "numba imports, so mom25d takes its compiled kernels")
 pin = {t["name"]: str(t["commit"]) for t in yaml.safe_load(Path("/tool_metadata.yml").read_text(encoding="utf-8"))}
 installed = (TOOL / "SOURCES").read_text(encoding="utf-8").split()[1]
