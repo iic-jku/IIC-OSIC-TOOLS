@@ -13,7 +13,7 @@
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 24.04 LTS (since release `2025.01`). This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
-The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive 7 nm FinFET PDK `asap7` comes on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
+The pre-installed manufacturable PDKs are SkyWater `sky130A`, GlobalFoundries `gf180mcuD`, IHP `ihp-sg13g2` and `ihp-sg13cmos5l`, ICsprout `ics55` (digital-only) and Tokai Rika `TR-1um`. The predictive PDKs `asap7` (7 nm FinFET) and `nangate45` (45 nm, digital-only) come on top for teaching and research (see [Installed PDKs](#2-installed-pdks)).
 
 ## Table of Contents
 
@@ -126,7 +126,7 @@ This mode is deliberately shell-only: it forwards no X11/Wayland socket and no X
 
 ## 2. Installed PDKs
 
-The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` is predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
+The following open-source process-development kits (PDKs) are pre-installed. `sky130A`, `gf180mcuD`, `ihp-sg13g2`, `ihp-sg13cmos5l`, `ics55` and `TR-1um` are manufacturable, `asap7` and `nangate45` are predictive. The tables show how to switch by setting environment variables (you can do this per project by putting this into `.designinit` as explained below):
 
 | SkyWater Technologies `sky130A` |
 |---|
@@ -220,6 +220,19 @@ export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
 * `libs.tech/pygmid/techsweep_asap7.py`, which writes gm/ID lookup tables for [pygmid](https://github.com/dreoilin/pygmid) with ngspice, in the `.mat` layout of the [analog-circuit-design](https://github.com/iic-jku/analog-circuit-design) course (incl. thermal and flicker noise), so its sizing notebooks work with ASAP7.
 * The design rule manual in `libs.doc`.
 
+| FreePDK45 with the Nangate Open Cell Library `nangate45` (digital-only, predictive, not manufacturable) |
+|---|
+
+```bash
+export PDK=nangate45
+export PDKPATH=$PDK_ROOT/$PDK
+export STD_CELL_LIBRARY=NangateOpenCellLibrary
+unset SPICE_USERINIT_DIR
+export KLAYOUT_PATH=$PDKPATH/libs.tech/klayout
+```
+
+`nangate45` is a common benchmark platform for research on synthesis and place and route, for digital designs only. **It cannot be manufactured.** `$PDK_ROOT/nangate45` holds the 135 standard cells of the `NangateOpenCellLibrary` with Liberty files of three corners, a LibreLane configuration, an OpenROAD-flow-scripts platform, OpenRCX rules, and KLayout DRC and digital-only LVS decks written for the image (`sak-drc.py --engine klayout`, `sak-lvs.py --engine klayout`). There are no SPICE models and there is no Magic setup. The antenna rules in the LEF and the repair of seven contacts are additions of the image. `$PDK_ROOT/nangate45/README.md` has the details and the settings for LibreLane.
+
 | OpenSUSI `TR-1um` (Tokai Rika 1 um CMOS) |
 |---|
 
@@ -304,6 +317,7 @@ Below is a list of the current tools/PDKs already installed and ready to use:
 - [librelane](https://github.com/librelane/librelane) successor of OpenLane(2), RTL2GDS flow scripts
 - [magic](https://github.com/rtimothyedwards/magic) layout editor with DRC and PEX
 - [najaeda](https://github.com/najaeda/naja) data structures and APIs for the development of post logic synthesis EDA algorithms
+- [nangate45](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/master/flow/platforms/nangate45) FreePDK45 with the Nangate Open Cell Library, a predictive 45 nm PDK (not manufacturable), digital-only, with KLayout DRC and LVS and a LibreLane configuration
 - [netgen](https://github.com/rtimothyedwards/netgen) netlist comparison (LVS)
 - [netlistsvg](https://github.com/iic-jku/netlistsvg) (our fork) draws schematics as SVG from `yosys` JSON, SPICE and Spectre netlists, used by `sak-net2svg.py` (Verilog, SystemVerilog, VHDL, SPICE, CDL or Spectre to SVG)
 - [nextpnr](https://github.com/YosysHQ/nextpnr) FPGA place-and-route for Lattice iCE40 (`nextpnr-ice40`), Lattice ECP5 (`nextpnr-ecp5`), and Cologne Chip GateMate and Gowin (both `nextpnr-himbaechel`)
@@ -498,7 +512,7 @@ export CORE_UTILIZATION = 40
 
 The platforms are:
 
-- `nangate45` is the FreePDK45 kit with the Nangate Open Cell Library, a common benchmark platform for research on synthesis and place and route. **It cannot be manufactured.** It has the typical corner only and a KLayout DRC deck (`make ... drc`), but no LVS deck. The router knows no antenna rules, so the DRC can report antenna violations. It is a platform of the ORFS only: `sak-pdk`, the other SAK commands and LibreLane do not know it.
+- `nangate45` is the platform of the installed PDK, see `$PDK_ROOT/nangate45/README.md`. It has DRC and LVS (`make ... drc`, `make ... lvs`) and differs from the platform in the ORFS repository, which has no antenna rules in its LEF and no LVS.
 - `ics55` is the platform of the installed PDK, see `$PDK_ROOT/ics55/README.md`.
 
 The other platforms and example designs of the ORFS need a clone, see [KNOWN_ISSUES.md](KNOWN_ISSUES.md#the-openroad-flow-scripts-orfs).

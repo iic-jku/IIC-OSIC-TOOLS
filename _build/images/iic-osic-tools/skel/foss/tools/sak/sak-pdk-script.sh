@@ -75,6 +75,9 @@ _sak_select_pdk() {
 			TR-1um)
 				scl="tr1um_os_sc_11t"
 				;;
+			nangate45)
+				scl="NangateOpenCellLibrary"
+				;;
 		esac
 	fi
 	if [ -z "$scl" ]; then
@@ -92,8 +95,8 @@ _sak_select_pdk() {
 	case "$PDK" in
 		gf180mcuC) export GF_PDK_OPTION="C" ;;
 		gf180mcuD) export GF_PDK_OPTION="D" ;;
-		# digital-only PDK without SPICE models
-		ics55) unset SPICE_USERINIT_DIR ;;
+		# digital-only PDKs without SPICE models
+		ics55|nangate45) unset SPICE_USERINIT_DIR ;;
 	esac
 
 	echo "PDK_ROOT=$PDK_ROOT"

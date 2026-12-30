@@ -54,3 +54,8 @@ ARG CMC_JL_REPO_URL="https://github.com/CedarEDA/CMC.jl.git"
 ARG CMC_JL_REPO_COMMIT="548cc7aec3fabcc6765b38eaa8ecef1b2630607a"
 RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
     bash /images/open_pdks/scripts/install_asap7.sh
+# nangate45 also needs the platform of the ORFS version above
+ARG FREEPDK45_REPO_URL="https://foss-eda-tools.googlesource.com/third_party/freepdk45"
+ARG FREEPDK45_REPO_COMMIT="356e90646f5ef26ea09b1ed8ce4796871403a0c7"
+RUN --mount=type=bind,source=images/open_pdks,target=/images/open_pdks \
+    bash /images/open_pdks/scripts/install_nangate45.sh

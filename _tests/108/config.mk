@@ -8,6 +8,9 @@ export DESIGN_NAME = mac
 export PLATFORM = nangate45
 
 export VERILOG_FILES = $(DESIGN_DIR)mac.v
+export VERILOG_DEFINES = -D OPENROAD_CLKGATE
 export SDC_FILE = $(DESIGN_DIR)constraint.sdc
+
+export CORNERS = slow typ fast
 
 export CORE_UTILIZATION = 45

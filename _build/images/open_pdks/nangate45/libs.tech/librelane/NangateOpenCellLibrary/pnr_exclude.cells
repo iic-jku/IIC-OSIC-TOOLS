@@ -1,0 +1,4 @@
+# Cells kept out of placement and resizing: two cells with dense pins, as in the
+# platform of OpenROAD-flow-scripts, which leaves them out to ease congestion.
+AOI211_X1
+OAI211_X1

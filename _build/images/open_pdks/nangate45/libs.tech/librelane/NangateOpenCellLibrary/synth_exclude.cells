@@ -1,0 +1,14 @@
+# Cells kept out of synthesis: two cells with dense pins (see pnr_exclude.cells)
+# and the physical-only cells, which LibreLane inserts itself.
+AOI211_X1
+OAI211_X1
+ANTENNA_X1
+FILLCELL_X1
+FILLCELL_X2
+FILLCELL_X4
+FILLCELL_X8
+FILLCELL_X16
+FILLCELL_X32
+LOGIC0_X1
+LOGIC1_X1
+TAPCELL_X1

@@ -35,7 +35,7 @@ DISPLAY=":$(head -1 "$WORKDIR/display")"
 export DISPLAY
 
 # PDK and the technology its new layouts must get.
-for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l:sg13cmos5l asap7:asap7 ics55:ics55 TR-1um:TR-1um; do
+for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l:sg13cmos5l asap7:asap7 ics55:ics55 nangate45:nangate45 TR-1um:TR-1um; do
     pdk=${entry%%:*}
     want=${entry#*:}
     # A copy of the image's klayoutrc, so the run does not rewrite the user's,
@@ -45,6 +45,7 @@ for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l
     sed 's#</config>#<tip-window-hidden>hide-empty-layers=0,editor-mode=0</tip-window-hidden><full-hierarchy-new-cell>true</full-hierarchy-new-cell></config>#' \
         /headless/.klayout/klayoutrc > "$home/klayoutrc"
     out=$WORKDIR/tech_$pdk.txt
+    rm -f "$out"
     (
         # shellcheck source=/dev/null
         source sak-pdk-script.sh "$pdk" > /dev/null

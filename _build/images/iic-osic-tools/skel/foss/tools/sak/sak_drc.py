@@ -69,13 +69,13 @@ DRC script for Magic, KLayout, gdscheck, and DaVinci (ICD@JKU)
 
 Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
 
-       -m, --engine magic: Run Magic DRC (default, not for ics55, asap7 and TR-1um, which have no Magic technology)
+       -m, --engine magic: Run Magic DRC (default, not for ics55, asap7, nangate45 and TR-1um, which have no Magic technology)
        -k, --engine klayout: Run KLayout DRC
        -b, --engine magic,klayout: Run Magic and KLayout DRC
        -g, --engine gdscheck: Run gdscheck DRC
        -i, --engine davinci: Run DaVinci DRC (ihp-sg13g2 and ihp-sg13cmos5l only)
        -c, --clean: Clean output files before running
-       -l, --level <level>: KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 runs all KLayout rules at every level
+       -l, --level <level>: KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 and nangate45 run all KLayout rules at every level
           precheck: core FEOL and BEOL rules only
           macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna
           regular: all checks (ics55: without the antenna rules, which are in a deck of their own, see the README of the PDK)
@@ -514,6 +514,10 @@ class Drc:
             # The ASAP7_for_KLayout deck has no rule selection, so every level runs all rules.
             self.parts = ["asap7"]
             run = ("drc/asap7.lydrc", report, topcell, threads)
+        elif self.family == "nangate45":
+            # deck written for the image from the FreePDK45 rules, without rule groups, so every level runs all rules
+            self.parts = ["nangate45"]
+            run = ("drc/nangate45.drc", topcell, report, threads)
         elif self.family == "ics55":
             # ics55.drc of icsprout55-openpdk, translated from the vendor Calibre deck (not foundry sign-off).
             # precheck and macro skip the chip-level density, chip-edge and seal-ring rules.
@@ -650,7 +654,7 @@ class Drc:
         if not glob.glob(f"{glob.escape(folder)}/*.lyrdb"):
             return True
         text = read_text(log)
-        if part in ("gf180", "maximal", "ics55", "asap7"):
+        if part in ("gf180", "maximal", "ics55", "asap7", "nangate45"):
             return not text.rstrip("\n").endswith("exit status: 0")
         if part == "tr1um":
             # the TR-1um deck exits 1 for violations and for an error alike, but prints its verdict only after all rules ran
