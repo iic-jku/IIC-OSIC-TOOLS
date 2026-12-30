@@ -135,7 +135,7 @@
   hold: tag of LibreLane's OpenROAD fork that the pinned LibreLane release builds (version in its nix/openroad.nix), bump together with librelane
 - name: openvaf
   repo: https://github.com/arpadbuermen/OpenVAF.git
-  commit: 1b6858d4c04532ff3766d3191bdd0e6814e556ae
+  commit: 57cc7fb92fbefd2dfb1e5fd28ea0ea2128756851
 - name: osic-multitool
   repo: https://github.com/iic-jku/osic-multitool.git
   commit: 073506c3d032b8597f1ec4a3d211451f85d32536
