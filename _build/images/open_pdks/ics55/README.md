@@ -9,7 +9,7 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 ## What is included
 
 - Standard cells `ICsprout55_SC9T_BASIC_SVT` (default), `ICsprout55_SC9T_BASIC_HVT` and `ICsprout55_SC9T_BASIC_LVT`, 9 tracks (1.8 um rows, 0.2 um site): CDL, cell list, LEF, GDS, Verilog and NLDM Liberty in the 8 corners at 1.2 V +-10 % (compressed as `.lib.gz`). `iverilog` compiles the Verilog models without `-gspecify` (it does not support their `$setuphold` conditions). Only the typical corners `tt_v1p2_25c` and `tt_v1p2_85c` keep their power tables. In the `ss` and `ff` corners the `internal_power` and `leakage_power` groups are removed (about 75 % of each file), so power analysis works at `tt` only, timing in every corner. The vendor 0.9 V to 1.1 V corners and the CCS views are not installed. The complete files are in release `v2-2026.10.28` of icsprout55-pdk.
-- GPIO library `ICsprout_55LLULP1225_IO_0901` (`IC055L_GPIO3P3V_CDG`) with Liberty for 2.5 V and 3.3 V IO supply, and the bond pads `IC055L_PAD_1P6M_5IM_T4M2`. LibreLane reads a port-only copy of its Verilog (`verilog/IC055L_GPIO3P3V_CDG_bb.v`).
+- GPIO library `ICsprout_55LLULP1225_IO_0901` (`IC055L_GPIO3P3V_CDG`) with Liberty for 2.5 V and 3.3 V IO supply, and the bond pads `IC055L_PAD_1P6M_5IM_T4M2`. The vendor GDS of the GPIO cells has no diffusion (2/1) and no poly (41/1), so their transistors cannot be checked with DRC or LVS, and a GDS with these cells is not complete. Ask ICsprout how the full cells get into a layout before a tape-out. LibreLane reads a port-only copy of its Verilog (`verilog/IC055L_GPIO3P3V_CDG_bb.v`).
 - Tech LEF (`libs.tech/techlef`) and the vendor layer map (`libs.tech/icsprout55.layermap`). The vendor tech LEF has only one minimum spacing per layer. The install script adds the spacing rules of the DRC deck that LEF can express for `MET1` to `MET5` and `VIA1` to `VIA4`: vias with parallel overlap and in arrays, dense line ends and wide metal. In the cell LEF it sets the classes of the antenna diode, the filler cells and the tap cells, which the vendor has as plain `CLASS CORE`. It gives the pins `M1` and `M2` of the Booth encoders `BENCX*` the names of the other views (the vendor LEF has `MET1` and `MET2`). It also adds obstructions of 0.02 um beside dense line ends inside the cells (`ics55_line_ends.py`), so that the router keeps the via of a pin away from them (`MET1_S_5`).
 - OpenRCX rules of the five interconnect corners (`libs.tech/openrcx/ics55_{typ,cbest,cworst,rcbest,rcworst}.rules`) from <https://github.com/ckdur/icsprout55-openpdk>, 2D field solutions of the interconnect stack (ITF) that ICsprout publishes. See "RC extraction" below.
 - OpenROAD-flow-scripts platform (`libs.tech/orfs/ics55`), written for this image.
@@ -29,7 +29,13 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 
 ## KLayout LVS
 
-The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices of the GPIO library, so a design using them fails LVS and IO pads have to be black boxes. MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare. The ports have to have the same names, and in a block the metal has to connect all parts of `VDD` and of `VSS`, otherwise the run stops with a `must-connect` error. Only a netlist with the name of a library cell and without subcircuits may have them apart.
+The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices, so a design using them fails LVS. The GPIO cells have to be black boxes, as their layout has no transistors. `-rd blackbox_cells="<expression>"` does this for the cells whose whole name matches: it compares the names and connections of their pins and leaves out their content. The expression for the GPIO library is
+
+```text
+PANA2[CI]?|PCLAMPC?|PCORNER|PCUT|PD[BI]SDU|PFILL(0001|0005|001|01|1|10|2|5)|POSCX(FR)?|PVDD(1|2|POC)|PVDDANA[12][CI]?|PVSS[123]|PVSSANA[12][CI]?|PVSSANA3C?
+```
+
+It has to match no cell of the design, whose errors would be hidden (a wide one such as `P[A-Z0-9]+` also matches a block `PLL`). MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare. The ports have to have the same names, and in a block the metal has to connect all parts of `VDD` and of `VSS`, otherwise the run stops with a `must-connect` error. Only a netlist with the name of a library cell and without subcircuits may have them apart.
 
 The netlist has to contain the standard cells. All 719 cells of each of the three libraries match their vendor CDL in `libs.ref/*/cdl`.
 
@@ -117,4 +123,11 @@ Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`,
 
 Designs whose configuration still removes `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport`, which older images needed, keep working without extraction.
 
-The hold repair buffers short flop-to-flop paths, so a small block may need a lower `FP_CORE_UTIL` (test 59 uses 35) to leave room for them. KLayout LVS of the result is a separate step, see above. The block flow is tested (regression test 59 of IIC-OSIC-TOOLS), the chip flow with the IO library is not.
+The hold repair buffers short flop-to-flop paths, so a small block may need a lower `FP_CORE_UTIL` (test 59 uses 35) to leave room for them. KLayout LVS of the result is a separate step, see above. The block flow is tested (regression test 59 of IIC-OSIC-TOOLS), and so is the chip flow (`"flow": "Chip"`) with the IO library up to the GDS (regression test 112). A chip has to observe the following:
+
+- Set `PDN_CFG` to `pdk_dir::libs.tech/librelane/ICsprout_55LLULP1225_IO_0901/pdn_pads.tcl`, together with `PDN_CORE_RING` and `PDN_CORE_RING_CONNECT_TO_PADS`. It adds the connections from the core ring to the supply pads.
+- Put the core supply pads `PVDD1` and `PVSS1` on the east or west side. In the north and south the `MET4` stripes of the other supply can block the way from the pad to the ring, and the IR drop report stops with `PSM-0069`.
+- Use one `PVDDPOC` per pad ring. The pads need a pitch of at least 50 um, as the bond pads `PAD_P50_DUP_LINE_B` are 50 um pads.
+- Write an own SDC file. The generic one gives the pads the limits of the standard cells.
+- Add `"flat": "1"` and `"blackbox_cells"` with the expression of "KLayout LVS" above to `KLAYOUT_DRC_DEFINES`. The IO cells are not checked then, the bond pads and all wires are. Without it, `CT_EN_1`, `CT_S_2` and `NW1_R_1` report thousands of violations, as the vendor GDS of the cells has no diffusion. In deep mode the DRC of a pad ring takes far longer.
+- Seal ring, metal fill, density and the full-chip DRC rules are not part of the flow.

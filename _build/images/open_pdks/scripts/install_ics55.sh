@@ -185,17 +185,55 @@ for view in cdl cell_list gds lef verilog; do
 done
 cp "$SRC"/IP/IO/liberty/*.lib "$IO_DST/lib/"
 # The vendor pad models use switch primitives (rnmos), which the Verilator lint
-# of LibreLane rejects. LibreLane gets a port-only copy instead.
-python3 - "$IO_DST/verilog/IC055L_GPIO3P3V_CDG.v" "$IO_DST/verilog/IC055L_GPIO3P3V_CDG_bb.v" <<'EOF'
+# of LibreLane rejects, and have no supply pins. LibreLane gets a port-only copy
+# with the supplies of the LEF instead.
+python3 - "$IO_DST/verilog/IC055L_GPIO3P3V_CDG.v" "$IO_DST/lef/IC055L_GPIO3P3V_CDG_6M.lef" "$IO_DST/cdl/IC055L_GPIO3P3V_CDG.cdl" "$IO_DST/verilog/IC055L_GPIO3P3V_CDG_bb.v" <<'EOF'
 import re, sys
-src = open(sys.argv[1]).read()
+src, lef, cdl = (open(name).read() for name in sys.argv[1:4])
+cdl_ports = {line.split()[1]: line.split()[2:] for line in re.sub(r"\n\+", " ", cdl).splitlines() if line.upper().startswith(".SUBCKT")}
+supplies = {}
+for macro, body in re.findall(r"^\s*MACRO\s+(\S+)\s*$(.*?)^\s*END\s+\1\s*$", lef, re.M | re.S):
+    pins = re.findall(r"^\s+PIN\s+(\S+)\s*$(.*?)^\s+END\s+\1\s*$", body, re.M | re.S)
+    supplies[macro] = [pin for pin, text in pins if re.search(r"\bUSE\s+(POWER|GROUND)\b", text)]
 out = ["// Port-only (blackbox) models of " + sys.argv[1].rsplit("/", 1)[-1] + ", written by install_ics55.sh\n"]
-for m in re.finditer(r"^\s*module\s+(\w+)\s*(\([^;]*\))?\s*;(.*?)^\s*endmodule", src, re.M | re.S):
+for m in re.finditer(r"^\s*module\s+(\w+)\s*(?:\(([^;]*)\))?\s*;(.*?)^\s*endmodule", src, re.M | re.S):
+    ports = (m.group(2) or "").replace(",", " ").split()
     decls = re.findall(r"^\s*((?:input|output|inout)\b[^;]*;)", m.group(3), re.M)
-    out.append("(* blackbox *)\nmodule %s%s;\n" % (m.group(1), m.group(2) or "()"))
+    extra = [pin for pin in supplies[m.group(1)] if pin not in ports]
+    if sorted(ports + extra) != sorted(cdl_ports[m.group(1)]):
+        sys.exit(f"[ERROR] The ports of {m.group(1)} differ between Verilog with LEF ({ports + extra}) and CDL ({cdl_ports[m.group(1)]}).")
+    # The comma belongs to the supplies, a supply cell can have no other port.
+    out.append("(* blackbox *)\nmodule %s(\n  %s\n" % (m.group(1), ", ".join(ports)))
+    out.append("`ifdef USE_POWER_PINS\n  %s %s\n`endif\n);\n" % ("," if ports else "", ", ".join(extra)) if extra else ");\n")
     out += ["  %s\n" % " ".join(d.split()) for d in decls]
+    out.append("`ifdef USE_POWER_PINS\n  inout %s;\n`endif\n" % ", ".join(extra) if extra else "")
     out.append("endmodule\n\n")
-open(sys.argv[2], "w").write("".join(out))
+open(sys.argv[4], "w").write("".join(out))
+EOF
+
+# place_bondpad of OpenROAD takes a cell of the class COVER with a pin. In the
+# vendor LEF the bond pads are of the class PAD and have only obstructions. The
+# metal becomes the pin PAD. The pads of the oscillator cells (two pads in one
+# cell) stay as they are.
+python3 - "$IO_DST/lef/IC055L_PAD_1P6M_5IM_T4M2.lef" <<'EOF'
+import re, sys
+lef = open(sys.argv[1]).read()
+converted = []
+def pin(match):
+    if "_OSC_" in match.group(1):
+        return match.group(0)
+    head, shapes = re.fullmatch(r"(.*?)^  OBS\n(.*?)^  END\n", match.group(2), re.M | re.S).groups()
+    head, changed = re.subn(r"\bCLASS\s+PAD\s*;", "CLASS COVER ;", head)
+    if changed != 1:
+        sys.exit(f"[ERROR] {match.group(1)} is not of the class PAD.")
+    converted.append(match.group(1))
+    port = "    PORT\n" + re.sub(r"^", "  ", shapes, flags=re.M).rstrip(" ") + "    END\n"
+    return "MACRO %s\n%s  PIN PAD\n    DIRECTION INOUT ;\n    USE SIGNAL ;\n%s  END PAD\n" % (match.group(1), head, port)
+lef = re.sub(r"^MACRO (\S+)\n(.*?)(?=^END \1\s*$)", pin, lef, flags=re.M | re.S)
+# The configuration of LibreLane uses this one.
+if converted.count("PAD_P50_DUP_LINE_B") != 1:
+    sys.exit("[ERROR] The bond pad PAD_P50_DUP_LINE_B is not in the vendor LEF.")
+open(sys.argv[1], "w").write(lef)
 EOF
 
 # Compress the Liberty files (about 0.6 GB uncompressed), -9 as in

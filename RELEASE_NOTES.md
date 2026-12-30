@@ -37,6 +37,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] KLayout DRC of `ics55` runs in parallel processes (`sak-drc.py -j`, LibreLane and OpenROAD-flow-scripts)
 * [Update] LibreLane with `ics55` runs OpenRCX, the post-route STA and the IR drop report. To use them in an existing design, remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps`
 * [Update] `ics55`: cells of several threshold voltages can be used in one Verilog simulation
+* [Update] KLayout LVS of `ics55` compares the connections of the IO cells of a chip, without their content (`-rd blackbox_cells`, see `$PDK_ROOT/ics55/README.md`)
 * [Update] A command given to the container runs without `--skip`
 * [Update] various tool and Python package version bumps
 * [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
@@ -68,6 +69,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
+* [Fix] `ics55`: the LibreLane chip flow works with the IO library (see `$PDK_ROOT/ics55/README.md`)
 * [Fix] Commands started without a login shell (`docker exec`, a CI step, `docker run --entrypoint`) find the tools, the Python modules and the default PDK `ihp-sg13g2` (issue #596)
 * [Fix] Verilator, also with `cocotb`, builds in a container with a read-only root file system, and the first build in a new container is several times faster (issue #614)
 * [Fix] Python starts in about half the time (issue #604)
@@ -76,7 +78,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to its own session
 * [Fix] The container no longer stops without a message when `IIC_OSIC_TOOLS_QUIET` and `IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER` are both set
 * [Fix] The icons in `/usr/share/pixmaps` are readable for every user
-* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (`d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`), 91 (`davinci`), 92 (Python interface of the SAK DRC, LVS and PEX commands), 93 (`opencdc`), 94 (Python package version list), 95 (`spicebind`), 96 (`cocotbext-ams`), 97 (openEMS example of `ihp-sg13g2`), 98 (environment without a login shell), 99 (access rights), 100 (`sak-pdk`), 101 (`verible-verilog-syntax` and `surelog`), 102 (`sak-net2svg.py` and `netlistsvg`), 103 (`sak-spice-model-red.py`), 104 (init process), 105 (GDS3D techfile), 106 (`mom25d`), 107 (KLayout decks of `nangate45` and `ics55`), 108 (OpenROAD-flow-scripts with `nangate45`) and 109 (LibreLane with `nangate45`)
+* [Build] new regression tests 80 (`sak-verilog2sym.py`), 81 (`sak-check-pex-ports.py`), 82 (BSIM4 stress mobility in `ngspice`), 83 (OpenROAD-flow-scripts with `ics55`), 84 (`d_cosim` ports in `ngspice`), 85 (`sak-check-analog-nets.py`), 86 (`sak-ihp-info-json.py`), 87 (startup on a shared network), 88 (`romgen`), 89 (solvers for `sby`), 90 (`cocotbext-axi` and `cocotb-coverage`), 91 (`davinci`), 92 (Python interface of the SAK DRC, LVS and PEX commands), 93 (`opencdc`), 94 (Python package version list), 95 (`spicebind`), 96 (`cocotbext-ams`), 97 (openEMS example of `ihp-sg13g2`), 98 (environment without a login shell), 99 (access rights), 100 (`sak-pdk`), 101 (`verible-verilog-syntax` and `surelog`), 102 (`sak-net2svg.py` and `netlistsvg`), 103 (`sak-spice-model-red.py`), 104 (init process), 105 (GDS3D techfile), 106 (`mom25d`), 107 (KLayout decks of `nangate45` and `ics55`), 108 (OpenROAD-flow-scripts with `nangate45`), 109 (LibreLane with `nangate45`), 110 (KLayout DRC rules of `ics55`), 111 (all cells of `nangate45` and `ics55` in a block) and 112 (chip with the IO cells of `ics55`)
 * [Docs] `README.md` describes exit status, threads and limits in batch jobs (section 3.2) and read-only containers (section 3.3)
 
 ## 2026.12
