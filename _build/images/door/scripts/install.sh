@@ -86,3 +86,6 @@ apt-get -y install --no-install-recommends patchelf
 patchelf --set-rpath '$ORIGIN/../lib' "${TOOLS}/${DOOR_NAME}/bin/door"
 
 echo "${DOOR_NAME} ${DOOR_REPO_COMMIT}" > "${TOOLS}/${DOOR_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

@@ -73,5 +73,11 @@ if [ -d "$DISK_CACHE" ]; then
     echo "[INFO] Bazel disk cache: $(du -sh "$DISK_CACHE" | cut -f1)"
 fi
 rm -rf "${HOME}/.cache/bazel" "${HOME}/.cache/bazel-disk-cache" "${HOME}/.cache/bazel-repository-cache" "${HOME}/.cache/bazelisk"
+# The .bazelrc of OpenROAD puts the repository cache (5 GB) below ~, which Bazel
+# expands to the home in /etc/passwd and not to $HOME
+rm -rf /root/.cache/bazel-repository-cache /root/.cache/bazel-disk-cache
 
 echo "${OPENROAD_NAME} ${OPENROAD_REPO_COMMIT}" > "${TOOLS}/${OPENROAD_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*
