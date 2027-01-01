@@ -325,6 +325,12 @@ OPENVAF_DIR=${TOOLS}/openvaf/bin PYTHONPATH=/tmp/${VACASK_NAME}/python/src \
     python3 -m vacask.sg13g2tovc --openvaf-options --target_cpu generic
 cp /tmp/${VACASK_NAME}/demo/ihp-sg13g2/.vacaskrc.toml "$PDK_ROOT/$PDK/libs.tech/vacask/.vacaskrc.toml"
 
+# VACASK cannot set a parameter whose default depends on another one, which
+# the emitter length el of the HBTs has (el=le*1e6), and xschem writes el.
+echo "[INFO] Making the emitter length of the HBTs settable in VACASK."
+python3 "$PDK_SCRIPT_DIR/fix_vacask_hbt_el.py" \
+	"$PDK_ROOT/$PDK/libs.tech/vacask/models/sg13g2_hbt_mod.lib"
+
 # Every file the converted models include has to exist, or a deck pulling in
 # that section dies on the include even when it uses none of the devices behind
 # it. Same check as in install_ihp_cmos5l.sh, see there.
