@@ -21,7 +21,10 @@
 
 if [ -n "${DRY_RUN}" ]; then
 	echo "[INFO] This is a dry run, all commands will be printed to the shell (Commands printed but not executed are marked with $)!"
-	ECHO_IF_DRY_RUN="echo $"
+	# Print to a copy of stdout, since some commands send their output to /dev/null
+	exec 3>&1
+	print_command() { echo "$" "$@" >&3; }
+	ECHO_IF_DRY_RUN="print_command"
 fi
 
 # --- BEGIN common startup helpers (keep identical in all start_*.sh) ---
