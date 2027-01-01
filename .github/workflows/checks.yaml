@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Checks of the scripts that need no image, see _tests/check_repo.sh.
+
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [next_release]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the scripts and the test list
+        run: _tests/check_repo.sh

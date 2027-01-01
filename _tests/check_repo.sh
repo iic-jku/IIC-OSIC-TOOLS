@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# Checks that run on the host and need no image, also on every pull request (.github/workflows/checks.yaml):
+# - the start scripts print a container command with the image and the design directory (DRY_RUN=1)
+# - shellcheck finds no error in the scripts for users, in the test runner and in the tests
+# - every test has a three-digit directory, a row in TESTS.md and a work directory of its own number
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+ERROR=0
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+fail() {
+    echo "[ERROR] $1"
+    ERROR=1
+}
+
+# A stand-in for the container engine that knows no container and no image, and one for the display, so the result does not depend on the host
+mkdir -p "$TMP/bin" "$TMP/designs"
+touch "$TMP/xauth"
+printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/docker"
+chmod +x "$TMP/bin/docker"
+for mode in vnc x shell jupyter; do
+    OUT=$(env PATH="$TMP/bin:$PATH" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$TMP/designs" DOCKER_USER=user DOCKER_IMAGE=image DOCKER_TAG=tag \
+        XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
+        "./start_$mode.sh" 2>&1 < /dev/null) || fail "start_$mode.sh fails with DRY_RUN=1: $OUT"
+    if ! grep -E '^\$ docker run ' <<< "$OUT" | grep -F -- "$TMP/designs:/foss/designs" | grep -qF 'user/image:tag'; then
+        fail "start_$mode.sh does not print a run command with the image and the design directory: $OUT"
+    fi
+done
+
+if command -v shellcheck > /dev/null; then
+    shellcheck --severity=error ./*.sh _tests/*.sh _tests/*/test*.sh || fail "shellcheck found errors"
+else
+    fail "shellcheck is not installed"
+fi
+
+for dir in _tests/*/; do
+    nr=$(basename "$dir")
+    compgen -G "$dir/test*.sh" > /dev/null || continue
+    [[ "$nr" =~ ^[0-9]{3}$ ]] || fail "$dir: the directory of a test has three digits"
+    [ "$(grep -cE "^\| $nr " _tests/TESTS.md)" -eq 1 ] || fail "$dir: TESTS.md needs one row for the test"
+    for used in $(grep -hoE 'RAND\}?/[0-9]+' "$dir"/test*.sh | sed 's|.*/||' | sort -u); do
+        [ "$used" = "$nr" ] || fail "$dir: a script uses the work directory $used"
+    done
+done
+for nr in $(sed -nE 's/^\| ([0-9]+) .*/\1/p' _tests/TESTS.md); do
+    compgen -G "_tests/$nr/test*.sh" > /dev/null || fail "TESTS.md: test $nr does not exist"
+done
+
+if [ $ERROR -eq 1 ]; then
+    echo "[ERROR] Repository checks FAILED."
+    exit 1
+fi
+echo "[INFO] Repository checks passed."

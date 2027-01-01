@@ -48,6 +48,10 @@ The tests are dealt out in turns from the ordered list, so every test is in exac
 
 Test 021 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 
+## Checks without an image
+
+`check_repo.sh` runs on the host in a few seconds: the container commands of the start scripts, shellcheck, and the numbers of the tests. The workflow `checks.yaml` runs it on every pull request.
+
 ## Test list
 
 A number that is missing here belonged to a removed test and is not used again.
