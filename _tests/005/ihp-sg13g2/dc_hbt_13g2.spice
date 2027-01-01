@@ -14,7 +14,7 @@ op
 print I(Vc)
 reset
 dc Vce 0 2 0.01 I0 0 5u 0.1u
-write /tmp/test_npn_13G2.raw
+write test_npn_13G2.raw
 quit
 .endc
 **** end user architecture code
