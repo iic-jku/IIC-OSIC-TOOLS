@@ -9,8 +9,10 @@ Vd net3 net2 0
 .lib cornerMOSlv.lib mos_tt
 .param temp=27
 .control
+op
+print i(vd)
 dc Vds 0 -1.2 -0.01 Vgs -0.35 -1.1 -0.05
-write /tmp/dc_lv_pmos.raw
+write dc_lv_pmos.raw
 quit
 .endc
 **** end user architecture code

@@ -84,10 +84,11 @@ vb b 0 0
 .control
 save all
 dc vd 0 1.8 0.1 vg 0 1.8 0.2
-write /tmp/test_nmos.raw
+write test_nmos.raw
 set appendwrite
 op
-write /tmp/test_nmos.raw
+print i(vd1) i(vd2) i(vd5)
+write test_nmos.raw
 quit
 .endc
 .param mc_mm_switch=0

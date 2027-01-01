@@ -50,24 +50,20 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 
 ## Test list
 
+A number that is missing here belonged to a removed test and is not used again.
+
 | Test No. | Description                                                                                                                     |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | 001      | LibreLane with sky130A                                                                                                          |
-| 002      | DRC and LVS with sky130A                                                                                                        |
 | 003      | Import of Python packages (and the `gdsfill` CLI, which is no longer a Python package), and `ciel ls` for the IHP PDKs |
 | 004      | LibreLane with gf180mcuD                                                                                                        |
-| 005      | ngspice with SG13G2                                                                                                             |
-| 006      | ngspice with sky130A                                                                                                            |
+| 005      | ngspice with `ihp-sg13g2`, `sky130A` and `gf180mcuD`: one or more currents, voltages or capacitances per netlist within 1 % of their reference |
 | 007      | LibreLane with sky130A and VHDL                                                                                                 |
 | 008      | PULP flow                                                                                                                       |
 | 009      | RISC-V toolchain                                                                                                                |
 | 010      | OpenROAD flow scripts (clone) with SG13G2                                                                                          |
-| 011      | Xyce with SG13G2                                                                                                                |
-| 012      | iVerilog functionality                                                                                                          |
-| 013      | <https://www.zerotoasiccourse.com> examples of Matt Venn (disabled; known fail)                                                 |
-| 014      | ngspice with gf180mcuD                                                                                                          |
 | 015      | Chisel with a simple example ALU                                                                                                |
-| 016      | VACASK with a simple example                                                                                                    |
+| 016      | VACASK with a Gilbert cell and a Miller OTA (operating point, DC, AC, noise, transient and harmonic balance, the operating points checked by value) |
 | 017      | Veryl                                                                                                                           |
 | 018      | LibreLane with ihp-sg13g2                                                                                                       |
 | 019      | LibreLane with ihp-sg13cmos5l                                                                                                   |
@@ -103,10 +99,10 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 | 049      | [VLSI design](https://github.com/iic-jku/vlsi-design) course examples (lint, simulation, synthesis, STA, DFT, LibreLane) with ihp-sg13cmos5l |
 | 050      | LibreLane started without its wrapper (`python3 -m librelane`, Python API) runs an OpenROAD with `-python` support            |
 | 051      | Netgen derives the MIM capacitor area of the SG13G2 setup in every run directory (wrong sizes fail, matching sizes pass)        |
-| 052      | Icarus Verilog elaborates and simulates a flip-flop of the SG13G2 and SG13CMOS5L standard cells with `-gspecify`                |
+| 052      | Icarus Verilog elaborates and simulates a flip-flop of the SG13G2, SG13CMOS5L and sky130 HD standard cells with `-gspecify` (timing checks with timestamp/timecheck conditions), and the digital example of the image |
 | 053      | LibreLane with gf180mcuD and the 3.3V standard cells `gf180mcu_as_sc_mcu7t3v3`                                                  |
 | 054      | `sak-report.py` summarizes KLayout and Magic DRC reports and rejects missing, truncated, crashed and stale ones                 |
-| 055      | `sak-report.py` summarizes KLayout and Netgen LVS reports of a matching and a mismatching sky130A inverter                      |
+| 055      | `sak-report.py` summarizes KLayout and Netgen LVS reports of a matching and a mismatching sky130A inverter, `sak-drc.sh` and `sak-lvs.sh` with a `.sch` schematic and a `.mag` layout, and their `--json` output for clean, violating, mismatching and missing layouts |
 | 056      | `sak-gds-info.py` reports layers, bounding box, cell tree and labels of a layout and rejects missing files and ambiguous top cells |
 | 057      | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children and flags lost jobs      |
 | 058      | `sak-render.py` keeps its default output, renders a `--bbox` region and reports files, region and scale with `--json`          |
@@ -117,7 +113,6 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 | 063      | pygmid lookup tables of the ASAP7 RVT devices from `techsweep_asap7.py`                                                        |
 | 064      | SAK commands with asap7: `sak-drc.sh` and `sak-lvs.sh` refuse Magic and run KLayout with `-k` (JSON results, a wrong fin count fails), layer names in `sak-gds-info.py` and `sak-render.py` |
 | 065      | ASAP7 analog devices (FinFETs with their gate lengths, IO FinFETs, junction diodes and vertical PNP, MOS capacitors, metal and thin-film resistors, MOM capacitor): values in ngspice, Xyce and VACASK, mismatch, xschem testbench, KLayout LVS (also with body nets) and DRC of generated layouts, of every PCell and of the routed example, wire capacitance extraction, negative checks |
-| 066      | Icarus Verilog elaborates and simulates a flip-flop of the sky130 HD standard cells with `-gspecify` (timing checks with timestamp/timecheck conditions) |
 | 067      | gf180mcuD 3.3 V IO and SRAM: OpenROAD links and times `gf180mcu_ocd_ip_sram` and `gf180mcu_ocd_io` at the 3.3 V corners LibreLane uses |
 | 068      | xezim: SystemVerilog counter with FST dump, DPI-C import from a C source, UVM test against `$UVM_HOME` (package with and without DPI), cocotb test through `xezim_runner` |
 | 069      | `sak-open.py` with xschem: a second click on an open schematic, also through a symlink, switches to its tab without a dialog, the shared instance keeps answering, a click while xschem starts starts no second instance, and paths of any characters reach xschem intact |

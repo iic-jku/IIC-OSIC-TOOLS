@@ -50,7 +50,8 @@ V5 S net2 0
 .control
 save all
 op
-write /tmp/test_analog.raw
+print v(out) v(out2)
+write test_analog.raw
 quit
 .endc
 **** end user architecture code
