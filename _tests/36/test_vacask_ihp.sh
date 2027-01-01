@@ -21,6 +21,8 @@
 # and dio_tt_stat, and the n-type MOS capacitor, both MoM capacitors and the
 # HV MOS varactor of both PDKs (ihp-sg13g2 shipped cap_cmomi and cap_cmomf
 # without their OSDI, and sg13_hv_svaricap with a v() call VACASK rejects).
+# For ihp-sg13g2 it also compares the HBTs npn13G2l and npn13G2v, with the
+# emitter length given as el (as xschem does) and as le. VACASK rejected el.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -37,19 +39,20 @@ WORKDIR=${RUNS_DIR}/${RAND}/36
 mkdir -p "$WORKDIR"
 cd "$WORKDIR" || exit 1
 
-# Succeeds if $1 is within 0.1 % of the (positive) reference $2.
+# Succeeds if $1 is within the relative limit $3 of the (positive) reference $2.
 within() {
-    awk -v got="$1" -v ref="$2" \
-        'BEGIN {exit !(got != "" && ref > 0 && (got - ref) / ref < 1e-3 && (ref - got) / ref < 1e-3)}'
+    awk -v got="$1" -v ref="$2" -v limit="$3" \
+        'BEGIN {exit !(got != "" && ref > 0 && (got - ref) / ref < limit && (ref - got) / ref < limit)}'
 }
 
 # Compares the VACASK result (a line "RESULT <value>" from the deck's
-# postprocessing) with the ngspice one (a line "result = <value>").
+# postprocessing) with the ngspice one (a line "result = <value>"). The fourth
+# argument is the relative limit, 0.1 % by default.
 compare() {
-    local what=$1 spice=$2 sim=$3 ref got
+    local what=$1 spice=$2 sim=$3 limit=${4:-1e-3} ref got
     ref=$(ngspice -b "$spice" 2>/dev/null | awk '/^result = / {print $3}')
     got=$(vacask --extra-tomlfile "$VACASKRC" "$sim" 2>&1 | awk '/^RESULT / {print $2}')
-    if within "$got" "$ref"; then
+    if within "$got" "$ref" "$limit"; then
         [ "$DEBUG" = 1 ] && echo "[INFO] $pdk $what: VACASK $got, ngspice $ref"
     else
         echo "[ERROR] $pdk $what: VACASK '$got', ngspice '$ref'"
@@ -287,6 +290,53 @@ print("RESULT %.6e" % -rawread("op1.raw").get()["v1:flow(br)"][0])
 >>>FILE
 EOF
         compare "schottky_nbl1 current in A ($section)" schottky.spice schottky.sim
+    done
+
+    # 7. The HBTs conduct the same collector current in VACASK and ngspice, with
+    # the emitter length as el in um, as le in m and by default. Without
+    # fix_vacask_hbt_el.py VACASK stops with "Parameter 'el' not found.". The
+    # _5t variants have the thermal node as a fifth pin. ngspice uses its own
+    # VBIC model, which differs by 0.24 % for npn13G2v, so the limit is 0.5 %.
+    for hbt in npn13G2l npn13G2v npn13G2l_5t npn13G2v_5t; do
+        PINS="c b 0 0"
+        [[ $hbt = *_5t ]] && PINS="$PINS t"
+        for length in "El=1.0" "le=1e-6" ""; do
+            cat > hbt.spice << EOF
+* $hbt collector current
+.lib cornerHBT.lib hbt_typ
+vc c 0 1.2
+vb b 0 0.85
+x1 $PINS $hbt Nx=1 $length
+.control
+op
+let result = -i(vc)
+print result
+.endc
+.end
+EOF
+            cat > hbt.sim << EOF
+$hbt collector current
+
+include "$COMMON"
+include "cornerHBT.lib" section=hbt_typ
+
+model v vsource
+vc (c 0) v dc=1.2
+vb (b 0) v dc=0.85
+x1 ($PINS) $hbt nx=1 ${length,,}
+
+control
+  analysis op1 op
+  postprocess(PYTHON, "check.py")
+endc
+
+embed "check.py" <<<FILE
+from vacask.rawfile import rawread
+print("RESULT %.6e" % -rawread("op1.raw").get()["vc:flow(br)"][0])
+>>>FILE
+EOF
+            compare "$hbt ${length:-default length} current in A" hbt.spice hbt.sim 5e-3
+        done
     done
 done
 
