@@ -19,8 +19,10 @@ cd "$TEMP" || exit 1
 
 # The veryl/veryl-ls proxies and the default toolchain are preinstalled in
 # the image by verylup setup at build time; install on demand as a fallback.
-if ! command -v veryl >/dev/null 2>&1; then
-    verylup --quiet install latest
+# Do not install a missing veryl here, that would test a download instead of the image.
+if ! command -v veryl > /dev/null 2>&1; then
+    echo "[ERROR] Test <Veryl> FAILED. veryl is not in the image."
+    exit 1
 fi
 
 veryl --quiet new test > /dev/null

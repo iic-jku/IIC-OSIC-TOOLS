@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Smoke test for the following tools:
-# - bender: https://github.com/pulp-platform/bender
-# - sv2v:   https://github.com/zachjs/sv2v
+# - bender:      https://github.com/pulp-platform/bender
+# - yosys-slang: https://github.com/povik/yosys-slang
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)

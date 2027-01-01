@@ -19,10 +19,14 @@ STDERR_LOG=${RUNS_DIR}/${RAND}/010/result_orfs_sg13g2.stderr.log
 FLOW_HOME=$WORK_DIR/orfs/flow
 
 mkdir -p "$WORK_DIR" && cd "$WORK_DIR" || exit 1
-git clone --quiet --filter=blob:none https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git orfs > /dev/null 2>&1
-cd orfs || exit 1
-ORFS_COMMIT=$(cat "$TOOLS/openroad/ORFS_COMMIT")
-git checkout --quiet "$ORFS_COMMIT" > /dev/null 2>&1
+if ! git clone --quiet --filter=blob:none --no-checkout https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git orfs > "$RESULT" 2>&1; then
+    echo "[ERROR] Test <ORFS with ihp-sg13g2> FAILED. Could not clone ORFS, check the log <$RESULT>."
+    exit 1
+fi
+if ! ORFS_COMMIT=$(cat "$TOOLS/openroad/ORFS_COMMIT") || ! git -C orfs checkout --quiet "$ORFS_COMMIT" >> "$RESULT" 2>&1; then
+    echo "[ERROR] Test <ORFS with ihp-sg13g2> FAILED. Could not check out the ORFS commit <$ORFS_COMMIT>, check the log <$RESULT>."
+    exit 1
+fi
 cd "$FLOW_HOME" || exit 1
 
 # prepare environment for ORFS
@@ -36,9 +40,10 @@ export DESIGN_CONFIG=./designs/ihp-sg13g2/spi/config.mk
 # stderr goes into its own log: ORFS reports the per-step runtime there, which
 # would otherwise leak onto the console shared by all tests running in parallel
 make > "$RESULT" 2> "$STDERR_LOG"
+MAKE_RC=$?
 
-# check if there is an error in the log
-if grep -q "ERROR" "$RESULT"; then
+# A failed make reports on stderr, so the exit code and the final GDS are checked as well as the log.
+if [ "$MAKE_RC" -ne 0 ] || [ ! -s results/ihp-sg13g2/spi/base/6_final.gds ] || grep -q "ERROR" "$RESULT"; then
     echo "[ERROR] Test <ORFS with ihp-sg13g2> FAILED. Check the logs <$RESULT> and <$STDERR_LOG>."
     exit 1
 else
