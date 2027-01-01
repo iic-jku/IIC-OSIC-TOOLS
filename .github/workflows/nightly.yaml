@@ -274,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       # Two jobs per architecture, each runs half of the tests. A third one
-      # gains nothing, test 20 alone takes as long as half of the suite.
+      # gains nothing, test 020 alone takes as long as half of the suite.
       matrix:
         arch: [amd64, arm64]
         shard: [1, 2]
@@ -335,7 +335,7 @@ jobs:
                 echo "\`$(basename "$log")\`:"
                 echo '```'
                 # every line but [INFO]: the [ERROR] line and what a test prints before it,
-                # e.g. the [REGRESSION] SUMMARY line of tests 26, 31, 47 and 48
+                # e.g. the [REGRESSION] SUMMARY line of tests 026, 031, 047 and 048
                 grep -v '^\[INFO\]' "$log" | tail -n 15 || tail -n 10 "$log"
                 echo '```'
               done

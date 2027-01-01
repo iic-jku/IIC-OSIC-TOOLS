@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test the device models of ihp-sg13g2 and ihp-sg13cmos5l in ngspice, Xyce and VACASK by value: one current or capacitance per device within 0.5 % of its reference, and m=4 equal to four devices.
-# The tests 05 and 11 only look at the exit code of the simulators, and test 36 compares VACASK with ngspice for a few capacitors and the Schottky diode only.
+# The tests 005 and 011 only look at the exit code of the simulators, and test 036 compares VACASK with ngspice for a few capacitors and the Schottky diode only.
 #
 # The references are results of the models, not measurements. The test only detects a change, it does not show that a model is right.
 # A deliberate change of a model needs a new reference in device_values.py.

@@ -90,12 +90,12 @@ Scripts in repository root (`.sh` for Linux/macOS, `.bat` for Windows):
 
 Run tests inside container with `_tests/run_integration_tests.sh` or individually:
 ```bash
-cd _tests/01 && ./test_librelane_sky130a.sh
+cd _tests/001 && ./test_librelane_sky130a.sh
 ```
 
 Tests verify: LibreLane RTL2GDS flows, DRC/LVS, SPICE simulation, RISC-V toolchain, Python packages, etc.
 
-**Test naming**: `_tests/NN/test_<description>_<pdk>.sh` where NN is test number (see `_tests/TESTS.md`)
+**Test naming**: `_tests/NNN/test_<description>_<pdk>.sh` where NNN is the three-digit test number (see `_tests/TESTS.md`)
 
 ### Key Tool Commands
 

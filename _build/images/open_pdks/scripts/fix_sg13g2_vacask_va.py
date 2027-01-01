@@ -39,7 +39,7 @@ This helper derives both fixes from the PDK instead of naming the devices:
 Entries already present are left alone, so this is a no-op once VACASK catches
 up, and it is idempotent. If either list cannot be found the helper fails
 instead of silently doing nothing: that means upstream restructured the
-converter and this helper needs a look. Regression test 36 instantiates both
+converter and this helper needs a look. Regression test 036 instantiates both
 capacitors in VACASK.
 """
 

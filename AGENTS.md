@@ -30,7 +30,7 @@ This file holds the essentials. The detail lives in existing docs, read the one 
 - `_build/images/iic-osic-tools/`: the final image. Its `Dockerfile` copies `$TOOLS/<tool>` out of every tool image, and `skel/` is copied to `/` (SAK scripts in `skel/foss/tools/sak/`, pip, cargo and gem installs in `skel/headless/scripts/install_eda.sh`).
 - `_build/tool_metadata.yml`: repo URL and pinned commit or tag per tool, shipped in the image as `/tool_metadata.yml`.
 - `_build/tools/`: version helper scripts (see Version bumps). `_build/devcontainer/`: devcontainer image.
-- `_tests/NN/`: one regression test per numbered directory, runner `_tests/run_integration_tests.sh`.
+- `_tests/NNN/`: one regression test per numbered directory, runner `_tests/run_integration_tests.sh`.
 - Repo root: `start_{vnc,x,shell,jupyter}.{sh,bat}` (start a container on a user's machine), `start_enroot.sh` (the same modes with enroot), `install.{sh,ps1,bat}` (prerequisites installer), `eda_server_*.sh` (multi-user server), `RELEASE_NOTES.md`, `KNOWN_ISSUES.md`.
 
 ## Building
@@ -64,7 +64,7 @@ A new tool touches the same files every time (precedent: commits `33d6fb6b` Open
 4. `ARG TOOL_IMAGE_<TOOL>`, a `FROM` line and a `COPY --link --from` line in `_build/images/iic-osic-tools/Dockerfile`. The `COPY` of a tool below 5 MB (compressed) goes into the stage `small-tools`, which ends up as one layer.
 5. A line in the tool list of `README.md` section 3.
 
-Build-only packages go into `_build/images/base-dev/scripts/install.sh`, runtime libraries into `_build/images/base/scripts/00_base_install.sh`. Executables in `$TOOLS/<tool>/bin` are linked into `$TOOLS/bin` by `_build/images/iic-osic-tools/skel/headless/scripts/install_links.sh` at image build. Other `PATH`, `PYTHONPATH` and `LD_LIBRARY_PATH` entries go into `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`. Repeat them in the `ENV` block at the end of `_build/images/iic-osic-tools/Dockerfile`, which serves commands started without a login shell (`_tests/98` compares the two).
+Build-only packages go into `_build/images/base-dev/scripts/install.sh`, runtime libraries into `_build/images/base/scripts/00_base_install.sh`. Executables in `$TOOLS/<tool>/bin` are linked into `$TOOLS/bin` by `_build/images/iic-osic-tools/skel/headless/scripts/install_links.sh` at image build. Other `PATH`, `PYTHONPATH` and `LD_LIBRARY_PATH` entries go into `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`. Repeat them in the `ENV` block at the end of `_build/images/iic-osic-tools/Dockerfile`, which serves commands started without a login shell (`_tests/098` compares the two).
 
 ## Version bumps
 
@@ -100,9 +100,9 @@ IIC_TEST_NO_PULL=1 ./run_integration_tests.sh <registry>/iic-osic-tools:<tag>   
 - The runner pulls the tag first. For a locally built image set `IIC_TEST_NO_PULL=1`, or the pull replaces it with the registry image of the same tag.
 - Output goes to `/tmp/iic-osic-tools-tests/<run-id>` (`IIC_TEST_RUNDIR` overrides it), never into the source tree. The work dir and log of a passing test are deleted when it finishes (`IIC_TEST_KEEP_PASSED=1` keeps them), the joblog and the data of failed tests stay after the run. Delete old run dirs by hand.
 - On a terminal the runner shows a live progress line and prints only the failures, each with its log under `logs/` in the run dir. Redirected output and `IIC_TEST_PROGRESS=0` give the plain per-test output.
-- A full run takes over an hour (test 28 alone ran 4356 s in the timing recorded in the runner). Each test is a standalone bash script, so in a container with the repo mounted one test runs directly, e.g. `bash _tests/05/test_ngspice_sg13g2.sh`.
-- A new test goes into the next free `_tests/NN/` as `test_<what>_<pdk>.sh`. Model it on `_tests/05/test_ngspice_sg13g2.sh`: default `RAND`, write only below `${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}/$RAND/NN`, end with `[INFO] Test <name> passed.` or `[ERROR] Test <name> FAILED.` and the matching exit code, and gate extra output behind `DEBUG=1`. Add its row to `_tests/TESTS.md`, and add a long-running test to `SLOW_TESTS` in the runner.
-- A workaround or PDK fixup should have a test that fails without it (e.g. `_tests/34` guards `open_pdks/scripts/fix_klayout_run_dir.py`). A change to the image counts as verified only after an image build and the affected tests pass.
+- A full run takes over an hour (test 028 alone ran 4356 s in the timing recorded in the runner). Each test is a standalone bash script, so in a container with the repo mounted one test runs directly, e.g. `bash _tests/005/test_ngspice_sg13g2.sh`.
+- A new test goes into the next free `_tests/NNN/` as `test_<what>_<pdk>.sh`. Model it on `_tests/005/test_ngspice_sg13g2.sh`: default `RAND`, write only below `${IIC_TEST_RUNDIR:-/tmp/iic-osic-tools-tests}/$RAND/NNN`, end with `[INFO] Test <name> passed.` or `[ERROR] Test <name> FAILED.` and the matching exit code, and gate extra output behind `DEBUG=1`. Add its row to `_tests/TESTS.md`, and add a long-running test to `SLOW_TESTS` in the runner.
+- A workaround or PDK fixup should have a test that fails without it (e.g. `_tests/034` guards `open_pdks/scripts/fix_klayout_run_dir.py`). A change to the image counts as verified only after an image build and the affected tests pass.
 
 ## Conventions
 

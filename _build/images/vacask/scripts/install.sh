@@ -25,7 +25,7 @@ OPENVAF_OPTIONS="--target_cpu generic"
 # assign(-1) throws "assign: Bad file descriptor" out of a constructor, which
 # aborts the process. VACASK spawns Python through boost::process (runProcess()
 # in lib/processutils.cpp), so every deck with a postprocess(PYTHON, ...) died on
-# such hosts; regression test 29 is the one that catches it. The macro selects
+# such hosts; regression test 029 is the one that catches it. The macro selects
 # the signal-based process handle instead, which needs no pidfd. It has to be set
 # for the Boost build *and* for the VACASK compile, since it changes a type both
 # sides share.
@@ -107,7 +107,7 @@ ln -s ../../openvaf/bin/openvaf-r "${TOOLS}/${VACASK_NAME}/bin/openvaf-r"
 
 # Keep `from rawfile import rawread` working. VACASK 999861d moved rawfile.py
 # into the package vacask, which broke every postprocess script written for the
-# old layout (e.g. the SG13CMOS_SPARX plot scripts of test 22). The alias makes
+# old layout (e.g. the SG13CMOS_SPARX plot scripts of test 022). The alias makes
 # rawfile the very module vacask.rawfile.
 cat > "${TOOLS}/${VACASK_NAME}/lib/vacask/python/rawfile.py" <<'EOF'
 # Compatibility alias added by IIC-OSIC-TOOLS: rawfile is vacask.rawfile.

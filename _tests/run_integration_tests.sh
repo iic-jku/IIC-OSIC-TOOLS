@@ -125,16 +125,16 @@ mkdir -p "$HOST_RUNDIR"
 # Order taken from the amd64 nightly of 2026-12-29 (4 cores, all tests in one
 # container). The per-test runtimes of every run are in the joblog, see below.
 #
-#   20: 3616 s   47: 3507 s   32: 3041 s   28: 2881 s   48: 2860 s
-#   26: 2005 s   31: 1348 s   49: 1110 s   83:  826 s   35:  777 s
-#   59:  713 s   24:  452 s   65:  435 s   61:  378 s   63:  308 s
-#   23:  276 s   25:  236 s   ... rest at or below 150 s
+#   020: 3616 s   047: 3507 s   032: 3041 s   028: 2881 s   048: 2860 s
+#   026: 2005 s   031: 1348 s   049: 1110 s   083:  826 s   035:  777 s
+#   059:  713 s   024:  452 s   065:  435 s   061:  378 s   063:  308 s
+#   023:  276 s   025:  236 s   ... rest at or below 150 s
 #
 # These are runtimes under full contention, standalone they are shorter.
 # IIC_TEST_SHARD deals this list out in turns, so the order also balances the
 # shards of the nightly.
-# Test 106 (mom25d) has not run in a nightly yet. It first compiles the numba kernels of its chip solver, 448 s of CPU time on a laptop, and took 6 to 12 min there with a cold numba cache, so it is queued after 83 until a nightly measures it.
-SLOW_TESTS="20 47 32 28 48 26 111 31 49 110 83 112 106 35 59 24 65 61 63 23 25 109 108 01 21 07 18 22 19 04 53 62 114 10 15"
+# Test 106 (mom25d) has not run in a nightly yet. It first compiles the numba kernels of its chip solver, 448 s of CPU time on a laptop, and took 6 to 12 min there with a cold numba cache, so it is queued after 083 until a nightly measures it.
+SLOW_TESTS="020 047 032 028 048 026 111 031 049 110 083 112 106 035 059 024 065 061 063 023 025 109 108 001 021 007 018 022 019 004 053 062 114 010 015"
 
 # The current directory is bind-mounted at $WORKDIR in the container, so the
 # test list can be assembled here and the paths just re-based. Matching the
@@ -170,7 +170,7 @@ else
     ${CONTAINER_ENGINE} pull --quiet "$FULL_TAG" > /dev/null
 fi
 
-# Test 98 compares the environment preset in the image with the one of a login
+# Test 098 compares the environment preset in the image with the one of a login
 # shell. The tests run below the entrypoint, which has already changed it.
 mkdir -p "$HOST_RUNDIR/$RAND"
 ${CONTAINER_ENGINE} image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$FULL_TAG" > "$HOST_RUNDIR/$RAND/image.env"
@@ -206,9 +206,9 @@ RUN=$RUNDIR/$RAND
 JOBLOG=\$RUN/joblog.tsv
 mkdir -p "\$RUN/logs"
 
-# Every test logs to logs/<NN>_<test>.log, which the progress line on the host
+# Every test logs to logs/<NNN>_<test>.log, which the progress line on the host
 # also uses to tell which tests are running. Without the progress line the
-# output goes to stdout as well. A test writes only below \$RUN/<NN> (one test
+# output goes to stdout as well. A test writes only below \$RUN/<NNN> (one test
 # per directory), so a passing test is cleaned up by removing that dir.
 run_one() {
     set -o pipefail
@@ -262,8 +262,8 @@ EOL
 chmod +x "$CMD"
 
 run_container() {
-    # ACD_JOBS sizes the inner simulation pool of test 21; empty means "use the
-    # test's default" (see _tests/21/test_analog_circuit_design.sh).
+    # ACD_JOBS sizes the inner simulation pool of test 021; empty means "use the
+    # test's default" (see _tests/021/test_analog_circuit_design.sh).
     # shellcheck disable=SC2086
     ${CONTAINER_ENGINE} run -i --rm --name "$CONTAINER_NAME" --user "$(id -u):$(id -g)" -e DISPLAY= -e RAND="$RAND" \
         -e ACD_JOBS="${ACD_JOBS:-}" $ENGINE_EXTRA_PARAMS \

@@ -46,7 +46,7 @@ Two further pcell defects are patched at PDK-install time as well, and the patch
 - IHP `ihp-sg13g2`: `sealring` obtained the PDK version by running `git` inside the PDK tree, which is installed without its `.git`. It now reads the `COMMIT` file next to the PDK. `isolbox` defaulted its length and width below the minimum its own callback enforces, warning on every default instantiation.
 - Global Foundries `gf180mcuD`: the `efuse` pcell came out empty, because `draw_efuse()` was called without its required `device_name` argument and looked for its GDS in `~/.klayout/pymacros`, where nothing installs it.
 
-Regression test 27 (`_tests/27`) instantiates every pcell of every packaged PDK with its default parameters and pins the outcome, so a regression or an upstream fix is reported.
+Regression test 027 (`_tests/027`) instantiates every pcell of every packaged PDK with its default parameters and pins the outcome, so a regression or an upstream fix is reported.
 
 ### The OpenROAD Flow Scripts (ORFS)
 
@@ -60,7 +60,7 @@ export OPENROAD_EXE=$TOOLS/openroad/bin/openroad
 export OPENSTA_EXE=$TOOLS/openroad/bin/sta
 ```
 
-Since the OpenROAD and ORFS version are tightly interlinked with regular interface breaks, the ORFS Git commit hash that belongs to the OpenROAD of the image is stored in `$TOOLS/openroad/ORFS_COMMIT` (regression test 10 runs against it). After cloning ORFS from GitHub use the following command to switch to that ORFS version:
+Since the OpenROAD and ORFS version are tightly interlinked with regular interface breaks, the ORFS Git commit hash that belongs to the OpenROAD of the image is stored in `$TOOLS/openroad/ORFS_COMMIT` (regression test 010 runs against it). After cloning ORFS from GitHub use the following command to switch to that ORFS version:
 
 ```bash
 git checkout $(cat $TOOLS/openroad/ORFS_COMMIT)
@@ -207,9 +207,9 @@ The converters of the pinned VACASK cover the MOS and MoM capacitors themselves 
 - the Verilog-A models missing in `sg13g2tovc.py` are added from the installed PDK, and a subckt default written as a `.param` constant is made literal. The MoM capacitors `cap_cmomi` and `cap_cmomf` (in `ihp-sg13g2` since 2026-07-30 and 2026-08-11) were otherwise converted without their OSDI objects, so every VACASK deck instantiating either failed up to 2026.09, and `cap_cmomi`'s `feed` could not be overridden;
 - the emitter length `el` of the HBTs of `ihp-sg13g2` is made settable in the converted models (`fix_vacask_hbt_el.py`). Its default is derived from `le`, and VACASK cannot set such a parameter, so `npn13G2l` and `npn13G2v` from xschem failed with "Parameter 'el' not found." up to 2026.12;
 - after the conversion, every include in the converted model files is resolved (for both PDKs), and for `ihp-sg13cmos5l` every OSDI object the PDK's own `.spiceinit` loads is checked to exist, so an incomplete conversion fails the build instead of shipping;
-- regression test 36 loads every section of every converted corner file of both PDKs in VACASK, which also catches a model line the converter mistranslates (the `stuac 40` typo in `sg13g2_svaricaphv_mod_mismatch.lib` broke all five `cornerMOShv.lib` mismatch sections of both PDKs), and compares the MOS capacitor, the MoM capacitors, the Schottky diode and the HBTs with ngspice;
-- regression test 27 pins the pcell count of every PDK, which turns an inventory change into a failure that has to be looked at rather than a silent drift.
+- regression test 036 loads every section of every converted corner file of both PDKs in VACASK, which also catches a model line the converter mistranslates (the `stuac 40` typo in `sg13g2_svaricaphv_mod_mismatch.lib` broke all five `cornerMOShv.lib` mismatch sections of both PDKs), and compares the MOS capacitor, the MoM capacitors, the Schottky diode and the HBTs with ngspice;
+- regression test 027 pins the pcell count of every PDK, which turns an inventory change into a failure that has to be looked at rather than a silent drift.
 
-The counts in `_tests/27/check_pcells.py` consequently need updating whenever the PDKs legitimately gain or lose a pcell; the test reports the expected and the actual number so the change can be reviewed.
+The counts in `_tests/027/check_pcells.py` consequently need updating whenever the PDKs legitimately gain or lose a pcell; the test reports the expected and the actual number so the change can be reviewed.
 
 No other known build issues at the moment. However, be warned that building the image is quite involved and may take several hours depending on the host system performance and network connection. For a multi-architecture build (`amd64` + `arm64`) dedicated build servers with sufficient resources are recommended. Cross-architecture builds take ages and are not recommended. Plus, a private Docker registry is currently used by the build system to store intermediate build stages, which requires a fast network connection to the registry server.

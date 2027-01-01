@@ -20,7 +20,7 @@ reads the derived parameter el_um:
 
 So both el and le work, as in ngspice. Without a default that depends on le
 there is nothing to change, so this is a no-op once the PDK or VACASK's
-converter avoids it, and it is idempotent. Regression test 36 sets both.
+converter avoids it, and it is idempotent. Regression test 036 sets both.
 """
 
 import re
