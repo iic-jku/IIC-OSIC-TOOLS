@@ -52,7 +52,7 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 
 ## Checks without an image
 
-`check_repo.sh` runs on the host in a few seconds: the container commands of the start scripts, shellcheck, and the numbers of the tests. The workflow `checks.yaml` runs it on every pull request.
+`check_repo.sh` runs on the host in a few seconds: the container commands of the start scripts, shellcheck, and the numbers of the tests. The workflow `repository-checks.yaml` runs it on every pull request.
 
 ## Test list
 

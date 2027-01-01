@@ -3,7 +3,7 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Checks that run on the host and need no image, also on every pull request (.github/workflows/checks.yaml):
+# Checks that run on the host and need no image, also on every pull request (.github/workflows/repository-checks.yaml):
 # - the start scripts print a container command with the image and the design directory (DRY_RUN=1)
 # - shellcheck finds no error in the scripts for users, in the test runner and in the tests
 # - every test has a three-digit directory, a row in TESTS.md and a work directory of its own number
