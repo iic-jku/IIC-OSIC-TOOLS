@@ -57,6 +57,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit (issue #549), and with Verilator passes all bits of ports of 33 to 64 bits (issue #550). Rebuild existing libraries with `ngspice vlnggen`
 * [Fix] `openvaf` computes the derivatives of `atan2`, `hypot`, the real `%` and some sums multiplied by a factor, and Laplace filters given by roots or with more zeros than poles, correctly. Compile affected models again
 * [Fix] VACASK simulates the HBTs `npn13G2l` and `npn13G2v` of `ihp-sg13g2` from xschem, where it stopped with "Parameter 'el' not found."
+* [Fix] VACASK gives the same currents as ngspice for the antenna diodes (breakdown), MOS symbols with `body=GND` and `lvsres` of both IHP PDKs. The breakdown current did not scale with the area and `GND` was a floating node, both without a message, and `lvsres` stopped the simulation
 * [Fix] `sak-drc.py -m` reports errors on the edge of the top cell, and errors in subcells when the top cell has no shapes of its own, where it reported the layout clean before. Clean layouts with subcells take longer
 * [Fix] `sak-drc.py -f` and `sak-lvs.py -F` refuse more patterns that match the top cell (backward ranges such as `[z-a]`), with which Magic checked an empty cell
 * [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on unknown or misplaced options, an empty `-w` and corrupt gzipped layouts, end the started tools on Ctrl-C, and no longer report an internal error as findings (exit code 1)
