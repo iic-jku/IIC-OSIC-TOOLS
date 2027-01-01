@@ -31,6 +31,7 @@ The command is sak-lvs.py, or sak-lvs.sh as before. In a Python program:
 run() takes the arguments of the command, returns the result and raises sak_common.SakError if there is none.
 """
 
+import glob
 import os
 import re
 import sys
@@ -83,7 +84,10 @@ Usage: {prog} [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <model
           a cell Magic cannot extract (a black box), repeatable. Their subcircuits are emptied in the
           layout netlist and in a copy of the netlist (not in files it includes), and Netgen runs
           with -blackbox. Against a SPICE netlist or a schematic, a cell that is empty in one netlist
-          only fails the run unless -B lists it
+          only fails the run unless -B lists it. A cell without a device, such as a coil, needs an empty
+          subcircuit in the netlist and a pin shape with a label at each terminal in the cell itself. A net
+          that touches it more than one grid step beside the pin shapes fails the run, and so do two such
+          cells that touch or overlap each other. The inside of a black box is not checked
        -D, --diode-models <models>: Magic+Netgen: comma-separated diode <models> that get their longer side as w in both
           netlists, since Magic writes w and l of a diode in the order of its orientation, repeatable
        -N, --netgen-setup <file>: Magic+Netgen: a Tcl <file> that Netgen sources after the PDK setup, for extra setup lines.
@@ -140,6 +144,92 @@ SCHEMATIC_KINDS = {".sch": "xschem", ".spice": "spice", ".spc": "spice", ".cdl":
 SCHEMATIC_VIEWS = (".v", ".sch", ".spice", ".spc", ".cdl")
 
 BLACK_BOX_LIST = "The following subcircuits were treated as black boxes"
+
+# A -B cell without a device, such as a coil, is plain wire for Magic: ext2spice writes no subcircuit for it, and all its pins are one net. So its geometry is
+# cut in two parts, in memory only, and the whole layout is extracted with each of them, so that no contact with the cell gets lost:
+# - "inside" is everything but the metal of the pins. Whatever the layout connects to it touches the cell beside its pins.
+# - "pins" is the rest, as an abstract view, which "ext2spice blackbox on" writes as a subcircuit.
+# A pin is the rectangle of its label, which Magic takes from the drawn pin shape, and one grid step around it, since a wire may end flush with the pin.
+# Magic ties every p tap to the one substrate, which is no wire, so both parts come without taps, and a net of the cell with a tap needs a pin.
+# Two cells that are cut this way must not touch each other, since a contact of one cell's pin with the other one is in neither part, see Lvs._box_overlaps().
+# The findings go line by line to a file, which Lvs._abstract_boxes() reads, with the bounding box of each cell and the size of the grid in um.
+BLACK_BOX_TCL = r"""
+proc sak_black_boxes {part cells found} {
+    set fp [open $found w]
+    foreach cell [cellname list allcells] {
+        if {[string tolower $cell] ni $cells} {continue}
+        # Magic reads a read-only cell (a .mag that is write-protected or locked) as not editable, also after it is made writeable, until it is loaded again
+        load $cell
+        cellname writeable $cell true
+        load $cell
+        foreach use [cellname list childinst $cell] {flatten -nolabels -doinplace $use}
+        select top cell
+        box grow c 1
+        select area labels
+        set pins {}
+        set names {}
+        foreach name [setlabel text] layer [setlabel layer] rect [setlabel box] {
+            if {[catch {port $name exists} port] || !$port} {continue}
+            if {[string tolower $name] in $names} {puts $fp "twice $cell $name"}
+            lappend names [string tolower $name]
+            lassign $rect l b r t
+            lappend pins [list $layer [incr l -1] [incr b -1] [incr r] [incr t]]
+        }
+        if {[llength $pins] == 0} {
+            puts $fp "nopins $cell"
+            continue
+        }
+        select top cell
+        puts $fp "box $cell [box values] [cif scale output]"
+        extract cell sak_tap
+        set ext [open sak_tap.ext r]
+        foreach line [split [read $ext] \n] {
+            if {[regexp {^substrate "([^"]*)" \S+ \S+ \S+ \S+ (\S+)} $line - node type] && $type ne "space" && [string tolower $node] ni $names} {
+                puts $fp "tap $cell $node"
+            }
+        }
+        close $ext
+        file delete sak_tap.ext
+        select top cell
+        box grow c 2
+        lassign [box values] x1 y1 x2 y2
+        foreach layer {psubdiff mvpsubdiff} {catch {erase $layer}}
+        if {$part eq "inside"} {
+            erase labels
+            foreach pin $pins {
+                box values {*}[lrange $pin 1 end]
+                erase [lindex $pin 0]
+            }
+            continue
+        }
+        # erase every field between the lines of all pin edges that is in no pin
+        set xs [list $x1 $x2]
+        set ys [list $y1 $y2]
+        foreach pin $pins {
+            lassign $pin - l b r t
+            lappend xs $l $r
+            lappend ys $b $t
+        }
+        set xs [lsort -integer -unique $xs]
+        set ys [lsort -integer -unique $ys]
+        foreach x1 [lrange $xs 0 end-1] x2 [lrange $xs 1 end] {
+            foreach y1 [lrange $ys 0 end-1] y2 [lrange $ys 1 end] {
+                set keep 0
+                foreach pin $pins {
+                    lassign $pin - l b r t
+                    if {$x1 >= $l && $x2 <= $r && $y1 >= $b && $y2 <= $t} {set keep 1}
+                }
+                if {!$keep} {
+                    box values $x1 $y1 $x2 $y2
+                    erase *
+                }
+            }
+        }
+        property LEFview TRUE
+    }
+    close $fp
+}
+"""
 
 
 # ========================================================================
@@ -374,12 +464,12 @@ def card_model(t: list[str]) -> str:
     return ""
 
 
-def edit_netlist(src: str, dst: str, black_boxes: list[str], diode_models: list[str]) -> tuple[set[str], int, set[str]]:
+def edit_netlist(src: str, dst: str, black_boxes: list[str], diode_models: list[str]) -> tuple[dict[str, int], int, set[str]]:
     """Write the SPICE netlist ``src`` to ``dst`` with the subcircuits of the -B cells emptied to their port lines and the diodes of the -D models with their longer side as w.
 
     Names compare without case, as Netgen reads them. A continuation line joins the last card as Netgen joins it, and a relative .include path becomes absolute,
     so that the copy in the run dir still finds the file (Netgen reads no .lib). Included files are not edited.
-    Returns the emptied cells, the number of swapped diodes and the -D models seen, the names in lower case.
+    Returns the emptied cells with the number of cards they had, the number of swapped diodes and the -D models seen, the names in lower case.
     """
     black = {n.lower() for n in black_boxes}
     diodes = {n.lower() for n in diode_models}
@@ -406,16 +496,17 @@ def edit_netlist(src: str, dst: str, black_boxes: list[str], diode_models: list[
             if not s.startswith("*"):
                 t = s.lstrip()
                 card = len(lines) - 1 if t and t[0] not in "*+" else None
-    out, inside, emptied, swapped, seen = [], False, set(), 0, set()
+    out, inside, emptied, swapped, seen = [], "", {}, 0, set()
     for s in lines:
         t = s.split()
         if t and t[0].lower() == ".subckt":
-            inside = len(t) > 1 and t[1].lower() in black
+            inside = t[1].lower() if len(t) > 1 and t[1].lower() in black else ""
             if inside:
-                emptied.add(t[1].lower())
+                emptied[inside] = 0
         elif t and t[0].lower() == ".ends":
-            inside = False
+            inside = ""
         elif inside:
+            emptied[inside] += bool(t) and t[0][0].isalpha()
             continue
         elif t and t[0].lower() == ".include":
             s = absolute_include(s)
@@ -562,6 +653,10 @@ class Lvs:
         self.reports: list[str] = []
         # findings of this command that the reports do not show, for the --json result
         self.notes: list[str] = []
+        # what is wrong with a black box, which Netgen cannot see
+        self.box_errors: list[str] = []
+        # the -B cells that are abstract views in the layout netlist, in lower case
+        self.abstract: set[str] = set()
 
     def run(self) -> Result:
         """Run the engines, clean means that all of them match."""
@@ -675,8 +770,11 @@ class Lvs:
     # Magic+Netgen
     # ------------
 
-    def _extract_script(self, marker: str, netlist: str) -> list[str]:
-        """The Tcl script that extracts the layout netlist, based on snippets from https://github.com/efabless/utilities/tree/main/LVS."""
+    def _extract_script(self, marker: str, netlist: str, abstract: tuple[str, ...] = (), part: str = "", found: str = "") -> list[str]:
+        """The Tcl script that extracts the layout netlist, based on snippets from https://github.com/efabless/utilities/tree/main/LVS.
+
+        Of the cells of ``abstract`` only the ``part`` "inside" or "pins" is left (BLACK_BOX_TCL), and the file ``found`` gets what is wrong with them.
+        """
         opts = self.set
         verilog = opts.schematic_kind == "verilog"
         script = ["crashbackups stop", "drc off"]
@@ -686,6 +784,10 @@ class Lvs:
             # -F: Magic sets the device types of a cell when it reads the cell, so a cell that takes an implant or well from its parent or a neighbour extracts wrong.
             # The flatten below comes after the read and does not help, gds flatglob reads the cell flat into its parents.
             script += tcl_read_gds(self.layout, self.top, marker, opts.flat_cells)
+        if abstract:
+            # the names compare without case, as Netgen reads the netlist. "units internal" makes the box and label coordinates of the script the same.
+            names = " ".join(f"{{{cell.lower()}}}" for cell in abstract)
+            script += ["expand all", "units internal", BLACK_BOX_TCL.strip("\n"), f"sak_black_boxes {part} {{{names}}} {{{found}}}", f"load {self.top}"]
         script.append("select top cell")
         # Note 1: The layout is flattened to avoid Magic extracting a device that is nested in a subcircuit of the same name, which breaks Netgen pin matching (e.g. an outer `sg13_<dev>` cell containing an inner `<dev>` subcell that collides with the extracted device `<dev>`).
         # See netgen issue #106: https://github.com/RTimothyEdwards/netgen/issues/106
@@ -698,14 +800,140 @@ class Lvs:
         if opts.hier:
             # labels that repeat on separate nets of a cell get unique names, except the ports of the top cell (several pads of one supply), as LibreLane's MAGIC_EXT_UNIQUE does
             script.append("extract unique notopports")
-        script += ["extract all", "ext2spice lvs"]
+        script.append("extract all")
+        if abstract:
+            # an error ends the script, so this line is missing if the extraction did not get here
+            script.append(f"set fp [open {{{found}}} a]; puts $fp done; close $fp")
+        if part == "inside":
+            return script + ["quit -noprompt"]
+        script.append("ext2spice lvs")
         if opts.hier:
             # the top cell as a .subckt also when it has no ports (a fill wrapper). Otherwise ext2spice writes it as bare top-level statements, and Netgen names it after a cell inside it.
             script.append("ext2spice subcircuit top on")
         if verilog:
             # the standard cells are not instantiated in the (powered) .v file
             script.append("ext2spice subcircuit descend off")
+        if abstract:
+            script.append("ext2spice blackbox on")
         return script + [f"ext2spice -p {self.magic_dir} -o {netlist}", "quit -noprompt"]
+
+    def _abstract_boxes(self, script: str, marker: str, layout_netlist: str) -> None:
+        """Extract the layout again with the -B cells that are missing in the layout netlist as abstract views, if the layout has them.
+
+        Magic leaves out a cell without a device, such as a coil. Cells that are in the layout netlist stay as they are, so a run with such cells only does not change.
+        What is wrong with a black box goes to self.box_errors.
+        """
+        there = {name.lower() for name in re.findall(r"^\.subckt[ \t]+(\S+)", read_text(layout_netlist), flags=re.M | re.I)}
+        # a cell that Magic extracts as one device is in no .subckt either
+        there |= {os.path.basename(ext)[:-4].lower() for ext in glob.glob(f"{glob.escape(self.magic_dir)}/*.ext") if re.search(r"^(device|fet) ", read_text(ext), flags=re.M)}
+        missing = tuple(cell for cell in self.set.black_boxes if cell.lower() not in there and not re.search(r"[{}\\]", cell))
+        if not missing:
+            return
+        found = f"{self.magic_dir}/ext_{self.base}.blackbox"
+        first = f"{layout_netlist}.first"
+        os.replace(layout_netlist, first)
+        lines = []
+        for part in ("inside", "pins"):
+            write_lines(script, self._extract_script(marker, layout_netlist, missing, part, found))
+            remove_matching(self.magic_dir, "*.ext")
+            remove(found)
+            self.jobs.run(magic_command(script), cwd=self.magic_dir)
+            part_lines = read_text(found).splitlines() if os.path.isfile(found) else []
+            if "done" not in part_lines or not os.path.isfile(f"{self.magic_dir}/{self.top}.ext") or (part == "pins" and not os.path.isfile(layout_netlist)):
+                error(ERR_NO_RESULT, f"-B: Magic cannot make <{','.join(missing)}> an abstract view!")
+            boxes = {line.split()[1]: [float(value) for value in line.split()[2:]] for line in part_lines if line.startswith("box ")}
+            lines += part_lines + self._box_contacts(set(boxes))
+            if part == "inside":
+                lines += self._box_overlaps(boxes)
+        if not self.debug.on:
+            remove(found)
+        for line in sorted(set(lines)):
+            what, _, text = line.partition(" ")
+            cell, _, rest = text.partition(" ")
+            if what == "box":
+                self.abstract.add(cell.lower())
+                print(f"[INFO] -B: <{cell}> has no subcircuit in the layout netlist, extracted as abstract view.")
+            elif what == "nopins":
+                print(f"[WARNING] -B: <{cell}> has no subcircuit in the layout netlist and no pins. A black box needs a pin shape with a label at each terminal, in the cell itself.")
+            elif what == "twice":
+                self.box_errors.append(f"the black box {cell} has the pin {rest} more than once, each terminal needs one pin shape with a name of its own")
+            elif what == "tap":
+                self.box_errors.append(f"the black box {cell} ties the substrate inside (net {rest}), which needs a pin")
+            elif what == "joined":
+                self.box_errors.append(f"the pins {rest.replace(' ', ' and ')} of the black box {cell} touch each other")
+            elif what == "contact":
+                self.box_errors.append(f"a net touches a black box beside its pin shapes: {text}")
+            elif what == "overlap":
+                self.box_errors.append(f"black boxes touch or overlap, this is not supported, keep a space between them: {text}")
+        if self.abstract:
+            remove(first)
+        else:
+            # nothing to compare by pins, so the netlist of the first run stays
+            os.replace(first, layout_netlist)
+
+    def _box_contacts(self, boxes: set[str]) -> list[str]:
+        """What touches the cells ``boxes`` beside their pins, and the pins of them that touch each other, from the .ext files of the last extraction.
+
+        Their "merge" lines hold every contact between a cell and its child cells as <instance>/<node>.
+        """
+        text = {os.path.basename(ext)[:-4]: read_text(ext) for ext in glob.glob(f"{glob.escape(self.magic_dir)}/*.ext")}
+        uses, allowed, found = {}, set(), []
+        for cell, ext in text.items():
+            uses |= {(cell, use): os.path.basename(child.strip('"')) for child, use in re.findall(r"^use (\S+) ([^\s\[]+)", ext, flags=re.M)}
+            if cell in boxes:
+                ports = set(re.findall(r'^port "([^"]*)"', ext, flags=re.M))
+                found += [f"joined {cell} {a} {b}" for a, b in re.findall(r'^equiv "([^"]*)" "([^"]*)"', ext, flags=re.M) if {a, b} <= ports]
+                # Magic adds a substrate node of the type space to every cell
+                allowed |= {(cell, node) for node in ports | set(re.findall(r'^(?:node|substrate) "([^"]*)" \S+ \S+ \S+ \S+ space ', ext, flags=re.M))}
+        for top, ext in text.items():
+            for pair in re.findall(r'^merge "([^"]*)" "([^"]*)"', ext, flags=re.M):
+                for name, other in (pair, pair[::-1]):
+                    cell, path = top, name.split("/")
+                    while len(path) > 1 and cell not in boxes and (cell, path[0].split("[")[0]) in uses:
+                        cell = uses[cell, path.pop(0).split("[")[0]]
+                    if cell in boxes and (cell, "/".join(path)) not in allowed:
+                        found.append(f"contact {name} with {other} in {top}")
+        return found
+
+    def _box_overlaps(self, boxes: dict[str, list[float]]) -> list[str]:
+        """The pairs of instances of the cells ``boxes`` whose bounding boxes touch or overlap, at any level below the top cell, from the "use" lines of the .ext files."""
+        uses = {os.path.basename(ext)[:-4]: re.findall(r"^use (\S+) (\S+)((?: -?\d+){6})", read_text(ext), flags=re.M) for ext in glob.glob(f"{glob.escape(self.magic_dir)}/*.ext")}
+        holds: dict[str, bool] = {}
+        placed = []
+
+        def with_box(cell: str) -> bool:
+            if cell not in holds:
+                holds[cell] = cell in boxes or any([with_box(os.path.basename(use[0].strip('"'))) for use in uses.get(cell, [])])
+            return holds[cell]
+
+        def place(cell: str, path: str, a: int, b: int, c: int, d: int, e: int, f: int) -> None:
+            # a point x, y of the cell is at a*x + b*y + c, d*x + e*y + f in the top cell
+            if cell in boxes:
+                x1, y1, x2, y2, grid = boxes[cell]
+                xs, ys = sorted((a * x1 + b * y1 + c, a * x2 + b * y2 + c)), sorted((d * x1 + e * y1 + f, d * x2 + e * y2 + f))
+                placed.append((xs[0] * grid, xs[1] * grid, ys[0] * grid, ys[1] * grid, path))
+                return
+            for child, name, numbers in uses.get(cell, []):
+                child = os.path.basename(child.strip('"'))
+                if not with_box(child):
+                    continue
+                ua, ub, uc, ud, ue, uf = (int(n) for n in numbers.split())
+                # an array is name[first:last:pitch][first:last:pitch] for x and y, the pitch in the coordinates of the child
+                (x_from, x_to, dx), (y_from, y_to, dy) = [tuple(int(n) for n in m) for m in re.findall(r"\[(-?\d+):(-?\d+):(-?\d+)\]", name)] or [(0, 0, 0), (0, 0, 0)]
+                name, _, array = name.partition("[")
+                for i in range(abs(x_to - x_from) + 1):
+                    for j in range(abs(y_to - y_from) + 1):
+                        x, y = ua * i * dx + ub * j * dy + uc, ud * i * dx + ue * j * dy + uf
+                        place(child, f"{path}{name}{f'[{i},{j}]' if array else ''}" + ("" if child in boxes else "/"),
+                              a * ua + b * ud, a * ub + b * ue, a * x + b * y + c, d * ua + e * ud, d * ub + e * ue, d * x + e * y + f)
+
+        place(self.top, "", 1, 0, 0, 0, 1, 0)
+        found, near = [], []
+        for box in sorted(placed):
+            near = [other for other in near if other[1] >= box[0]]
+            found += [f"overlap {other[4]} and {box[4]} at x={box[0]:.3f} y={max(other[2], box[2]):.3f} um" for other in near if other[2] <= box[3] and box[2] <= other[3]]
+            near.append(box)
+        return found
 
     def _edit_netlists(self, layout_netlist: str, netlist: str) -> str:
         """-B and -D: edit the layout netlist in place and the netlist into a copy in the run dir, so that the given file stays as it is. Returns the copy."""
@@ -722,6 +950,9 @@ class Lvs:
                 error(ERR_NO_PARAM, f"-B: <{cell}> is a subcircuit of neither netlist!")
             if not in_lay:
                 print(f"[WARNING] -B: <{cell}> is no subcircuit of the layout netlist, so it is emptied in the netlist only.")
+            elif cell.lower() in self.abstract and sch_boxes.get(cell.lower()):
+                # the devices are missing in the layout, which is no matter of the inside of a black box
+                self.box_errors.append(f"the netlist has {sch_boxes[cell.lower()]} devices in {cell} and the layout has none")
             if not in_sch:
                 print(f"[WARNING] -B: <{cell}> is no subcircuit of the netlist file, so it is emptied in the layout netlist only. -B does not edit included files, a black box from one needs its subcircuit in the netlist file.")
         for model in models:
@@ -729,6 +960,7 @@ class Lvs:
                 print(f"[WARNING] -D: no diode of the model <{model}> in either netlist.")
         if boxes:
             print(f"[INFO] Netgen compares <{','.join(boxes)}> by their pins only (-B).")
+            print("[WARNING] -B: the inside of a black box is not checked, neither its devices nor its wires.")
         if models:
             print(f"[INFO] Diodes of <{','.join(models)}> that get their longer side as w (-D): {lay_swapped} in the layout netlist, {sch_swapped} in the netlist.")
         return copy
@@ -777,6 +1009,8 @@ class Lvs:
         if not os.path.isfile(layout_netlist):
             error(ERR_NO_RESULT, "No layout netlist produced!")
 
+        if opts.black_boxes:
+            self._abstract_boxes(script, marker, layout_netlist)
         if opts.black_boxes or opts.diode_models:
             netlist = self._edit_netlists(layout_netlist, netlist)
         setup = self._netgen_setup()
@@ -822,6 +1056,10 @@ class Lvs:
             for line in stubs:
                 print(f"[INFO]  {line}")
             print("[INFO] A cell meant as a black box needs -B and its subcircuit in the netlist file itself, since -B does not edit included files.")
+        for text in self.box_errors:
+            match = False
+            self.notes.append(text)
+            print(f"[ERROR] -B: {text}!")
         # Netgen only warns in its log when a setup file has an error, and then compares with what it read up to there
         if extra and "errors reading the setup file" in log_text:
             match = False

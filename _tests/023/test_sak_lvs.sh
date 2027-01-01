@@ -157,6 +157,65 @@ lvs_schematic() {
     check "$label: -k schematic with NMOS width doubled" 1 "$SAK" -k -s "$ws/wide/inv.sch" -l "$D/inv.gds" -c inv -w "$ws/wide"
 }
 
+# -B with a cell without a device, a coil, which is plain wire for Magic: sak-lvs.sh extracts it as an abstract view. coil.gds holds one top cell per case
+# next to the inverter <cell>, see make_layouts.py.
+coil_netlist() { # <top cell> <ports> <instance cards> <black box> <its pins>
+    { cat "$D/$CELL.spice"; printf '.subckt %s A Y VDD VSS %s\nXinv %s %s\n%b\n.ends\n.subckt %s %s\n.ends\n' \
+        "$1" "$2" "$(sed -n 's/^\.subckt [^ ]* //p' "$D/$CELL.spice")" "$CELL" "$3" "$4" "$5"; } > "$W/coil/$1.spice"
+}
+coil_case() { # <tag> <expected exit code> <top cell> <black box> <text of the case>
+    check "$1: -m -H -B $5" "$2" "$SAK" -m -H -B "$4" -s "$W/coil/$3.spice" -l "$D/coil.gds" -c "$3" -w "$W/coil"
+}
+coil_error() { # <tag> <top cell> <black box> <text of the case> <text of the finding>
+    check "$1: -m -H -B fails $4" 0 bash -c "'$SAK' -m -H -B $3 -s '$W/coil/$2.spice' -l '$D/coil.gds' -c $2 -w '$W/coil' > '$W/coil/$2.log' 2>&1; [ \$? -eq 1 ] && grep -q '$5' '$W/coil/$2.log'"
+}
+coil_touch() { # <tag> <top cell> <black box> <text of the case>
+    coil_error "$1" "$2" "$3" "$4" "touches a black box beside its pin shapes"
+}
+lvs_coil() { # <tag>
+    mkdir -p "$W/coil"
+    for c in ok swap none open touch wrong; do coil_netlist "coil_$c" "P N" "X1 P N coil" coil "LA LB"; done
+    coil_case "$1" 0 coil_ok coil "a coil"
+    check "$1: -B warns that the inside is not checked" 0 bash -c "'$SAK' -m -H -B coil -s '$W/coil/coil_ok.spice' -l '$D/coil.gds' -c coil_ok -w '$W/coil/warn' | grep -q 'inside of a black box is not checked'"
+    check "$1: -m -H fails the coil without -B"   1 "$SAK" -m -H -s "$W/coil/coil_ok.spice" -l "$D/coil.gds" -c coil_ok -w "$W/coil/no_b"
+    coil_case "$1" 1 coil_swap coil "fails a coil with swapped leads"
+    coil_case "$1" 1 coil_none coil "fails a missing coil"
+    coil_case "$1" 1 coil_open coil "fails an open lead"
+    coil_case "$1" 1 coil_wrong coil "fails another cell in place of the coil"
+    # Netgen finds no difference in these, since the contact is beside the pin shapes of the coil
+    coil_touch "$1" coil_touch coil "a wire on the winding"
+    coil_netlist coil_strap "P N" "X1 P N coil" coil "LA LB"
+    coil_touch "$1" coil_strap coil "a wire from a lead to the winding"
+    for c in ok corner far; do coil_netlist "coil_u_$c" "P N" "X1 P N coil_u" coil_u "LA LB"; done
+    coil_case "$1" 0 coil_u_ok coil_u "a coil with one rectangle per side"
+    coil_touch "$1" coil_u_corner coil_u "a wire along the first side to its corner"
+    coil_touch "$1" coil_u_far coil_u "a wire along the first side to the next one"
+    coil_netlist coil_twice "P N" "X1 P N coil_la2" coil_la2 "LA LB"
+    coil_error "$1" coil_twice coil_la2 "a pin that is twice in the coil" "has the pin LA more than once"
+    # the same layout with the black box named like its cell: the pin labels inside coil_lab are swapped
+    coil_netlist coil_wrong "P N" "X1 P N coil_lab" coil_lab "LA LB"
+    coil_case "$1" 1 coil_wrong coil_lab "fails swapped pin labels in the coil cell"
+    coil_netlist coil_wrong "P N" "X1 N P coil_lab" coil_lab "LA LB"
+    coil_case "$1" 0 coil_wrong coil_lab "the same with swapped nets in the netlist"
+    coil_netlist coil_child "P N" "X1 P N coil_sub\n.ends\n.subckt coil_sub P N\nX1 P N coil" coil "LA LB"
+    coil_case "$1" 0 coil_child coil "a coil in a child cell"
+    coil_netlist coil_tapped "P N T" "X1 P N T coil_tap" coil_tap "LA LB LC"
+    coil_case "$1" 0 coil_tapped coil_tap "a coil with a centre tap"
+    coil_netlist coil_tapped "P N T" "X1 P T N coil_tap" coil_tap "LA LB LC"
+    coil_case "$1" 1 coil_tapped coil_tap "fails a centre tap swapped with a lead"
+    for c in two two_swap; do coil_netlist "coil_$c" "P N M" "X1 P N coil\nX2 P M coil" coil "LA LB"; done
+    coil_case "$1" 0 coil_two coil "two coils"
+    coil_case "$1" 1 coil_two_swap coil "fails swapped leads of the second coil"
+    # two coils next to each other have to keep a space, since a contact between them is no contact beside the pin shapes of both
+    for c in apart edge over deep array levels; do coil_netlist "coil_pair_$c" "P N Q R" "X1 P N coil_u\nX2 Q R coil_u" coil_u "LA LB"; done
+    coil_netlist coil_pair_levels "P N Q R" "X1 P N coil_u\nX2 Q R coil_up2\n.ends\n.subckt coil_up2 P N\nX1 P N coil_up1\n.ends\n.subckt coil_up1 P N\nX1 P N coil_u" coil_u "LA LB"
+    coil_case "$1" 0 coil_pair_apart coil_u "two coils with a space between them"
+    for c in edge over deep array levels; do coil_error "$1" "coil_pair_$c" coil_u "two coils that touch ($c)" "black boxes touch or overlap"; done
+    # a device that is missing in the layout is not the inside of a black box
+    { sed '/^\.subckt coil /,$d' "$W/coil/coil_ok.spice"; printf '.subckt coil LA LB\nR1 LA LB 1\n.ends\n'; } > "$W/coil/coil_r.spice"
+    check "$1: -m -H -B fails a coil with a device in the netlist only" 1 "$SAK" -m -H -B coil -s "$W/coil/coil_r.spice" -l "$D/coil.gds" -c coil_ok -w "$W/coil/r"
+}
+
 # ============================================================================
 # ihp-sg13g2: full matrix incl. the guard checks
 # ============================================================================
@@ -349,6 +408,7 @@ mutate bbpins "$W6/invchain_bb.spice" "$W6/invchain_bb_pins.spice" 's/^Xi1 Y n1 
 # a black box is compared by its pin names, so a pin renamed in one netlist fails
 mutate bbren "$W6/invchain_bb.spice" "$W6/invchain_bb_ren.spice" 's/^\(\.subckt sg13g2_inv_1 .*\) A /\1 IN /' &&
     check "ihp: -m -H -B fails a renamed pin of a black box" 1 "$SAK" -m -H -B sg13g2_inv_1 -s "$W6/invchain_bb_ren.spice" -l "$D/invchain.gds" -c invchain -w "$W6/bb_ren"
+lvs_coil "ihp"
 # -D: Magic writes w and l of a diode in the order of its orientation. In the antenna cell turned by 90 degrees it writes them for
 # dpantenna the other way round than the library netlist, and -D gives both netlists the longer side as w.
 mutate rename "$D/sg13g2_antennanp.spice" "$W6/antennanp_r90.spice" 's/^\.subckt sg13g2_antennanp /.subckt antennanp_r90 /' && {
@@ -513,6 +573,8 @@ lvs_error_classes "cmos5l" "w port"
 mutate mm_ok "$SPICE" "$W/classes/mm_ok.spice" '/^X/s/$/ mm_ok=1/' &&
     check "cmos5l: -m SPICE with mm_ok=1"  0 "$SAK" -m -s "$W/classes/mm_ok.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W/classes"
 lvs_schematic "cmos5l" 's/^w=0.74u$/w=1.48u/'
+
+lvs_coil "cmos5l"
 
 # cap_cmomf: Magic extracts the cell of a MoM capacitor from its "device" property, so the flat mode has to keep that cell.
 # mom holds it in the top cell, momh two levels down in mommid.
