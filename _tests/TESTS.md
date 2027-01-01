@@ -37,7 +37,7 @@ IIC_TEST_RUNDIR=/mnt/scratch/osic-tests ./run_integration_tests.sh hpretl/iic-os
 
 All tests run concurrently in a GNU parallel pool (one job per core). Since parallel starts the jobs in input order, the wall clock of a run is set by the longest test that starts last, so `run_integration_tests.sh` starts the longest test first. The runtimes are in `runtimes.tsv`, a test without a row counts 60 s. A stale row only costs wall clock, it never breaks a run. The runner prints the runtime of every test over 60 s at the end, use the amd64 nightly to update the table.
 
-The third column of `runtimes.tsv` splits a long test into several jobs. Each job gets `IIC_TEST_PART=<i>of<n>`, runs its share of the cells and has its own log (`<NNN>_<test>+<i>of<n>.log`) and run dir (`<NNN>_<i>of<n>/`). Without `IIC_TEST_PART`, such a test runs all cells. The tests 026, 031, 047 and 048 support it.
+The third column of `runtimes.tsv` splits a long test into several jobs. Each job gets `IIC_TEST_PART=<i>of<n>`, runs its share of the cells and has its own log (`<NNN>_<test>+<i>of<n>.log`) and run dir (`<NNN>_<i>of<n>/`). Without `IIC_TEST_PART`, such a test runs all cells. The tests 026, 031, 047 and 048 support it. The column can also give the seconds of each part (`500+4000`), for parts of different length. The tests 020, 028 and 032 have two such parts: the macros, and the chip with its checks, which takes the committed macros of the cloned repository.
 
 `IIC_TEST_SHARD=<i>/<n>` runs only the i-th of n shards of the suite, so one run can be split over several machines:
 
