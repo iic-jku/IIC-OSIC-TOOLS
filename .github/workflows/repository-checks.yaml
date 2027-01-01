@@ -4,7 +4,7 @@
 #
 # Checks of the scripts that need no image, see _tests/check_repo.sh.
 
-name: checks
+name: "Repository checks"
 
 on:
   pull_request:
@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  check-repo:
+    name: scripts and test list
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
