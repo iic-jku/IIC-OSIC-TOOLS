@@ -17,6 +17,6 @@ ARG PRJPEPPERCORN_REPO_COMMIT="c9fbd13c7d671a41285d2cc176842a601611ea3e"
 # Installed from PyPI (package apycula), the git repo lacks the chip databases
 ARG APICULA_REPO_COMMIT="0.36"
 ARG NEXTPNR_REPO_URL="https://github.com/YosysHQ/nextpnr.git"
-ARG NEXTPNR_REPO_COMMIT="feff2bbadb3c9431d18a80d30fa7ca4f655141e7"
+ARG NEXTPNR_REPO_COMMIT="4f840b1d7d5fddc0f15aebb8126e65423e70dfd6"
 RUN --mount=type=bind,source=images/fpga-tools,target=/images/fpga-tools \
     bash /images/fpga-tools/scripts/install.sh

@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS mom25d
 ARG MOM25D_REPO_URL="https://github.com/erdarnel/mom25d.git"
-ARG MOM25D_REPO_COMMIT="5a7102e5bc65e39908758103c0d801feb7f1c35e"
+ARG MOM25D_REPO_COMMIT="f08d488fc83137f717de6e72ab4da3218d9c0ce7"
 ARG MOM25D_NAME="mom25d"
 RUN --mount=type=bind,source=images/mom25d,target=/images/mom25d \
     bash /images/mom25d/scripts/install.sh
