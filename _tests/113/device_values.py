@@ -4,7 +4,7 @@
 #
 # Simulate every device of the active IHP PDK in ngspice, Xyce and VACASK and compare one current or capacitance per device with its reference.
 #
-# The references are results of the PDK models themselves (iic-jku/IHP-Open-PDK e5c53db7, ngspice 47), not measurements.
+# The references are results of the PDK models themselves (iic-jku/IHP-Open-PDK d78910f2, ngspice 47), not measurements.
 # They only detect a change of a model, a simulator or a compiled Verilog-A file. They do not show that a model is right.
 
 import math
@@ -57,8 +57,8 @@ def no_xyce_model(subcircuit):
 
 
 def xyce_resistor(value, multiplier, more=""):
-    # wrong width and a fixed mismatch offset, and m has no effect
-    return {"xyce": Known(f"{ISSUE}101 findings 3 and 28, {IHP_ISSUE}1238{more}", value, multiplier)}
+    # wrong width, and m has no effect
+    return {"xyce": Known(f"{ISSUE}101 finding 28, {IHP_ISSUE}1238{more}", value, multiplier)}
 
 
 FIRST_WIDTH = f", {ISSUE}101 finding 34 (contact resistance of the resistor before it)"
@@ -66,11 +66,6 @@ FIRST_WIDTH = f", {ISSUE}101 finding 34 (contact resistance of the resistor befo
 
 def xyce_antenna(value):
     return {"xyce": Known(f"{ISSUE}68, xyce/models/diodes.lib is older than the ngspice file", value)}
-
-
-def hbt_multiplier():
-    # The VACASK model is converted from the ngspice one and has the same defect.
-    return {simulator: Known(IHP_ISSUE + "1454", multiplier=0.25) for simulator in ("ngspice", "vacask")}
 
 
 # The devices that both PDKs have. CMOS5L links to the SG13G2 models or has a copy, so the references are the same.
@@ -90,12 +85,12 @@ DEVICES = [
     Device("lv_nmos_drain", "MOSlv mos_tt", "a 0 0 0 sg13_lv_nmos w=10u l=0.13u ng=10 as=10p ad=10p ps=20u pd=20u", "C", 1.2, 1.11171e-14,
            known={"xyce": Known(ISSUE + "101 finding 2", 4.44311e-15)}),
     # Resistors. Each has its own netlist, because Xyce takes the contact resistance of the first width for all resistors of a type.
-    Device("rsil", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, known=xyce_resistor(1.17061e-3, 0.2502)),
-    Device("rppd", "RES res_typ", "a 0 0 rppd w=0.5u l=5u b=0", "I", 0.1, 3.69117e-5, known=xyce_resistor(3.72014e-5, 0.2504)),
-    Device("rhigh", "RES res_typ", "a 0 0 rhigh w=0.5u l=5u b=0", "I", 0.1, 6.62137e-6, known=xyce_resistor(5.90818e-6, 0.2531)),
+    Device("rsil", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, known=xyce_resistor(1.17223e-3, 0.25)),
+    Device("rppd", "RES res_typ", "a 0 0 rppd w=0.5u l=5u b=0", "I", 0.1, 3.69117e-5, known=xyce_resistor(3.73265e-5, 0.25)),
+    Device("rhigh", "RES res_typ", "a 0 0 rhigh w=0.5u l=5u b=0", "I", 0.1, 6.62137e-6, known=xyce_resistor(6.05676e-6, 0.25)),
     # The same defect on purpose: a narrow rsil after a wide one, and a wide one after a narrow one. Their order must not matter.
-    Device("rsil_after_wide", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, before="g 0 0 rsil w=5u l=5u", known=xyce_resistor(1.44455e-3, 0.2502, FIRST_WIDTH)),
-    Device("rsil_after_narrow", "RES res_typ", "a 0 0 rsil w=5u l=5u", "I", 0.1, 1.13817e-2, before="g 0 0 rsil w=0.5u l=5u", known=xyce_resistor(4.00178e-3, 0.2506, FIRST_WIDTH)),
+    Device("rsil_after_wide", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, before="g 0 0 rsil w=5u l=5u", known=xyce_resistor(1.44702e-3, 0.25, FIRST_WIDTH)),
+    Device("rsil_after_narrow", "RES res_typ", "a 0 0 rsil w=5u l=5u", "I", 0.1, 1.13817e-2, before="g 0 0 rsil w=0.5u l=5u", known=xyce_resistor(4.00447e-3, 0.25, FIRST_WIDTH)),
     Device("pnpMPA", "PNP", "0 0 a pnpMPA a=2p p=6u", "I", 0.7, 2.40068e-7),
     Device("dantenna", "DIO dio_tt", "0 a dantenna w=1u l=1u", "C", 1.0, 8.00780e-16, known=xyce_antenna(8.28880e-16), vacask_m=False),
     Device("dpantenna", "DIO dio_tt", "a 0 dpantenna w=1u l=1u", "C", -1.0, 7.48617e-16, known=xyce_antenna(7.40917e-16), vacask_m=False),
@@ -103,7 +98,7 @@ DEVICES = [
     Device("moscap_n", "MOSCAP moscap_tt, MOSlv mos_tt", "a 0 sg13_moscap_n w=10u l=10u", "C", 1.2, 1.26717e-12),
     Device("moscap_p", "MOSCAP moscap_tt, MOSlv mos_tt", "a 0 sg13_moscap_p w=10u l=10u", "C", -1.2, 1.22201e-12),
     Device("svaricap", "MOShv mos_tt", "a 0 a 0 sg13_hv_svaricap w=3.74u l=0.3u Nx=1", "C", 1.0, 1.24142e-14,
-           known={"ngspice": Known(ISSUE + "100 finding 5", multiplier=0.2501), **no_xyce_model("sg13_hv_svaricap")}, vacask_m=False),
+           known=no_xyce_model("sg13_hv_svaricap")),
     Device("cap_cmomi", "CAP cap_typ", "a 0 cap_cmomi w=5u l=5u mmin=1 mmax=4", "C", 0.0, 2.11123e-14, known=no_xyce_model("cap_cmomi")),
     # One metal layer. The model gives it the capacitance of two layers, and the right value is open.
     Device("cap_cmomi_one_layer", "CAP cap_typ", "a 0 cap_cmomi w=5u l=5u mmin=1 mmax=1", "C", 0.0, None,
@@ -113,9 +108,9 @@ DEVICES = [
 
 SG13G2_DEVICES = [
     Device("cap_cmim", "CAP cap_typ", "a 0 cap_cmim w=7u l=7u", "C", 0.0, 7.46200e-14),
-    Device("npn13G2", "HBT hbt_typ", "a g 0 0 npn13G2 Nx=1", "I", 1.2, 5.92157e-4, gate=0.85, known=hbt_multiplier()),
-    Device("npn13G2l", "HBT hbt_typ", "a g 0 0 npn13G2l Nx=1 El=1.0", "I", 1.2, 6.64336e-4, gate=0.85, known=hbt_multiplier()),
-    Device("npn13G2v", "HBT hbt_typ", "a g 0 0 npn13G2v Nx=1 El=1.0", "I", 1.2, 6.88598e-4, gate=0.85, known=hbt_multiplier()),
+    Device("npn13G2", "HBT hbt_typ", "a g 0 0 npn13G2 Nx=1", "I", 1.2, 5.92157e-4, gate=0.85),
+    Device("npn13G2l", "HBT hbt_typ", "a g 0 0 npn13G2l Nx=1 El=1.0", "I", 1.2, 6.64336e-4, gate=0.85),
+    Device("npn13G2v", "HBT hbt_typ", "a g 0 0 npn13G2v Nx=1 El=1.0", "I", 1.2, 6.88598e-4, gate=0.85),
 ]
 
 PDK_ROOT = os.environ["PDK_ROOT"]

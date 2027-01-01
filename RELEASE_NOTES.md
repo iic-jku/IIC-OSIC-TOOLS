@@ -34,6 +34,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, also from the Command Line
 * [Update] Magic and Netgen support the MoM capacitors `cap_cmomi` and `cap_cmomf` in both IHP PDKs, drawn in Magic or placed as KLayout PCells
 * [Update] KLayout DRC of `ihp-sg13cmos5l` runs about twice as fast on a filled chip
+* [Update] the `ngspice` corner files of both IHP PDKs have sections `*_stat_mismatch` for MOS, MOS capacitors, HBTs and capacitors, which vary process and mismatch in one run
 * [Update] KLayout DRC of `ics55` runs in parallel processes (`sak-drc.py -j`, LibreLane and OpenROAD-flow-scripts)
 * [Update] LibreLane with `ics55` runs OpenRCX, the post-route STA and the IR drop report. To use them in an existing design, remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps`
 * [Update] `ics55`: cells of several threshold voltages can be used in one Verilog simulation
@@ -41,6 +42,9 @@ This document summarizes the most important changes of the individual releases o
 * [Update] A command given to the container runs without `--skip`
 * [Update] various tool and Python package version bumps
 * [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] KLayout LVS of both IHP PDKs compares `m` of the MOS capacitors, the varactor and the inductors, and stops when this `m` is not a positive whole number. In `ihp-sg13g2` it also extracts poly resistors inside an `isolbox`, so a schematic without them no longer matches
+* [Changing] `m` has an effect in `ngspice` on the HBTs, `sg13_hv_svaricap` and `isolbox` of the IHP PDKs, and the mismatch of their MOS transistors falls with 1/sqrt(`m`), as for devices in parallel
+* [Changing] Magic connects the emitter of `npn13G2` in `ihp-sg13g2`, adds no body capacitance to its poly resistors, whose models contain it, and extracts antenna diodes under `ThickGateOx` in both IHP PDKs, so netlists with these devices change
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change
@@ -67,6 +71,8 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
+* [Fix] KLayout LVS of both IHP PDKs passes a schematic with the `sub!` symbol in the strict port check, a flat varactor in any orientation, and a MoM capacitor with a pin of the parent cell on its port
+* [Fix] Monte Carlo runs of both IHP PDKs in Xyce no longer stop or give each device its own process variation, and `isolbox` of `ihp-sg13g2` no longer gives a wrong operating point in `ngspice`
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
