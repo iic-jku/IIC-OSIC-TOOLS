@@ -35,39 +35,41 @@ IIC_TEST_RUNDIR=/mnt/scratch/osic-tests ./run_integration_tests.sh hpretl/iic-os
 
 ## Scheduling
 
-All tests run concurrently in a GNU parallel pool (one job per core). Since parallel starts the jobs in input order, the wall clock of a run is set by the longest test that starts last, so `run_integration_tests.sh` feeds the known long runners first via its `SLOW_TESTS` list. Keep that list roughly ordered by runtime; entries that are stale only cost wall clock, they never break a run.
+All tests run concurrently in a GNU parallel pool (one job per core). Since parallel starts the jobs in input order, the wall clock of a run is set by the longest test that starts last, so `run_integration_tests.sh` starts the longest test first. The runtimes are in `runtimes.tsv`, a test without a row counts 60 s. A stale row only costs wall clock, it never breaks a run. The runner prints the runtime of every test over 60 s at the end, use the amd64 nightly to update the table.
 
-`IIC_TEST_SHARD=<i>/<n>` runs only the i-th of n parts of the suite, so one run can be split over several machines:
+The third column of `runtimes.tsv` splits a long test into several jobs. Each job gets `IIC_TEST_PART=<i>of<n>`, runs its share of the cells and has its own log (`<NNN>_<test>+<i>of<n>.log`) and run dir (`<NNN>_<i>of<n>/`). Without `IIC_TEST_PART`, such a test runs all cells. The tests 026, 031, 047 and 048 support it.
+
+`IIC_TEST_SHARD=<i>/<n>` runs only the i-th of n shards of the suite, so one run can be split over several machines:
 
 ```bash
 IIC_TEST_SHARD=1/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the first machine
 IIC_TEST_SHARD=2/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the second machine
 ```
 
-The tests are dealt out in turns from the ordered list, so every test is in exactly one part, also a new one that is not in `SLOW_TESTS`, and the long runners are spread over the parts. The nightly uses two parts per architecture.
+Each test goes, longest first, to the shard with the least work so far, so every test is in exactly one shard, also a new one without a row in `runtimes.tsv`. `IIC_TEST_LIST=1` prints the jobs of a shard without running them. The nightly uses two shards per architecture.
 
 Test 021 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 
+## Checks without an image
+
+`check_repo.sh` runs on the host in a few seconds: the container commands of the start scripts, shellcheck, and the numbers of the tests. The workflow `checks.yaml` runs it on every pull request.
+
 ## Test list
+
+A number that is missing here belonged to a removed test and is not used again.
 
 | Test No. | Description                                                                                                                     |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | 001      | LibreLane with sky130A                                                                                                          |
-| 002      | DRC and LVS with sky130A                                                                                                        |
 | 003      | Import of Python packages (and the `gdsfill` CLI, which is no longer a Python package), and `ciel ls` for the IHP PDKs |
 | 004      | LibreLane with gf180mcuD                                                                                                        |
-| 005      | ngspice with SG13G2                                                                                                             |
-| 006      | ngspice with sky130A                                                                                                            |
+| 005      | ngspice with `ihp-sg13g2`, `sky130A` and `gf180mcuD`: one or more currents, voltages or capacitances per netlist within 1 % of their reference |
 | 007      | LibreLane with sky130A and VHDL                                                                                                 |
 | 008      | PULP flow                                                                                                                       |
 | 009      | RISC-V toolchain                                                                                                                |
 | 010      | OpenROAD flow scripts (clone) with SG13G2                                                                                          |
-| 011      | Xyce with SG13G2                                                                                                                |
-| 012      | iVerilog functionality                                                                                                          |
-| 013      | <https://www.zerotoasiccourse.com> examples of Matt Venn (disabled; known fail)                                                 |
-| 014      | ngspice with gf180mcuD                                                                                                          |
 | 015      | Chisel with a simple example ALU                                                                                                |
-| 016      | VACASK with a simple example                                                                                                    |
+| 016      | VACASK with a Gilbert cell and a Miller OTA (operating point, DC, AC, noise, transient and harmonic balance, the operating points checked by value) |
 | 017      | Veryl                                                                                                                           |
 | 018      | LibreLane with ihp-sg13g2                                                                                                       |
 | 019      | LibreLane with ihp-sg13cmos5l                                                                                                   |
@@ -103,10 +105,10 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 | 049      | [VLSI design](https://github.com/iic-jku/vlsi-design) course examples (lint, simulation, synthesis, STA, DFT, LibreLane) with ihp-sg13cmos5l |
 | 050      | LibreLane started without its wrapper (`python3 -m librelane`, Python API) runs an OpenROAD with `-python` support            |
 | 051      | Netgen derives the MIM capacitor area of the SG13G2 setup in every run directory (wrong sizes fail, matching sizes pass)        |
-| 052      | Icarus Verilog elaborates and simulates a flip-flop of the SG13G2 and SG13CMOS5L standard cells with `-gspecify`                |
+| 052      | Icarus Verilog elaborates and simulates a flip-flop of the SG13G2, SG13CMOS5L and sky130 HD standard cells with `-gspecify` (timing checks with timestamp/timecheck conditions), and the digital example of the image |
 | 053      | LibreLane with gf180mcuD and the 3.3V standard cells `gf180mcu_as_sc_mcu7t3v3`                                                  |
 | 054      | `sak-report.py` summarizes KLayout and Magic DRC reports and rejects missing, truncated, crashed and stale ones                 |
-| 055      | `sak-report.py` summarizes KLayout and Netgen LVS reports of a matching and a mismatching sky130A inverter                      |
+| 055      | `sak-report.py` summarizes KLayout and Netgen LVS reports of a matching and a mismatching sky130A inverter, `sak-drc.sh` and `sak-lvs.sh` with a `.sch` schematic and a `.mag` layout, and their `--json` output for clean, violating, mismatching and missing layouts |
 | 056      | `sak-gds-info.py` reports layers, bounding box, cell tree and labels of a layout and rejects missing files and ambiguous top cells |
 | 057      | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children and flags lost jobs      |
 | 058      | `sak-render.py` keeps its default output, renders a `--bbox` region and reports files, region and scale with `--json`          |
@@ -117,7 +119,6 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 | 063      | pygmid lookup tables of the ASAP7 RVT devices from `techsweep_asap7.py`                                                        |
 | 064      | SAK commands with asap7: `sak-drc.sh` and `sak-lvs.sh` refuse Magic and run KLayout with `-k` (JSON results, a wrong fin count fails), layer names in `sak-gds-info.py` and `sak-render.py` |
 | 065      | ASAP7 analog devices (FinFETs with their gate lengths, IO FinFETs, junction diodes and vertical PNP, MOS capacitors, metal and thin-film resistors, MOM capacitor): values in ngspice, Xyce and VACASK, mismatch, xschem testbench, KLayout LVS (also with body nets) and DRC of generated layouts, of every PCell and of the routed example, wire capacitance extraction, negative checks |
-| 066      | Icarus Verilog elaborates and simulates a flip-flop of the sky130 HD standard cells with `-gspecify` (timing checks with timestamp/timecheck conditions) |
 | 067      | gf180mcuD 3.3 V IO and SRAM: OpenROAD links and times `gf180mcu_ocd_ip_sram` and `gf180mcu_ocd_io` at the 3.3 V corners LibreLane uses |
 | 068      | xezim: SystemVerilog counter with FST dump, DPI-C import from a C source, UVM test against `$UVM_HOME` (package with and without DPI), cocotb test through `xezim_runner` |
 | 069      | `sak-open.py` with xschem: a second click on an open schematic, also through a symlink, switches to its tab without a dialog, the shared instance keeps answering, a click while xschem starts starts no second instance, and paths of any characters reach xschem intact |
@@ -166,3 +167,8 @@ Test 021 additionally runs its own (small) inner pool of simulation jobs; use `A
 | 112      | LibreLane chip flow of `ics55` with the IO library: pad ring, bond pads, power grid connected to the supply pads, KLayout DRC without a violation, KLayout LVS with the IO cells as black boxes that matches the design and rejects swapped pins and a wrong pin name of a pad |
 | 113      | Values of the device models of `ihp-sg13g2` and `ihp-sg13cmos5l` in ngspice, Xyce and VACASK (MOS, resistors, capacitors, antenna diodes, `pnpMPA`, and MIM and HBT of `ihp-sg13g2`): one current or capacitance per device within 0.5 % of its reference, and `m=4` against four devices. The references are model results, so the test only detects a change. Known defects are listed with their value and a link |
 | 114      | Palace with the EM stackup of `ihp-sg13cmos5l` and `gds2palace`: inductance (5 %) and capacitance (10 %) per length of a TopMetal1 line over Metal1 at 20 GHz against a 2D field solver. The stackup comes from the folder of `ihp-sg13g2` |
+| 119      | Digital command line tools with a small input that has a known result: sv2v, slang, svck, nvc, covered, kepler-formal and mcy |
+| 120      | Layout and netlist tools, compared with values calculated by hand: irsim, cvc_rv, padring, vlog2Verilog, vlog2Spice, fasthenry and fastercap |
+| 121      | SAK helpers `sak-layconv.sh`, `sak-gds-xor.py`, `sak-sch2svg.sh` and `sak-vlint.sh`, each with a good and a bad input |
+| 122      | GUI programs open a window on a virtual display: door, kactus2, qucs-s, surfer and xcircuit |
+| 123      | One small job for packages that test 003 only imports or does not know: pyrtl, pyverilog, edalize, schemdraw, hdl21, pyuvm, fusesoc and rggen |

@@ -27,7 +27,7 @@ IIC_TEST_NO_PULL=1 ./run_integration_tests.sh <registry>/iic-osic-tools:<tag>   
 A single test is a standalone bash script. In a container of the image with the repo mounted at `/foss/designs`:
 
 ```bash
-bash _tests/005/test_ngspice_sg13g2.sh
+bash _tests/005/test_ngspice_pdks.sh
 DEBUG=1 bash _tests/024/test_sak_drc.sh
 ```
 
@@ -65,7 +65,7 @@ When the maintainer reports a new `next` or registry build with a change in it:
 
 ## 5. Slow or noisy tests
 
-- Find long runners in `joblog.tsv` and keep `SLOW_TESTS` in the runner roughly ordered by runtime. A long runner listed late sets the wall clock of the whole run.
+- Find long runners in `joblog.tsv` and keep `_tests/runtimes.tsv` up to date with the amd64 nightly. The runner orders the tests and balances the shards with it. A long runner that starts late sets the wall clock of the whole run.
 - A hang is a bug: run the test alone with `DEBUG=1`, time its steps, and fix the hang in the test or in the repo it clones.
 - Tests print extra output only with `DEBUG=1` and write only below their run dir. A test that writes elsewhere (home directory, the mounted source tree) is a bug.
 - Delete old run dirs by hand, and never commit an `_run_tests_<id>.sh` left by an aborted run.

@@ -456,7 +456,7 @@ check "gf180: no COMP, regular has DCF.1a"  0 bash -c "grep -Eq \"<category>'?DC
 # expected DIRTY. The KLayout decks are clean on this cell.
 # gdscheck reports the same three rules in its core and main suites (-g macro
 # and regular), its precheck suite is clean.
-# note: Magic DRC on a .mag layout is also covered by test 002.
+# note: Magic DRC on a .mag layout is also covered by test 055.
 # ============================================================================
 
 # shellcheck source=/dev/null

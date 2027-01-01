@@ -18,7 +18,7 @@ The test:
 
 Only the verdict goes to the console; the clone output and the full
 `make regression` transcript are in
-`$IIC_TEST_RUNDIR/<run-id>/031/drc_lvs_pex_sg13cmos5l.log` (default
+`$IIC_TEST_RUNDIR/<run-id>/031/drc_lvs_pex.log` (default
 `/tmp/iic-osic-tools-tests/...`, see [../TESTS.md](../TESTS.md)). Set `DEBUG=1`
 for progress messages while debugging.
 
@@ -34,14 +34,8 @@ tool fix shows up here and the entry can be removed.
 The lists are deliberately **not** duplicated here, so that they have only one
 place to be kept up to date.
 
-## Differences to test 026
+The runner splits this test into several jobs by cell (`IIC_TEST_PART`, see [../TESTS.md](../TESTS.md#scheduling)). Their run dirs are `031_<i>of<n>/`.
 
-The script is a straight port of `26/test_drc_lvs_pex_sg13g2.sh`; the only
-differences are the PDK name, the standard cell library, the subdirectory of the
-regression repo, and the log/run-dir names. Everything PDK-specific (cell list,
-`KNOWN_FAILS`) lives in the regression repository, not here.
+## Relation to test 026
 
-Consequently the two tests do not have to stay in sync beyond the mechanics: a
-PDK difference that changes the outcome (`ihp-sg13cmos5l` has no `DigiSub` and no
-`NBULAY`, for instance) is handled in the regression repository, and this test
-just reports the verdict.
+The tests 026, 031, 047 and 048 share the code in [../common/pdk_regression.sh](../common/pdk_regression.sh) and differ only in the PDK and its standard cell library. Everything PDK-specific (cell list, `KNOWN_FAILS`) lives in the regression repository.

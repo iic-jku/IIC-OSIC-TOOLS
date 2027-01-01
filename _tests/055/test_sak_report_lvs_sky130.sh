@@ -5,7 +5,8 @@
 #
 # Test if sak-report.py summarizes the KLayout (lvsdb) and Netgen LVS reports of a matching and
 # of a mismatching sky130A inverter as JSON, and rejects truncated reports and mixed DRC/LVS calls.
-# Also checks sak-lvs.sh --json on the mismatch and on a missing layout.
+# Also checks sak-lvs.sh --json on the mismatch and on a missing layout, sak-lvs.sh and sak-drc.sh on the .sch schematic
+# and the .mag layout, and sak-drc.sh --json on a clean, a violating and a missing layout.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -24,7 +25,7 @@ cd "$WORKDIR" || exit 1
 source sak-pdk-script.sh sky130A > pdk.log 2>&1
 
 # KLayout LVS needs a GDS layout, so write one from the Magic layout (the test directory is read-only)
-cp "$DIR"/../002/*.mag lay/
+cp "$DIR"/*.mag lay/
 printf 'load inv\ngds write inv.gds\nquit -noprompt\n' > lay/gds.tcl
 (cd lay && magic -dnull -noconsole -rcfile "$PDK_ROOT/$PDK/libs.tech/magic/${PDK}.magicrc" gds.tcl > gds.log 2>&1)
 if [ ! -s lay/inv.gds ]; then
@@ -35,7 +36,7 @@ if [ ! -s lay/inv.gds ]; then
 fi
 
 # matching run, both engines
-sak-lvs.sh -b -w "$WORKDIR/ok" -s "$DIR/../002/inv.sch" -l "$WORKDIR/lay/inv.gds" -c inv > ok.log 2>&1 || {
+sak-lvs.sh -b -w "$WORKDIR/ok" -s "$DIR/inv.sch" -l "$WORKDIR/lay/inv.gds" -c inv > ok.log 2>&1 || {
     echo "[ERROR] LVS of the unmodified inverter failed"
     [ -n "$DEBUG" ] && cat ok.log
     ERROR=1
@@ -130,6 +131,31 @@ run_check "sak-lvs.sh --json mismatch" 1 "d['tool']=='sak-lvs' and d['status']==
     sak-lvs.sh --json -k -w "$WORKDIR/badj" -s "$WORKDIR/bad/bad_klayout.cdl" -l "$WORKDIR/lay/inv.gds" -c inv
 run_check "sak-lvs.sh --json missing layout" 2 "d['tool']=='sak-lvs' and d['status']=='error' and d['exit_code']==2 and d['error']" \
     sak-lvs.sh --json -k -w "$WORKDIR/badj" -s "$WORKDIR/bad/bad_klayout.cdl" -l "$WORKDIR/lay/missing.gds" -c inv
+
+# DRC and LVS of the .mag layout and the .sch schematic, without --json the messages stay on stdout
+sak-drc.sh -w "$WORKDIR/mag" -b "$DIR/inv.mag" > drc_mag.log 2>&1 || { echo "[ERROR] DRC of inv.mag failed"; ERROR=1; }
+grep -q '^\[INFO\]' drc_mag.log || { echo "[ERROR] sak-drc.sh printed no [INFO] line on stdout"; ERROR=1; }
+sak-lvs.sh -w "$WORKDIR/mag" -s "$DIR/inv.sch" -l "$DIR/inv.mag" -c inv > lvs_mag.log 2>&1 || { echo "[ERROR] LVS of inv.mag failed"; ERROR=1; }
+run_check "sak-lvs.sh --json match" 0 "d['match'] is True and d['tool']=='sak-lvs' and d['reports'][0]['engine']=='netgen'" \
+    sak-lvs.sh --json -w "$WORKDIR/mag" -s "$DIR/inv.sch" -l "$DIR/inv.mag" -c inv
+
+run_check "sak-drc.sh --json clean" 0 "d['status']=='clean' and d['tool']=='sak-drc' and len(d['reports'])>=2 and {r['engine'] for r in d['reports']} >= {'magic','klayout'}" \
+    sak-drc.sh --json -w "$WORKDIR/drc" -b "$WORKDIR/lay/inv.gds"
+# two met1 rectangles 0.05 um apart violate the met1 spacing rule in both engines
+python3 - <<'PYEOF' || ERROR=1
+import pya
+ly = pya.Layout()
+ly.dbu = 0.001
+top = ly.create_cell("viol")
+met1 = ly.layer(68, 20)
+top.shapes(met1).insert(pya.DBox(0, 0, 1, 1))
+top.shapes(met1).insert(pya.DBox(1.05, 0, 2.05, 1))
+ly.write("viol.gds")
+PYEOF
+run_check "sak-drc.sh --json violations" 1 "d['status']=='findings' and d['total']>=2 and {r['format'] for r in d['reports']} >= {'magic','lyrdb'}" \
+    sak-drc.sh --json -w "$WORKDIR/viol" -b "$WORKDIR/viol.gds"
+run_check "sak-drc.sh --json missing layout" 2 "d['status']=='error' and d['exit_code']==2 and d['tool']=='sak-drc' and isinstance(d['error'], str) and d['error']" \
+    sak-drc.sh --json -w "$WORKDIR" "$WORKDIR/nonexistent.gds"
 
 # without --json: text with the verdict
 TXT=$(sak-report.py "$BAD_DB" 2> /dev/null)
