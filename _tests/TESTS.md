@@ -46,7 +46,7 @@ IIC_TEST_SHARD=1/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # o
 IIC_TEST_SHARD=2/2 ./run_integration_tests.sh hpretl/iic-osic-tools:latest   # on the second machine
 ```
 
-Each test goes, longest first, to the shard with the least work so far, so every test is in exactly one shard, also a new one without a row in `runtimes.tsv`. `IIC_TEST_LIST=1` prints the jobs of a shard without running them. The nightly uses two shards per architecture.
+Each test goes, longest first, to the shard with the least work so far, so every test is in exactly one shard, also a new one without a row in `runtimes.tsv`. `IIC_TEST_LIST=1` prints the jobs of a shard without running them. The nightly uses three shards per architecture.
 
 Test 021 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 

@@ -268,16 +268,17 @@ jobs:
   test:
     needs: [bump, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && !inputs.skip_tests }}
-    name: test (${{ matrix.arch }}, ${{ matrix.shard }}/2)
+    name: test (${{ matrix.arch }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      # Two jobs per architecture, balanced with _tests/runtimes.tsv. A third
-      # one gains nothing, test 020 alone takes as long as a job.
+      # Three jobs per architecture, balanced with _tests/runtimes.tsv. Each of
+      # them builds one of the chips of the tests 020, 028 and 032, as two
+      # chips at a time need more memory than a runner has.
       matrix:
         arch: [amd64, arm64]
-        shard: [1, 2]
+        shard: [1, 2, 3]
         include:
           - arch: amd64
             runner: ubuntu-24.04
@@ -305,7 +306,7 @@ jobs:
         env:
           CONTAINER_ENGINE: docker
           IIC_TEST_PROGRESS: "0"
-          IIC_TEST_SHARD: ${{ matrix.shard }}/2
+          IIC_TEST_SHARD: ${{ matrix.shard }}/3
           IIC_TEST_RUNDIR: ${{ steps.disk.outputs.scratch }}/iic-tests
         run: |
           ./run_integration_tests.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/iic-osic-tools:nightly" 2>&1 \
@@ -322,7 +323,7 @@ jobs:
           mkdir -p "$out"
           run=$(find "$RUNDIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)
           {
-            echo "#### Regression tests failed on ${ARCH} (job ${SHARD}/2)"
+            echo "#### Regression tests failed on ${ARCH} (job ${SHARD}/3)"
             echo
             if [ -n "$run" ] && [ -s "$run/joblog.tsv" ]; then
               # joblog columns: Seq Host Starttime JobRuntime Send Receive Exitval Signal Command
