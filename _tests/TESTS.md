@@ -48,6 +48,10 @@ The tests are dealt out in turns from the ordered list, so every test is in exac
 
 Test 021 additionally runs its own (small) inner pool of simulation jobs; use `ACD_JOBS=<n>` to change its size.
 
+## Checks without an image
+
+`check_repo.sh` runs on the host in a few seconds: the container commands of the start scripts, shellcheck, and the numbers of the tests. The workflow `checks.yaml` runs it on every pull request.
+
 ## Test list
 
 A number that is missing here belonged to a removed test and is not used again.
@@ -161,3 +165,8 @@ A number that is missing here belonged to a removed test and is not used again.
 | 112      | LibreLane chip flow of `ics55` with the IO library: pad ring, bond pads, power grid connected to the supply pads, KLayout DRC without a violation, KLayout LVS with the IO cells as black boxes that matches the design and rejects swapped pins and a wrong pin name of a pad |
 | 113      | Values of the device models of `ihp-sg13g2` and `ihp-sg13cmos5l` in ngspice, Xyce and VACASK (MOS, resistors, capacitors, antenna diodes, `pnpMPA`, and MIM and HBT of `ihp-sg13g2`): one current or capacitance per device within 0.5 % of its reference, and `m=4` against four devices. The references are model results, so the test only detects a change. Known defects are listed with their value and a link |
 | 114      | Palace with the EM stackup of `ihp-sg13cmos5l` and `gds2palace`: inductance (5 %) and capacitance (10 %) per length of a TopMetal1 line over Metal1 at 20 GHz against a 2D field solver. The stackup comes from the folder of `ihp-sg13g2` |
+| 119      | Digital command line tools with a small input that has a known result: sv2v, slang, svck, nvc, covered, kepler-formal and mcy |
+| 120      | Layout and netlist tools, compared with values calculated by hand: irsim, cvc_rv, padring, vlog2Verilog, vlog2Spice, fasthenry and fastercap |
+| 121      | SAK helpers `sak-layconv.sh`, `sak-gds-xor.py`, `sak-sch2svg.sh` and `sak-vlint.sh`, each with a good and a bad input |
+| 122      | GUI programs open a window on a virtual display: door, kactus2, qucs-s, surfer and xcircuit |
+| 123      | One small job for packages that test 003 only imports or does not know: pyrtl, pyverilog, edalize, schemdraw, hdl21, pyuvm, fusesoc and rggen |
