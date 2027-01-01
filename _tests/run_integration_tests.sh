@@ -134,7 +134,7 @@ mkdir -p "$HOST_RUNDIR"
 # IIC_TEST_SHARD deals this list out in turns, so the order also balances the
 # shards of the nightly.
 # Test 106 (mom25d) has not run in a nightly yet. It first compiles the numba kernels of its chip solver, 448 s of CPU time on a laptop, and took 6 to 12 min there with a cold numba cache, so it is queued after 83 until a nightly measures it.
-SLOW_TESTS="20 47 32 28 48 26 111 31 49 110 83 112 106 35 59 24 65 61 63 23 25 109 108 01 21 07 18 22 19 04 53 62 10 15"
+SLOW_TESTS="20 47 32 28 48 26 111 31 49 110 83 112 106 35 59 24 65 61 63 23 25 109 108 01 21 07 18 22 19 04 53 62 114 10 15"
 
 # The current directory is bind-mounted at $WORKDIR in the container, so the
 # test list can be assembled here and the paths just re-based. Matching the
