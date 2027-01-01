@@ -273,8 +273,8 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      # Two jobs per architecture, each runs half of the tests. A third one
-      # gains nothing, test 020 alone takes as long as half of the suite.
+      # Two jobs per architecture, balanced with _tests/runtimes.tsv. A third
+      # one gains nothing, test 020 alone takes as long as a job.
       matrix:
         arch: [amd64, arm64]
         shard: [1, 2]
