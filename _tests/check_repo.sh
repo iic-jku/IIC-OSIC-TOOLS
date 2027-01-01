@@ -7,6 +7,7 @@
 # - the start scripts print a container command with the image and the design directory (DRY_RUN=1)
 # - shellcheck finds no error in the scripts for users, in the test runner and in the tests
 # - every test has a three-digit directory, a row in TESTS.md and a work directory of its own number
+# - every test and every part of a split test is in exactly one shard, and runtimes.tsv lists no test that is gone
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 ERROR=0
@@ -49,6 +50,16 @@ for dir in _tests/*/; do
 done
 for nr in $(sed -nE 's/^\| ([0-9]+) .*/\1/p' _tests/TESTS.md); do
     compgen -G "_tests/$nr/test*.sh" > /dev/null || fail "TESTS.md: test $nr does not exist"
+done
+
+for nr in $(awk '!/^#/ { print $1 }' _tests/runtimes.tsv); do
+    compgen -G "_tests/$nr/test*.sh" > /dev/null || fail "runtimes.tsv: test $nr does not exist"
+done
+ALL=$(cd _tests && IIC_TEST_LIST=1 ./run_integration_tests.sh | sort)
+[ "$(sed 's/+[0-9]*of[0-9]*$//' <<< "$ALL" | sort -u | wc -l)" -eq "$(find _tests -name 'test*.sh' | wc -l)" ] || fail "the runner does not list every test"
+for n in 2 3; do
+    SHARDS=$(for i in $(seq $n); do (cd _tests && IIC_TEST_LIST=1 IIC_TEST_SHARD=$i/$n ./run_integration_tests.sh); done | sort)
+    [ "$SHARDS" = "$ALL" ] || fail "with $n shards, a test is missing or in more than one shard"
 done
 
 if [ $ERROR -eq 1 ]; then

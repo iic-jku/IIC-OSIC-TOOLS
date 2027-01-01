@@ -36,7 +36,7 @@ A PDK is installed in the `open_pdks` image (`_build/images/open_pdks/`) into `$
 
 ## 4. Test
 
-- A new test in the next free `_tests/NNN/` per `AGENTS.md`: `sak-pdk <pdk>`, a schematic netlisted and simulated, DRC and LVS of standard cells with a passing and a deliberately failing case, and each `sak-*` path the PDK supports, including the refusals. Add its row to `_tests/TESTS.md`, and add it to `SLOW_TESTS` if it runs long.
+- A new test in the next free `_tests/NNN/` per `AGENTS.md`: `sak-pdk <pdk>`, a schematic netlisted and simulated, DRC and LVS of standard cells with a passing and a deliberately failing case, and each `sak-*` path the PDK supports, including the refusals. Add its row to `_tests/TESTS.md`, and add it to `_tests/runtimes.tsv` if it runs longer than 60 s.
 - Extend the tests that loop over all PDKs (e.g. test 078, the KLayout technology of each PDK).
 - Try the install script without an image build first: as root in the nightly image, export the Dockerfile's ARGs, point `PDK_ROOT` at a scratch directory, run the script, then run the new test as the normal user. Say that this is not the image build `AGENTS.md` asks for.
 
