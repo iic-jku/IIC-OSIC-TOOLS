@@ -7,9 +7,10 @@
 # <https://github.com/iic-jku/SG13CMOS_SPARX>.
 #
 # It clones the repository and runs its `make regression` target, which builds
-# the layout (gdsfactory), verifies it (magic), runs an EM simulation (palace),
-# converts the S-parameters to a lumped-element model (snp2le) and simulates
-# the result with ngspice and VACASK (xschem).
+# the layout (gdsfactory), verifies it (magic), converts the committed
+# S-parameters of the EM simulation to a lumped-element model (snp2le) and
+# simulates the result with ngspice and VACASK (xschem). It does not run the EM
+# simulation itself, test 043 runs Palace.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
