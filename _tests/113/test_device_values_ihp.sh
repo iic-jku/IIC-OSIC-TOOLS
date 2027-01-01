@@ -3,8 +3,8 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test the device models of ihp-sg13g2 and ihp-sg13cmos5l in ngspice and Xyce by value: one current or capacitance per device within 0.5 % of its reference, and m=4 equal to four devices.
-# The tests 05 and 11 only look at the exit code of the simulators.
+# Test the device models of ihp-sg13g2 and ihp-sg13cmos5l in ngspice, Xyce and VACASK by value: one current or capacitance per device within 0.5 % of its reference, and m=4 equal to four devices.
+# The tests 05 and 11 only look at the exit code of the simulators, and test 36 compares VACASK with ngspice for a few capacitors and the Schottky diode only.
 #
 # The references are results of the models, not measurements. The test only detects a change, it does not show that a model is right.
 # A deliberate change of a model needs a new reference in device_values.py.
@@ -34,9 +34,9 @@ for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
 done
 
 if [ $FAILED -eq 1 ]; then
-    echo "[ERROR] Test <device values of the IHP PDKs in ngspice and Xyce> FAILED. Check the logs in <${RUNS_DIR}/${RAND}/113>."
+    echo "[ERROR] Test <device values of the IHP PDKs in ngspice, Xyce and VACASK> FAILED. Check the logs in <${RUNS_DIR}/${RAND}/113>."
     exit 1
 else
-    echo "[INFO] Test <device values of the IHP PDKs in ngspice and Xyce> passed."
+    echo "[INFO] Test <device values of the IHP PDKs in ngspice, Xyce and VACASK> passed."
     exit 0
 fi
