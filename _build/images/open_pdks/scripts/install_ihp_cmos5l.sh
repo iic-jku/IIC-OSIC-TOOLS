@@ -127,7 +127,7 @@ fi
 # writes .vacaskrc.toml and patches the xschem symbols and xschemrc.
 # Needs VACASK >= b9ca96e, which keeps the conversion of the models CMOS5L
 # symlinks from SG13G2 inside the CMOS5L tree and makes cap_cmomi's feed
-# default a literal, so it stays overridable (regression test 29).
+# default a literal, so it stays overridable (regression test 029).
 #
 # The converter names the devices it handles in two hardcoded lists, while the
 # PDK is installed unpinned and grows devices between VACASK releases, so the

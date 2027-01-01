@@ -45,8 +45,8 @@ Sort the failure into one of these classes before touching code:
 |---|---|---|
 | Transient | fails on one architecture only, the same commit passes on the other, a network or registry error (GHCR `DeadlineExceeded`, a clone or download timeout), the remote is reachable now | no PR: `gh run rerun <run-id> --failed` once the run has finished. A green rerun closes the issue and opens the version-bump PR by itself |
 | Bump broke the build or a test | the failing tool or package moved this night | fix the build or the test, or hold the pin with a comment naming the upstream issue (`hold: <reason>` in `tool_metadata.yml`, `# version-hold: <pkg>` in `install_eda.sh`) |
-| Upstream fix ahead of a test | `UNEXPECTED PASS` in tests 26, 31, 47 or 48 | the `KNOWN_FAILS` entry goes in iic-jku/open-pdks-regression-tests (PR to its `main`, see its `AGENTS.md`). Nothing changes in this repo, those tests clone `main` at run time |
-| Upstream change breaks a fixup or a test expectation | an IHP `dev` commit, a moved pattern in a PDK fixup, a changed inventory (the PCell counts of test 27) | adapt the fixup or the expectation here, with a comment naming the upstream commit |
+| Upstream fix ahead of a test | `UNEXPECTED PASS` in tests 026, 031, 047 or 048 | the `KNOWN_FAILS` entry goes in iic-jku/open-pdks-regression-tests (PR to its `main`, see its `AGENTS.md`). Nothing changes in this repo, those tests clone `main` at run time |
+| Upstream change breaks a fixup or a test expectation | an IHP `dev` commit, a moved pattern in a PDK fixup, a changed inventory (the PCell counts of test 027) | adapt the fixup or the expectation here, with a comment naming the upstream commit |
 | Pin held behind a test repo | a test repo expects a deck or a version newer than a held pin (`open_pdks`) | backport the fix at install time until the hold is bumped, with a comment naming the upstream commit, or wait for the test repo |
 | Fix already on `next_release` | the failing behaviour changed in a commit merged after the run's bump step started | nothing to fix: say so on the issue and let the next nightly confirm |
 
@@ -64,7 +64,7 @@ git branch -vv   # no upstream
 
 Reproduce in the image that failed, not in a long-running interactive container. Pull `ghcr.io/iic-jku/iic-osic-tools:nightly` and check that it is the run's image (`/foss/pdks/ihp-sg13g2/COMMIT`, `/foss/tools/<tool>/SOURCES`). A newer run may have replaced the tag.
 
-- **A test or a SAK script**: start the image with the worktree mounted at `/foss/designs` and run the one test, e.g. `bash _tests/24/test_sak_drc.sh`, with the changed script first in `PATH`. Run it with and without the fix: it must fail without it.
+- **A test or a SAK script**: start the image with the worktree mounted at `/foss/designs` and run the one test, e.g. `bash _tests/024/test_sak_drc.sh`, with the changed script first in `PATH`. Run it with and without the fix: it must fail without it.
 - **A PDK install script**: as root in the nightly image, export the `ARG` pins of `_build/images/open_pdks/Dockerfile` with `PDK_ROOT` pointing at a scratch directory, run the script, then the PDK's tests as the normal user.
 - **A tool build**: as root in the nightly image, install the build dependencies, clone at the pin, apply the repo's patches, install into a scratch prefix, run the guarding test with that prefix first in `PATH`.
 - **The Bazel fetch of openroad**: run the clone and fetch lines of `_build/images/openroad/scripts/install.sh` in a plain `ubuntu:noble` container with the pinned bazelisk. Bazel absorbs one or two failed `git fetch` calls of a `git_override`, so a failure injected for a test must fail all three of its variants.
@@ -91,7 +91,7 @@ After the maintainer's yes, merge with a squash, which keeps the linear `<subjec
 gh pr merge <PR> -R iic-jku/IIC-OSIC-TOOLS --squash --delete-branch
 ```
 
-Timing: the nightly takes `next_release` at its bump step. A fix merged before that step is in the next image, one merged after it waits a night. When a test repo (tests 20, 22, 28, 32 clone the template repos, 26, 31, 47, 48 the open-pdks regression tests) and this repo both change, merge in the order the failure needs and on the same day.
+Timing: the nightly takes `next_release` at its bump step. A fix merged before that step is in the next image, one merged after it waits a night. When a test repo (tests 020, 022, 028, 032 clone the template repos, 026, 031, 047, 048 the open-pdks regression tests) and this repo both change, merge in the order the failure needs and on the same day.
 
 ## 5. Update and close the issue
 

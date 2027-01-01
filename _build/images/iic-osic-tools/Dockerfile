@@ -241,7 +241,7 @@ RUN bash /headless/scripts/install_eda.sh && \
 # Environment of a command started without a login shell (docker exec, a CI step,
 # another entrypoint). These are the values that the profile script
 # (images/base/skel/etc/profile.d/iic-osic-tools-setup.sh) sets for the default PDK,
-# keep the two in sync (_tests/98 compares them). The order of PYTHONPATH matters:
+# keep the two in sync (_tests/098 compares them). The order of PYTHONPATH matters:
 # with the tools first, "import klayout" finds another module. Left out is what depends
 # on the user, HOME or the architecture. This stays below the RUN steps, the build
 # does not need it.

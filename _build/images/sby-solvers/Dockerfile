@@ -14,7 +14,7 @@ ARG Z3_REPO_URL="https://github.com/Z3Prover/z3.git"
 ARG Z3_REPO_COMMIT="z3-5.5.0"
 ARG BTOR2TOOLS_REPO_URL="https://github.com/hwmcc/btor2tools.git"
 ARG BTOR2TOOLS_REPO_COMMIT="1.0.4"
-# sby calls rIC3 with the command line of this version. Run test 89 after a bump.
+# sby calls rIC3 with the command line of this version. Run test 089 after a bump.
 ARG RIC3_REPO_URL="https://github.com/gipsyh/rIC3.git"
 ARG RIC3_REPO_COMMIT="v1.5.2"
 # rIC3 needs unstable Rust features, so the nightly compiler is pinned as well.

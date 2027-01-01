@@ -491,7 +491,7 @@ tolerance("PNP", "AE", :relative => 0.01)
 ["PE", "AB", "PB", "AC", "PC", "NE"].each { |p| ignore_parameter("PNP", p) rescue nil }
 
 # Cells whose layout does not match their CDL in KLayout, for every threshold
-# flavor. Keep in sync with _tests/61/lvs_known_mismatch.txt of IIC-OSIC-TOOLS.
+# flavor. Keep in sync with _tests/061/lvs_known_mismatch.txt of IIC-OSIC-TOOLS.
 KNOWN_MISMATCH = %w[
   A2O1A1O1Ixp25 AND2x2 AND2x4 AND2x6 AOI211xp5 AOI21x1 AOI22x1 DFFASRHQNx1
   ICGx2p67DC ICGx4DC ICGx5p33DC ICGx6p67DC ICGx8DC NAND3x2 NOR3x2 OAI21x1
@@ -501,7 +501,7 @@ KNOWN_MISMATCH = %w[
 # Cells that match their CDL only with logically interchangeable inputs
 # swapped (the layout orders a series stack the other way round). Declared as
 # equivalent pins, so the nets on them do not mismatch in a design. A cell
-# missing here fails its own LVS (test 61 of IIC-OSIC-TOOLS).
+# missing here fails its own LVS (test 061 of IIC-OSIC-TOOLS).
 EQUIVALENT_INPUTS = {
   "AND4x1" => %w[A B C D], "AO21x1" => %w[A1 A2], "AO21x2" => %w[A1 A2],
   "AOI32xp33" => %w[B1 B2], "FAx1" => %w[A B], "OAI31xp33" => %w[A1 A2 A3],

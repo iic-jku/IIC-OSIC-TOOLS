@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test the OpenROAD flow scripts (ORFS) with the nangate45 platform of the PDK:
-# RTL to GDS of the design of test 83, which needs the clock-gate, latch and tie
+# RTL to GDS of the design of test 083, which needs the clock-gate, latch and tie
 # cells, OpenRCX extraction, KLayout LVS and DRC with the antenna rules.
 
 if [ -z "${RAND}" ]; then
@@ -27,8 +27,8 @@ fail() {
 # Results of an earlier run would let make skip steps.
 rm -rf "$WORKDIR"
 mkdir -p "$WORKDIR/design"
-cp "$DIR/config.mk" "$DIR"/../83/{constraint.sdc,mac.v} "$WORKDIR/design/" || fail "cannot copy the design"
-# The slow corner does not reach the 4 ns of test 83.
+cp "$DIR/config.mk" "$DIR"/../083/{constraint.sdc,mac.v} "$WORKDIR/design/" || fail "cannot copy the design"
+# The slow corner does not reach the 4 ns of test 083.
 sed -i 's/clk_period 4.0/clk_period 6.0/' "$WORKDIR/design/constraint.sdc"
 cd "$WORKDIR" || fail "cannot enter $WORKDIR"
 

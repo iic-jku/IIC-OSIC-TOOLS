@@ -29,7 +29,7 @@ taken. Exit codes: 0 clean, 1 findings (including an unfinished run), 2 the
 directory is no LibreLane run or a file of it is unreadable, 3 wrong usage.
 
 Layout of a run directory, captured from a LibreLane flow of the image
-(test 18, IHP sg13g2, 76 steps)::
+(test 018, IHP sg13g2, 76 steps)::
 
     runs/RUN_2026-11-22_13-28-54/
       01-verilator-lint/ ... 76-misc-reportmanufacturability/   one folder per step

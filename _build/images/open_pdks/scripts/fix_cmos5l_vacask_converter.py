@@ -29,7 +29,7 @@ on 2026-08-11, did to the whole CMOS5L capacitor path: cornerCAP.lib gained an
 
     include "cornerCAP.lib" section=cap_typ
 
-no longer loads (regression test 29).
+no longer loads (regression test 029).
 
 Rather than pin the device name, this patch derives it from the PDK: every
 CMOS5L-own Verilog-A module (a real directory <name>/<name>.va under
@@ -55,7 +55,7 @@ subckt defaults symbolically (".param none=0 same=1 double=2" plus "feed=double"
 on the .subckt line, the way cap_cmomi does) is still locked to its default in
 VACASK, which treats such a parameter as derived and rejects every override.
 Upstream patches that one case by hand in sg13cmos5ltovc.py's "patches" table.
-cap_cmomf has literal defaults and needs nothing; test 29 is the guard if a
+cap_cmomf has literal defaults and needs nothing; test 029 is the guard if a
 future device does not.
 """
 

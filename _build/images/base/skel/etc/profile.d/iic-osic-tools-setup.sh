@@ -74,7 +74,7 @@ _add_resolution() {
 if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # For commands started without a shell, the image presets the values of this
     # script for the default PDK (ENV in _build/images/iic-osic-tools/Dockerfile,
-    # keep the two in sync, _tests/98 compares them). Drop the presets that depend
+    # keep the two in sync, _tests/098 compares them). Drop the presets that depend
     # on the PDK, or they would stay after `-e PDK=<other>` or `-e PDK_ROOT=<dir>`.
     [ "${PDKPATH}" = "/foss/pdks/ihp-sg13g2" ] && unset PDKPATH
     [ "${STD_CELL_LIBRARY}" = "sg13g2_stdcell" ] && unset STD_CELL_LIBRARY

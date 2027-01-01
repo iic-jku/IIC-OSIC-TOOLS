@@ -235,7 +235,7 @@ python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 # Since 6.12 the .pyi stubs of the removed modules (Qt3D*, QtWebEngine*, ...) are
 # shared by the meta-package and the removed wheels only, so the uninstall deletes
 # them too. Reinstall the meta-package as well, or its RECORD lists files that are
-# gone (test 03 checks).
+# gone (test 003 checks).
 echo "[INFO] Removing unused PySide6-Addons, -WebEngine and -Pdf"
 # Pin the reinstall to the version already resolved above, so it cannot pull a
 # newer PySide6-Essentials that mismatches the installed shiboken6.

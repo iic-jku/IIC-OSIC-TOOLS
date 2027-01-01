@@ -3,7 +3,7 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test the digital-only nangate45 PDK: LibreLane on the counter of test 59 with OpenRCX
+# Test the digital-only nangate45 PDK: LibreLane on the counter of test 059 with OpenRCX
 # extraction, post-PnR STA and the IR drop report, then KLayout DRC
 # and the KLayout LVS deck on the result through sak-drc and sak-lvs. The LVS
 # has to match the netlist of the design and must not match a netlist with
@@ -30,7 +30,7 @@ command -v librelane >/dev/null 2>&1 || fail "LibreLane is not installed"
 
 rm -rf "$WORKDIR"
 mkdir -p "$WORKDIR"
-cp "$DIR/counter.json" "$DIR"/../59/{counter.v,pin_order.cfg} "$WORKDIR/" || fail "cannot copy the design"
+cp "$DIR/counter.json" "$DIR"/../059/{counter.v,pin_order.cfg} "$WORKDIR/" || fail "cannot copy the design"
 cd "$WORKDIR" || fail "cannot enter $WORKDIR"
 
 # shellcheck source=/dev/null

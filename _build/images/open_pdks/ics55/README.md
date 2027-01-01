@@ -93,7 +93,7 @@ make -C flow DESIGN_CONFIG=$HOME/design/config.mk
 - A design that uses the `OPENROAD_CLKGATE` module needs `export VERILOG_DEFINES = -D OPENROAD_CLKGATE`.
 - The power grid covers the standard-cell area only, a design with macros needs its own `PDN_TCL`. There is no setup for the IO library.
 
-Regression test 83 of IIC-OSIC-TOOLS has an example design.
+Regression test 083 of IIC-OSIC-TOOLS has an example design.
 
 ## LibreLane
 
@@ -123,7 +123,7 @@ Select the PDK with `sak-pdk ics55` (standard cells `ICsprout55_SC9T_BASIC_SVT`,
 
 Designs whose configuration still removes `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport`, which older images needed, keep working without extraction.
 
-The hold repair buffers short flop-to-flop paths, so a small block may need a lower `FP_CORE_UTIL` (test 59 uses 35) to leave room for them. KLayout LVS of the result is a separate step, see above. The block flow is tested (regression test 59 of IIC-OSIC-TOOLS), and so is the chip flow (`"flow": "Chip"`) with the IO library up to the GDS (regression test 112). A chip has to observe the following:
+The hold repair buffers short flop-to-flop paths, so a small block may need a lower `FP_CORE_UTIL` (test 059 uses 35) to leave room for them. KLayout LVS of the result is a separate step, see above. The block flow is tested (regression test 059 of IIC-OSIC-TOOLS), and so is the chip flow (`"flow": "Chip"`) with the IO library up to the GDS (regression test 112). A chip has to observe the following:
 
 - Set `PDN_CFG` to `pdk_dir::libs.tech/librelane/ICsprout_55LLULP1225_IO_0901/pdn_pads.tcl`, together with `PDN_CORE_RING` and `PDN_CORE_RING_CONNECT_TO_PADS`. It adds the connections from the core ring to the supply pads.
 - Put the core supply pads `PVDD1` and `PVSS1` on the east or west side. In the north and south the `MET4` stripes of the other supply can block the way from the pad to the ring, and the IR drop report stops with `PSM-0069`.
