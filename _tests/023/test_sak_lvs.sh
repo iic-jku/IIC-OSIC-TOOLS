@@ -620,7 +620,7 @@ check "verdict -W: entries before the first pair fail and print unescaped on one
 
 # ============================================================================
 # sky130A
-# note: the Magic+Netgen run for a .sch schematic and a .mag layout is covered by test 002
+# note: the Magic+Netgen run for a .sch schematic and a .mag layout is covered by test 055
 # ============================================================================
 
 # shellcheck source=/dev/null

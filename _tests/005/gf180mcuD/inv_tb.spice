@@ -32,6 +32,7 @@ alter @VIN[PULSE] = [ 0 3.3 0 $&tfr $&tfr $&ton $&tper 0 ]
 ** Simulations
 op
 dc vin 0 3.3 0.01
+meas dc vsw when v(out)=1.65
 tran $&tstep $&tstop
 
 ** Plots

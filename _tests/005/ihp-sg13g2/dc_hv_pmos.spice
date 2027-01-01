@@ -13,7 +13,7 @@ save all
 op
 print I(Vd)
 dc Vds 0 -2 -0.01 Vgs -0.45 -1.1 -0.05
-write /tmp/dc_hv_pmos.raw
+write dc_hv_pmos.raw
 quit
 .endc
 **** end user architecture code

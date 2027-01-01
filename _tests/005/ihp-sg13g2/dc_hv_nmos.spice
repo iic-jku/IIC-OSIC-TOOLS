@@ -9,8 +9,10 @@ XM1 net2 net1 GND GND sg13_hv_nmos w=1.0u l=0.45u ng=1 m=1
 .lib cornerMOShv.lib mos_tt
 .param temp=27
 .control
+op
+print i(vd)
 dc Vds 0 3.0 0.01 Vgs 0.3 1.5 0.05
-write /tmp/dc_hv_nmos.raw
+write dc_hv_nmos.raw
 quit
 .endc
 **** end user architecture code

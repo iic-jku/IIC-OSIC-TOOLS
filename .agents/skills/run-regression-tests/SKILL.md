@@ -27,7 +27,7 @@ IIC_TEST_NO_PULL=1 ./run_integration_tests.sh <registry>/iic-osic-tools:<tag>   
 A single test is a standalone bash script. In a container of the image with the repo mounted at `/foss/designs`:
 
 ```bash
-bash _tests/005/test_ngspice_sg13g2.sh
+bash _tests/005/test_ngspice_pdks.sh
 DEBUG=1 bash _tests/024/test_sak_drc.sh
 ```
 
