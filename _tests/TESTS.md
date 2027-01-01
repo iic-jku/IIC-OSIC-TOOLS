@@ -172,3 +172,4 @@ A number that is missing here belonged to a removed test and is not used again.
 | 121      | SAK helpers `sak-layconv.sh`, `sak-gds-xor.py`, `sak-sch2svg.sh` and `sak-vlint.sh`, each with a good and a bad input |
 | 122      | GUI programs open a window on a virtual display: door, kactus2, qucs-s, surfer and xcircuit |
 | 123      | One small job for packages that test 003 only imports or does not know: pyrtl, pyverilog, edalize, schemdraw, hdl21, pyuvm, fusesoc and rggen |
+| 124      | `sak-drc.py` with KLayout, gdscheck and DaVinci, `sak-lvs.py -k` and `sak-pex.py -k` stop if a GDS uses a cell that it does not define. An empty cell and an undefined one that the checked cell does not use are no error |

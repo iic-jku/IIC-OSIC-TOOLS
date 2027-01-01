@@ -462,6 +462,30 @@ def decompress(source: str, target: str, code: int) -> str:
     return target
 
 
+def check_cells_defined(layout: str, cell: str, code: int) -> None:
+    """Stop with ``code`` if the GDS ``layout`` does not define a cell that ``cell`` uses, directly or through other cells.
+
+    KLayout, gdscheck, DaVinci and kpex take such a cell for an empty one without a message, so the result would be that of the rest. Magic looks for the cell elsewhere.
+    """
+    # here, since a run with Magic alone does not need it
+    import klayout.db as kdb  # pylint: disable=import-outside-toplevel
+    # the cells without their shapes, which takes less time and memory
+    options = kdb.LoadLayoutOptions()
+    options.set_layer_map(kdb.LayerMap(), False)
+    db = kdb.Layout()
+    try:
+        db.read(layout, options)
+    except RuntimeError as exc:
+        error(code, f"KLayout could not read <{layout}>: {exc}!")
+    # the sky130 decks check the top cell of the file, whatever its name
+    tops = [db.cell(cell)] if db.cell(cell) else db.top_cells()
+    used = {index for top in tops for index in (top.cell_index(), *top.called_cells())}
+    undefined = sorted(db.cell(index).name for index in used if db.cell(index).is_ghost_cell())
+    if undefined:
+        more = f" and {len(undefined) - 10} more" if len(undefined) > 10 else ""
+        error(code, f"The GDS uses cells that it does not define, so there is no result: {', '.join(undefined[:10])}{more}!", "Add them to the GDS, then re-run.")
+
+
 def glob_match(pattern: str, text: str) -> bool:
     """True if ``text`` matches the glob ``pattern`` as Magic reads it, a port of Match() in its utils/match.c.
 

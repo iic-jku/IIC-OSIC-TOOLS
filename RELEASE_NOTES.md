@@ -60,6 +60,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-drc.py -m` reports errors on the edge of the top cell, and errors in subcells when the top cell has no shapes of its own, where it reported the layout clean before. Clean layouts with subcells take longer
 * [Fix] `sak-drc.py -f` and `sak-lvs.py -F` refuse more patterns that match the top cell (backward ranges such as `[z-a]`), with which Magic checked an empty cell
 * [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on unknown or misplaced options, an empty `-w` and corrupt gzipped layouts, end the started tools on Ctrl-C, and no longer report an internal error as findings (exit code 1)
+* [Fix] `sak-drc.py` with KLayout, gdscheck or DaVinci, `sak-lvs.py -k` and `sak-pex.py -k` stop if a GDS uses a cell that it does not define, where they gave the result of the rest before
 * [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop the started tools, and delete the unpacked layout and the folder of `kpex`, also on SIGTERM (`kill`, `timeout`, batch systems) and SIGHUP
 * [Fix] `sak-lvs.py` without `-H` and `sak-pex.py` keep cells that Magic extracts as one device, such as `cap_cmomi` and `cap_cmomf` of `ihp-sg13cmos5l`, where LVS found no device and PEX gave only the metal coupling. The PEX netlist has no capacitance from their plates to the substrate
 * [Fix] `sak-pex.py` leaves no netlist of an earlier run after a failed extraction, and `-s 0` also removes the continuation lines of the port list

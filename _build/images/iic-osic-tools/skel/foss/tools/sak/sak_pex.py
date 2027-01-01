@@ -37,7 +37,7 @@ import time
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, TEXT, Debug, Jobs, JsonResult, Option,
-    cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
+    cell_of_layout, check_cells_defined, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
     parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, result_dir, run_command,
     tcl_flatten, tcl_read_gds, write_lines, write_text)
 
@@ -406,6 +406,7 @@ class Pex:
         remove(self.netlist, self.raw_netlist)
         if self.set.engine == "kpex":
             self._start()
+            check_cells_defined(self.layout, self.cell, ERR_GENERAL)
             self.kpex()
         else:
             # Magic cannot read a gzipped layout (kpex can).
