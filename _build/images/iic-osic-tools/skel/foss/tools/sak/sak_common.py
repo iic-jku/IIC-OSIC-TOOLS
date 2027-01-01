@@ -34,6 +34,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import zlib
 from typing import Callable, NamedTuple, NoReturn
 
@@ -63,6 +64,8 @@ SMILEY = "\n".join((
 
 # wrong usage or a missing parameter, the same exit code in all commands
 ERR_NO_PARAM = 3
+# Ctrl-C, timeout or a batch system, and a closed terminal
+END_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 class SakError(Exception):
@@ -183,6 +186,14 @@ def finish_check(result: Result, as_json: JsonResult | None, no_result: int, goo
     return (0 if result.clean else 1), reason
 
 
+def end_by_signal(number: int, _frame) -> NoReturn:
+    """Signal handler: end the run as on Ctrl-C, which stops the tools and deletes the temporary files."""
+    # the first signal counts: timeout sends SIGTERM twice, and the second one could stop the clean-up
+    for other in END_SIGNALS:
+        signal.signal(other, signal.SIG_IGN)
+    raise KeyboardInterrupt(number)
+
+
 def open_std_streams() -> None:
     """Open /dev/null in place of a closed stdin, stdout or stderr (2>&-), else the next opened file takes its number and gets the messages."""
     for fd, name in enumerate(("stdin", "stdout", "stderr")):
@@ -215,6 +226,10 @@ def run_command(tool: str, usage: str, run: Callable, finish: Callable, crash_co
         args = [a for a in args if a != "--json"]
         result = JsonResult(tool, json_reasons)
     reason = ""
+    for number in END_SIGNALS:
+        # a signal that is ignored stays so, as SIGHUP under nohup
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, end_by_signal)
     try:
         code, reason = finish(run(args, prog), result)
     except HelpRequest as exc:
@@ -223,11 +238,12 @@ def run_command(tool: str, usage: str, run: Callable, finish: Callable, crash_co
         code = ERR_NO_PARAM if result else exc.code
     except SakError as exc:
         code, reason = exc.code, exc.reason
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as exc:
         # end by the signal, so that a calling script stops as well
-        signal.signal(signal.SIGINT, signal.SIG_DFL)
-        os.kill(os.getpid(), signal.SIGINT)
-        code = 130
+        number = exc.args[0] if exc.args else signal.SIGINT
+        signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
+        code = 128 + number
     except Exception as exc:  # pylint: disable=broad-except
         code, reason = crash_code, f"unexpected {type(exc).__name__}: {exc}"
         # the messages themselves may be what fails (a full disk)
@@ -559,21 +575,35 @@ def shell_status(returncode: int) -> int:
     return 128 - returncode if returncode < 0 else returncode
 
 
-def terminate(proc: subprocess.Popen) -> None:
-    """Terminate a tool and the processes it started, e.g. the KLayout runs of run_drc.py, which would go on without it."""
+def process_stat(pid: int | str) -> list[str]:
+    """State, parent pid and the further fields of /proc/<pid>/stat, empty if the process is gone."""
+    # <pid> (<name>) <state> <parent pid> ..., the name can hold blanks and parentheses
+    return read_text(f"/proc/{pid}/stat").rpartition(")")[2].split()
+
+
+def terminate(*tools: subprocess.Popen) -> None:
+    """Terminate tools and the processes they started, e.g. the KLayout runs of run_drc.py, which would go on without it.
+
+    Waits until all of them have ended, so that they write no more files, and kills what is left after 3 s.
+    """
+    pids = [proc.pid for proc in tools if proc.poll() is None]
+    if not pids:
+        return
     children: dict[int, list[int]] = {}
-    for path in glob.glob("/proc/[0-9]*/stat"):
-        # <pid> (<name>) <state> <parent pid> ..., the name can hold blanks and parentheses
-        stat = read_text(path)
-        if ")" in stat:
-            children.setdefault(int(stat.rpartition(")")[2].split()[1]), []).append(int(stat.split()[0]))
-    below = list(children.get(proc.pid, []))
-    for pid in below:
-        below += children.get(pid, [])
-    proc.terminate()
-    for pid in below:
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGTERM)
+    for path in glob.glob("/proc/[0-9]*"):
+        pid = os.path.basename(path)
+        if stat := process_stat(pid):
+            children.setdefault(int(stat[1]), []).append(int(pid))
+    for pid in pids:
+        pids += children.get(pid, [])
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        for pid in pids:
+            with contextlib.suppress(OSError):
+                os.kill(pid, number)
+        end = time.monotonic() + 3
+        # a zombie (Z) has ended, its parent has not asked for the exit code yet
+        while (pids := [pid for pid in pids if process_stat(pid)[:1] not in ([], ["Z"])]) and time.monotonic() < end:
+            time.sleep(0.05)
 
 
 class Jobs:
@@ -653,7 +683,9 @@ class Jobs:
         """Wait for everything in the background, and raise the first exception of it."""
         try:
             for thread in self._threads:
-                thread.join()
+                # with a timeout, since a signal that comes just before join() blocks is not handled until it returns
+                while thread.is_alive():
+                    thread.join(0.5)
         except KeyboardInterrupt:
             self.stop()
             raise
@@ -664,8 +696,7 @@ class Jobs:
         """Terminate the running tools and start no more."""
         with self._lock:
             self._stopped = True
-            for proc in self._running:
-                terminate(proc)
+            terminate(*self._running)
 
 
 def log_exit_status(log: str, status: int) -> None:

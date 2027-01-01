@@ -375,6 +375,8 @@ class Drc:
                     start()
             self.jobs.wait()
         finally:
+            # an engine that could not start, or a signal before wait(), leaves the others running
+            self.jobs.stop()
             if temp:
                 remove(temp)
         print("---")

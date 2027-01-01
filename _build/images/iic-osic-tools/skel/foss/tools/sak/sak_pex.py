@@ -437,9 +437,13 @@ class Pex:
         print(f"[INFO] Running PEX of <{self.layout}>.")
         print(f"[INFO] Results are put into <{self.dir}>.")
 
-    def _extract(self, command: list[str]) -> int:
-        """Run the extraction tool with its output in the log, with -d also on the terminal."""
-        return self.jobs.run_tee(command, self.log) if self.debug.on else self.jobs.run(command, self.log)
+    def _extract(self, command: list[str], run_dir: str = "") -> int:
+        """Run the extraction tool with its output in the log, with -d also on the terminal. An interrupted run leaves no netlist and no ``run_dir``."""
+        try:
+            return self.jobs.run_tee(command, self.log) if self.debug.on else self.jobs.run(command, self.log)
+        except KeyboardInterrupt:
+            remove(self.raw_netlist, run_dir)
+            raise
 
     def kpex(self) -> None:
         """Extract the PEX netlist with the kpex 2.5D engine."""
@@ -462,7 +466,7 @@ class Pex:
             command += ["--unmapped-devices", "keep"]
             header += " --unmapped-devices keep"
         self.debug(f"Running <{' '.join(command)}>.")
-        status = self._extract(command)
+        status = self._extract(command, run_dir)
         log = read_text(self.log)
 
         kept = f"Its run directory <{run_dir}> is kept for inspection."
