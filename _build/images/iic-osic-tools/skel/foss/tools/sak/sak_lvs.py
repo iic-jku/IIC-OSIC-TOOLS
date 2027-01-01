@@ -37,9 +37,9 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, NO_MAGIC, TEXT, Debug, Jobs, JsonResult, Option, Result,
-    check_top_cell, count_text, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
+    check_gzip, check_layout_read, check_top_cell, count_text, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
     option_error, os_errors, parse_options, pdk_environment, pdk_family, finish_check, read_text, remove, remove_matching,
-    result_dir, run_command, tcl_flatten, tcl_read_gds, write_lines, write_text)
+    result_dir, run_command, tcl_flatten, tcl_read_gds, tcl_word, write_lines, write_text)
 
 ERR_LVS_MISMATCH = 1
 ERR_FILE_NOT_FOUND = 2
@@ -575,8 +575,10 @@ class Lvs:
         temp = ""
         clean = True
         try:
-            if self.layout.endswith(".gz"):
-                temp = f"{self.dir}/{self.base}.lvstmp{'.mag' if self.layout.endswith(MAG_EXT) else '.gds'}"
+            if self.layout.endswith(".mag.gz"):
+                check_gzip(self.layout, ERR_NO_RESULT)
+            elif self.layout.endswith(".gz"):
+                temp = f"{self.dir}/{self.base}.lvstmp.gds"
                 self.debug(f"Decompressing <{self.layout}> to <{temp}>.")
                 self.layout = decompress(self.layout, temp, ERR_NO_RESULT)
             print(f"[INFO] Running LVS of <{self.layout}> vs <{opts.schematic}>.")
@@ -680,8 +682,8 @@ class Lvs:
         opts = self.set
         verilog = opts.schematic_kind == "verilog"
         script = ["crashbackups stop", "drc off"]
-        if self.layout.endswith(".mag"):
-            script.append(f"load {self.layout}")
+        if self.layout.endswith(MAG_EXT):
+            script.append(f"load {tcl_word(self.layout)}")
         else:
             # -F: Magic sets the device types of a cell when it reads the cell, so a cell that takes an implant or well from its parent or a neighbour extracts wrong.
             # The flatten below comes after the read and does not help, gds flatglob reads the cell flat into its parents.
@@ -764,18 +766,20 @@ class Lvs:
         script = f"{self.magic_dir}/ext_{self.base}.tcl"
         layout_netlist = f"{self.magic_dir}/{self.base}.ext.spc"
         log = f"{self.magic_dir}/{self.base}.lvs.log"
+        extract_log = f"{self.magic_dir}/{self.base}.ext.log"
         # GDS only: Magic writes this marker if the GDS top cell is not named like the cell
         marker = f"{self.magic_dir}/ext_{self.base}.cellmismatch"
 
         new_dir(self.magic_dir)
         write_lines(script, self._extract_script(marker, layout_netlist))
         print(f"[INFO] Extracting netlist from layout <{self.layout}>...")
-        self.jobs.run(magic_command(script), cwd=self.magic_dir)
+        self.jobs.run(magic_command(script), extract_log, cwd=self.magic_dir)
         if not self.debug.on and os.path.isfile(marker):
             remove(script)
         check_top_cell(marker, self.top, ERR_NO_RESULT, "Rename the layout file/cell or use -c so they match, then re-run.")
+        check_layout_read(extract_log, ERR_NO_RESULT)
         if not os.path.isfile(layout_netlist):
-            error(ERR_NO_RESULT, "No layout netlist produced!")
+            error(ERR_NO_RESULT, f"No layout netlist produced, see <{extract_log}>!")
 
         if opts.black_boxes or opts.diode_models:
             netlist = self._edit_netlists(layout_netlist, netlist)
