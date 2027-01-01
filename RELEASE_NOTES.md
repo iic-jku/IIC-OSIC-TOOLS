@@ -61,6 +61,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-drc.py -f` and `sak-lvs.py -F` refuse more patterns that match the top cell (backward ranges such as `[z-a]`), with which Magic checked an empty cell
 * [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on unknown or misplaced options, an empty `-w` and corrupt gzipped layouts, end the started tools on Ctrl-C, and no longer report an internal error as findings (exit code 1)
 * [Fix] `sak-lvs.py` without `-H` and `sak-pex.py` keep cells that Magic extracts as one device, such as `cap_cmomi` and `cap_cmomf` of `ihp-sg13cmos5l`, where LVS found no device and PEX gave only the metal coupling. The PEX netlist has no capacitance from their plates to the substrate
+* [Fix] `sak-lvs.py` stops without a result if xschem did not find a symbol or the schematic of a subcircuit, which it leaves out of the netlist, so the rest could match a layout without that part. An instance that is not part of the circuit needs `lvs_ignore=true` (issues #652 and #653)
 * [Fix] `sak-pex.py` leaves no netlist of an earlier run after a failed extraction, and `-s 0` also removes the continuation lines of the port list
 * [Fix] `sak-spice-model-red.py` writes model files that `ngspice` can load. A reduced corner of `sky130A` starts in about 1 s instead of 6 s (issue #614)
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
