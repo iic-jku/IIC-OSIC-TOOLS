@@ -21,7 +21,7 @@
   commit: 1.0.4
 - name: checkrtl-yosys-plugin
   repo: https://github.com/chipsalliance/uhdm2rtlil.git
-  commit: 2897e6c4b56eee11a678eb978462077a8de62162
+  commit: 2166644cc3db38b61b53f9ce7fccb27cd40003b9
 - name: cmc-jl
   repo: https://github.com/CedarEDA/CMC.jl.git
   commit: 548cc7aec3fabcc6765b38eaa8ecef1b2630607a
@@ -40,7 +40,7 @@
   branch: sg13cmos5l
 - name: door
   repo: https://github.com/IHP-GmbH/Door.git
-  commit: 3ada733fb769c758daf8ed23c18408ffb4a4ab60
+  commit: 3b35db3a2bc0befdb7234223e94f0e619b130ade
 - name: freepdk45
   repo: https://foss-eda-tools.googlesource.com/third_party/freepdk45
   commit: 356e90646f5ef26ea09b1ed8ce4796871403a0c7
@@ -53,7 +53,7 @@
   commit: dc6d965225c9f5ed2a6faefb7ea30665429060fe
 - name: ghdl
   repo: https://github.com/ghdl/ghdl.git
-  commit: 16d1c3a7722fa79307e9ea4007583a913a21e7bc
+  commit: 0828b055e9ae01f250506b04bfda385082459ba7
 - name: ghdl-yosys-plugin
   repo: https://github.com/ghdl/ghdl-yosys-plugin.git
   commit: 3ee701cbcbbe5f97ea0820cf25312e8fec38a64e
@@ -81,7 +81,7 @@
   commit: v3.14.2
 - name: kepler-formal
   repo: https://github.com/keplertech/kepler-formal.git
-  commit: d7383ee2002847d246a6cf39d0cbd0b8c879a839
+  commit: 7dbfd13b3728e4ad892af7d3c208de907b36aec0
 - name: klayout
   repo: https://github.com/KLayout/klayout.git
   commit: v0.30.14-1
@@ -93,7 +93,7 @@
   commit: 8.3.722
 - name: mom25d
   repo: https://github.com/erdarnel/mom25d.git
-  commit: 5a7102e5bc65e39908758103c0d801feb7f1c35e
+  commit: f08d488fc83137f717de6e72ab4da3218d9c0ce7
 - name: netgen
   repo: https://github.com/rtimothyedwards/netgen.git
   commit: 1.5.337
@@ -103,7 +103,7 @@
   branch: iic-jku
 - name: nextpnr
   repo: https://github.com/YosysHQ/nextpnr.git
-  commit: feff2bbadb3c9431d18a80d30fa7ca4f655141e7
+  commit: 4f840b1d7d5fddc0f15aebb8126e65423e70dfd6
 - name: ngspice
   repo: https://github.com/danchitnis/ngspice-sf-mirror.git
   commit: ngspice-47
@@ -122,20 +122,20 @@
   commit: 2dd20e23e5931c0a22b6b61900f345578c389c70
 - name: openems
   repo: https://github.com/thliebig/openEMS-Project.git
-  commit: 5e6be4263359130a71ffe4ab7494663dd602262d
+  commit: e192646e44244611bb0e879c26e4a41c32e21d8b
 - name: openroad
   repo: https://github.com/The-OpenROAD-Project/OpenROAD.git
-  commit: 5ee6b841f8a19f10ddd6dd68e45bb66ac39a108b
+  commit: bd1adac9b4f2a1b59c93aa7f7daff7a5e02e35d3
 - name: openroad-flow-scripts
   repo: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
-  commit: e6d1da77a540ea5a06ab35155dd2dccda34c57bf
+  commit: 81d3e8f335dfeac866a6e60726a3b3be13dd0e12
 - name: openroad-librelane
   repo: https://github.com/librelane/OpenROAD.git
   commit: v26.4.post6
   hold: tag of LibreLane's OpenROAD fork that the pinned LibreLane release builds (version in its nix/openroad.nix), bump together with librelane
 - name: openvaf
   repo: https://github.com/arpadbuermen/OpenVAF.git
-  commit: 57cc7fb92fbefd2dfb1e5fd28ea0ea2128756851
+  commit: eef7265f3cfa092cbe7afeaa7f9c5f464319a4cb
 - name: osic-multitool
   repo: https://github.com/iic-jku/osic-multitool.git
   commit: 073506c3d032b8597f1ec4a3d211451f85d32536
@@ -144,7 +144,7 @@
   commit: 17fba2638142baa4dc6e2a0b18cb1cd542017e16
 - name: palace
   repo: https://github.com/awslabs/palace.git
-  commit: 3d346a7988d8c3386ed8fbd385d0fc7a763d2f5f
+  commit: cad0236faf402d5da3621754cb6b5f9fc741dfd1
 - name: prjpeppercorn
   repo: https://github.com/YosysHQ/prjpeppercorn.git
   commit: c9fbd13c7d671a41285d2cc176842a601611ea3e
@@ -174,7 +174,7 @@
   commit: v1.5.2
 - name: riscv-gnu-toolchain
   repo: https://github.com/riscv-collab/riscv-gnu-toolchain.git
-  commit: 2026.12.25
+  commit: 2026.12.31
 - name: riscv-pk
   repo: https://github.com/riscv-software-src/riscv-pk.git
   commit: ecb4c8fbfe1dcd2e3a91a8e4f7bc5d902ee91c15
@@ -183,7 +183,7 @@
   commit: 8e839c2c3c7e8a5b081af19158b82ff693dd8cc0
 - name: slang-yosys-plugin
   repo: https://github.com/povik/yosys-slang.git
-  commit: 906dd8b509830dda73465a04890592cbacf679ae
+  commit: 9490321ecfc48be0b473ff715ad03f52f8df19ca
 - name: spicebind
   repo: https://github.com/themperek/spicebind.git
   commit: 668b9a6a1b474f7b5181b5caed915e8d0a1505bd
@@ -192,7 +192,7 @@
   commit: 7d673bdd2582a39e39d128167c80d0e068124f5d
 - name: surelog
   repo: https://github.com/chipsalliance/Surelog.git
-  commit: v2.3
+  commit: v2.4
 - name: surfer
   repo: https://gitlab.com/surfer-project/surfer.git
   commit: v0.7.0
@@ -222,7 +222,7 @@
   commit: 4a93881abb451c4f386c8e256ba5dc57601be9ea
 - name: xezim
   repo: https://github.com/aionhw/xezim.git
-  commit: af9a821ac911d9297a325de38216b8ee729f7984
+  commit: aeb82d387db102c84e773d4bbd67c9bff5adea1a
 - name: xschem
   repo: https://github.com/StefanSchippers/xschem.git
   commit: 3621d7bb84a7cd9cf5532c9d65526890d862decb

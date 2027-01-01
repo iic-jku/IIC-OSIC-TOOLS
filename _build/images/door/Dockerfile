@@ -7,7 +7,7 @@
 ARG BASE_IMAGE_BUILD=registry.iic.jku.at:5000/iic-osic-tools:base-dev
 FROM ${BASE_IMAGE_BUILD} AS door
 ARG DOOR_REPO_URL="https://github.com/IHP-GmbH/Door.git"
-ARG DOOR_REPO_COMMIT="3ada733fb769c758daf8ed23c18408ffb4a4ab60"
+ARG DOOR_REPO_COMMIT="3b35db3a2bc0befdb7234223e94f0e619b130ade"
 ARG DOOR_NAME="door"
 # Source of the LStream schemas if codeberg.org is down
 ARG KLAYOUT_REPO_URL="https://github.com/KLayout/klayout.git"
