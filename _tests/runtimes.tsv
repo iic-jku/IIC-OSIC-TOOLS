@@ -1,0 +1,42 @@
+# Runtimes of the tests that take longer than 60 s, in the amd64 nightly of 2027-01-01 (4 cores, all tests of a job in one container).
+# run_integration_tests.sh starts the longest test first and balances the parts of IIC_TEST_SHARD with them. A test without a row counts 60 s. An outdated row costs some wall clock, but never breaks a run.
+# The third column splits a test into this many jobs. The test has to support IIC_TEST_PART (see common/pdk_regression.sh).
+# test	seconds	parts
+020	7720	1
+032	6537	1
+048	5973	4
+047	4619	4
+028	4291	1
+026	3062	4
+049	2362	1
+111	1937	1
+031	1890	4
+035	1370	1
+024	745	1
+053	631	1
+112	615	1
+065	601	1
+059	474	1
+025	431	1
+110	424	1
+061	417	1
+023	396	1
+083	383	1
+106	328	1
+042	300	1
+021	273	1
+001	230	1
+007	226	1
+062	209	1
+004	203	1
+018	196	1
+022	181	1
+019	169	1
+088	155	1
+077	148	1
+063	101	1
+108	89	1
+109	82	1
+072	81	1
+092	78	1
+078	71	1
