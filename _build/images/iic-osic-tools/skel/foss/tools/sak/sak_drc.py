@@ -67,7 +67,7 @@ JSON_REASONS = {
 USAGE = """
 DRC script for Magic, KLayout, gdscheck, and DaVinci (ICD@JKU)
 
-Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
+Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [--extra-rules] [-R] [-s <suite>|-D <decks>] [-j <n>] [-f <pattern>]... [-p] [-w <workdir>] <cellname>
 
        -m, --engine magic: Run Magic DRC (default, not for ics55, asap7, nangate45 and TR-1um, which have no Magic technology)
        -k, --engine klayout: Run KLayout DRC
@@ -77,12 +77,16 @@ Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|
        -c, --clean: Clean output files before running
        -l, --level <level>: KLayout/gdscheck/DaVinci DRC level: precheck|macro|regular (default: macro), asap7 and nangate45 run all KLayout rules at every level
           precheck: core FEOL and BEOL rules only
-          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna
+          macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna, and on ihp-sg13g2 and
+          ihp-sg13cmos5l the extra rules, see --extra-rules
           regular: all checks (ics55: without the antenna rules, which are in a deck of their own, see the README of the PDK)
           gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite
           (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite
           DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout
           (davinci-drc-ihp --maximal runs them)
+       --extra-rules: KLayout on ihp-sg13g2 and ihp-sg13cmos5l: Run the extra rules at the level macro too (regular has them)
+          They hold basic rules such as the width of an NWell (NW.a), the area of Metal1 (M1.d) and the enclosure of the
+          vias by Metal2 and up (M2.c). The README of ihp-sg13g2 calls them not verified, and they take several times longer on large layouts
        -R, --no-recommended: Leave out the recommended rules, which are advisory (e.g. Pad.fR and Pad.d1R of the IHP PDKs)
           KLayout and DaVinci run them on ihp-sg13g2 and ihp-sg13cmos5l at macro and regular, precheck always leaves them out
           -R changes nothing for the other KLayout decks and the gdscheck level suites (gdscheck -s recommended runs them),
@@ -126,6 +130,7 @@ OPTIONS = [
     Option("flatten-pdk", "p"),
     Option("workdir", "w", True),
     Option("debug", "d"),
+    Option("extra-rules"),
 ]
 ENGINES = {
     "magic": {"magic"},
@@ -162,6 +167,7 @@ class Settings:
         self.clean = False
         self.level = "macro"
         self.recommended = True
+        self.extra_rules = False
         self.suite = ""
         self.decks = ""
         self.flatglob: list[str] = []
@@ -175,6 +181,8 @@ class Settings:
                 self.engines = set(ENGINES[value])
             elif flag in ENGINE_LETTERS:
                 self.engines = set(ENGINES[ENGINE_LETTERS[flag]])
+            elif flag == "--extra-rules":
+                self.extra_rules = True
             elif flag == "c":
                 self.clean = True
             elif flag == "l":
@@ -197,6 +205,8 @@ class Settings:
 
         if self.level not in LEVELS:
             error(ERR_NO_PARAM, f"Unknown KLayout/gdscheck/DaVinci DRC level <{self.level}> (expected precheck, macro, or regular)!")
+        if self.extra_rules and ("klayout" not in self.engines or self.level == "precheck"):
+            option_error(ERR_NO_PARAM, "--extra-rules needs KLayout DRC (-k or -b) at the level macro or regular")
         # What more KLayout processes bring, measured on a 32-thread server (layouts from 0.012 mm2 to a 4 mm2 SoC, details in the pull request that added -j):
         # - ihp regular: the 4 parts (main, extra rules, density, antenna) in parallel are 1.2x to 2.8x faster than one after another. Above 4 only one layout gained (a 1.5 mm2 chip, 22 % at -j 8), elsewhere the extra-rules deck sets the time and it cannot be split.
         # - ihp precheck/macro: above 4 the rule deck is split into its tables, one process each. Small and medium cells get up to 4x slower, layouts whose single run takes minutes get 1.4x to 2x faster at -j 8 and another 20 % to 25 % at -j 32.
@@ -227,6 +237,8 @@ class Settings:
     def check_engines(self, family: str, layout: str) -> None:
         """Drop an engine that cannot run with a warning if another one is left, else stop."""
         pdk = os.environ["PDK"]
+        if self.extra_rules and pdk not in IHP:
+            error(ERR_NO_PARAM, f"--extra-rules is for ihp-sg13g2 and ihp-sg13cmos5l, the KLayout DRC of {pdk} has no such rules!")
         magic_view = layout.endswith(MAG_EXT)
         if "magic" in self.engines and family in NO_MAGIC:
             text = f"Magic DRC is not available for {pdk}"
@@ -235,7 +247,7 @@ class Settings:
             print(f"[WARNING] {text}, running KLayout DRC only.")
             self.engines.remove("magic")
         if "klayout" in self.engines and magic_view:
-            if "magic" not in self.engines:
+            if "magic" not in self.engines or self.extra_rules:
                 error(ERR_UNKNOWN_FILE, f"KLayout DRC needs a GDS layout (got <{layout}>)!")
             print("[WARNING] KLayout DRC needs a GDS layout, running Magic DRC only.")
             self.engines.remove("klayout")
@@ -570,13 +582,15 @@ class Drc:
         """Start the run_drc.py wrapper, which ihp-sg13g2 and ihp-sg13cmos5l share.
 
         precheck: minimal foundry precheck rule set, drops density, off-grid, angle, extra, and recommended rules.
-        macro: skips chip-level density and the extra rules. regular: all checks plus antenna.
+        macro: skips chip-level density and the extra rules, which --extra-rules adds as a part of their own. regular: all checks plus antenna.
         """
         if self.set.level == "regular" and self.set.jobs <= 4 and os.path.isfile(f"{self.pdk_path}/libs.tech/klayout/{self._ihp_maximal()}"):
             # regular runs four decks, which run_drc.py --mp=1 runs one after another. As separate parts they run in up to 4 lanes, main and the extra rules (the long ones) in different lanes.
             self.parts = ["main", "maximal", "density", "antenna"]
         else:
             self.parts = ["all"]
+            if self.set.extra_rules and self.set.level == "macro":
+                self.parts.append("maximal")
         self.jobs.lanes(self.set.jobs, self._ihp_part, self.parts)
 
     def _ihp_maximal(self) -> str:
@@ -609,7 +623,9 @@ class Drc:
                 "regular": ["--antenna"],
             }[opts.level]
             # --mp > 1 starts one KLayout process per rule table (37 in ihp-sg13g2), each reading the layout and deriving its layers again. That only pays off for large layouts, so it is used above -j 4 only. --density_thr reaches every process as its thread count.
-            processes, threads = (opts.jobs, 1) if opts.jobs > 4 else (1, opts.jobs)
+            # the extra rules next to it take one of them
+            jobs = max(1, opts.jobs - len(self.parts) + 1)
+            processes, threads = (jobs, 1) if opts.jobs > 4 else (1, jobs)
         else:
             flags = {"main": ["--disable_extra_rules", "--no_density"], "density": ["--density_only"], "antenna": ["--antenna_only"]}[part]
             processes, threads = 1, 1
@@ -675,6 +691,8 @@ class Drc:
             self._found(f"KLayout {count} DRC errors found! Check <{self.klayout_dir}>!")
         else:
             print("[INFO] KLayout DRC is clean!")
+            if self.pdk in IHP and self.set.level == "macro" and not self.set.extra_rules:
+                print("[INFO] The level macro does not check the density, the antennas and the extra rules (e.g. NW.a, M1.d and M2.c), --extra-rules adds the last ones.")
 
     # gdscheck
     # --------

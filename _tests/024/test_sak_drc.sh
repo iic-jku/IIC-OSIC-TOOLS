@@ -183,6 +183,19 @@ check "ihp: -m -R pad keeps Pad.bR"        1 "$SAK" -m -R -w "$W/pad_R" "$D/pad_
 check "ihp: Magic reports Pad.bR"          0 grep -q -F "(Pad.bR)" "$W/pad_R/pad_recommended.magic.drc/pad_recommended.magic.drc.rpt"
 check "ihp: -k -l precheck"                0 "$SAK" -k -l precheck -w "$W" "$D/$CELL.gds"
 check "ihp: -k -l regular reports density" 1 "$SAK" -k -l regular -w "$W" "$D/$CELL.gds"
+# macro leaves out the extra rules with a message, --extra-rules runs them: a Metal1 box of 0.06 um2 fails M1.d, which no other deck holds
+mkdir -p "$W/extra"
+python3 - "$W/extra" <<'EOF'
+import sys
+import klayout.db as db
+layout = db.Layout()
+layout.create_cell("small_area").shapes(layout.layer(8, 0)).insert(db.DBox(0, 0, 0.3, 0.2))
+layout.write(f"{sys.argv[1]}/small_area.gds")
+EOF
+check "ihp: -k macro names --extra-rules" 0 bash -c "'$SAK' -k -w '$W/extra' '$W/extra/small_area.gds' | grep -q -F -e '--extra-rules adds'"
+check "ihp: -k --extra-rules finds M1.d"  1 "$SAK" -k --extra-rules -w "$W/extra" "$W/extra/small_area.gds"
+check "ihp: M1.d is in the extra rules"   0 bash -c "grep -q \"<category>'M1.d'\" '$W/extra/small_area.klayout.drc/maximal'/*.lyrdb"
+check "ihp: --extra-rules on a clean cell" 0 "$SAK" -k --extra-rules -w "$W/extra" "$D/$CELL.gds"
 check "ihp: -k GDS.GZ"                     0 "$SAK" -k -w "$W/gz" "$W/gz/$CELL.gds.gz"
 check "ihp: -b runs both engines"          0 "$SAK" -b -w "$W" "$D/$CELL.gds"
 
@@ -266,6 +279,9 @@ check "guard: no arguments"                3 "$SAK"
 check "guard: nonexistent cellname"        2 "$SAK" -m does_not_exist_42
 check "guard: unknown layout file format"  5 "$SAK" -m -w "$W" "$W/bad.xyz"
 check "guard: unknown -l DRC level"        3 "$SAK" -k -l bogus -w "$W" "$D/$CELL.gds"
+check "guard: --extra-rules with precheck" 3 "$SAK" -k -l precheck --extra-rules -w "$W" "$D/$CELL.gds"
+check "guard: --extra-rules without KLayout" 3 "$SAK" -g --extra-rules -w "$W" "$D/$CELL.gds"
+check "guard: -b --extra-rules with MAG layout" 5 "$SAK" -b --extra-rules -w "$W" "$D/$CELL.mag"
 check "guard: -j 0"                        3 "$SAK" -k -j 0 -w "$W" "$D/$CELL.gds"
 check "guard: -j not a number"             3 "$SAK" -k -j abc -w "$W" "$D/$CELL.gds"
 check "guard: -k with MAG layout"          5 "$SAK" -k -w "$W" "$D/$CELL.mag"
@@ -382,6 +398,9 @@ check "cmos5l: -R macro has no recommended" 0 bash -c "! find '$W/rec/$CELL.klay
 check "cmos5l: -k pad fails Pad.fR"        1 "$SAK" -k -w "$W/pad" "$D/pad_recommended.gds"
 check "cmos5l: -k -R pad is clean"         0 "$SAK" -k -R -w "$W/pad_R" "$D/pad_recommended.gds"
 check "cmos5l: -k -l precheck"             0 "$SAK" -k -l precheck -w "$W" "$D/$CELL.gds"
+cp -r "$WORKDIR/ihp/extra" "$W/extra"
+check "cmos5l: -k small area passes macro"  0 "$SAK" -k -w "$W/extra" "$W/extra/small_area.gds"
+check "cmos5l: -k --extra-rules finds M1.d" 1 "$SAK" -k --extra-rules -w "$W/extra" "$W/extra/small_area.gds"
 check "cmos5l: -k -l regular density"      1 "$SAK" -k -l regular -w "$W" "$D/$CELL.gds"
 check "cmos5l: -b runs both engines"       0 "$SAK" -b -w "$W" "$D/$CELL.gds"
 check "cmos5l: -g macro (default level)"   0 "$SAK" -g -w "$W" "$D/$CELL.gds"
@@ -428,6 +447,7 @@ W=$WORKDIR/gf180
 mkdir -p "$W"
 
 check "gf180: -m GDS"                      0 "$SAK" -m -w "$W" "$D/$CELL.gds"
+check "gf180: no --extra-rules"            3 "$SAK" -k --extra-rules -w "$W" "$D/$CELL.gds"
 check "gf180: -k macro reports DF errors"  1 "$SAK" -k -w "$W" "$D/$CELL.gds"
 check "gf180: klayout report written"      0 bash -c "[ -f '$W/$CELL.klayout.drc/$CELL.lyrdb' ]"
 check "gf180: -k -l precheck"              1 "$SAK" -k -l precheck -w "$W" "$D/$CELL.gds"

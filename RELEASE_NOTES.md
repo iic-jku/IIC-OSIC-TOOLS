@@ -34,6 +34,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, also from the Command Line
 * [Update] Magic and Netgen support the MoM capacitors `cap_cmomi` and `cap_cmomf` in both IHP PDKs, drawn in Magic or placed as KLayout PCells
 * [Update] KLayout DRC of `ihp-sg13cmos5l` runs about twice as fast on a filled chip
+* [Update] `sak-drc.py --extra-rules` adds the extra rules of both IHP PDKs (e.g. `NW.a`, `M1.d` and `M2.c`) to the level `macro`, and a clean run without them says so (issue #678)
 * [Update] the `ngspice` corner files of both IHP PDKs have sections `*_stat_mismatch` for MOS, MOS capacitors, HBTs and capacitors, which vary process and mismatch in one run
 * [Update] Xyce has models for the varactor `sg13_hv_svaricap` and the MoM capacitors `cap_cmomi` and `cap_cmomf` of both IHP PDKs. It loads only two plugins at once, so a netlist with MOS transistors and poly resistors cannot have the varactor too. `cap_cmomi` needs `feed` as a number there (`feed=2` for `double`, `1` for `same`, `0` for `none`), also in its xschem symbol
 * [Update] KLayout DRC of `ics55` runs in parallel processes (`sak-drc.py -j`, LibreLane and OpenROAD-flow-scripts)
