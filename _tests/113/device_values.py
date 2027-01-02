@@ -4,7 +4,7 @@
 #
 # Simulate every device of the active IHP PDK in ngspice, Xyce and VACASK and compare one current or capacitance per device with its reference.
 #
-# The references are results of the PDK models themselves (iic-jku/IHP-Open-PDK e5c53db7, ngspice 47), not measurements.
+# The references are results of the PDK models themselves (iic-jku/IHP-Open-PDK d78910f2, ngspice 47), not measurements.
 # They only detect a change of a model, a simulator or a compiled Verilog-A file. They do not show that a model is right.
 
 import math
@@ -24,7 +24,6 @@ MULTIPLIER_LIMIT = 0.005
 FREQUENCY = 1e6
 
 ISSUE = "https://github.com/iic-jku/IHP-Open-PDK/issues/"
-IHP_ISSUE = "https://github.com/IHP-GmbH/IHP-Open-PDK/issues/"
 
 
 @dataclass
@@ -33,8 +32,6 @@ class Known:
 
     link: str
     value: float | None = None
-    multiplier: float | None = None  # value with m=4 divided by the value of four devices
-    missing: tuple[str, ...] = ()  # the simulation stops for one of these reasons, because the model is not in the PDK
 
 
 @dataclass
@@ -51,26 +48,8 @@ class Device:
     vacask_m: bool = True  # False: the subcircuit declares no m, which ngspice and Xyce add on their own and VACASK does not
 
 
-def no_xyce_model(subcircuit):
-    # The MoM capacitors have no subcircuit in ihp-sg13g2, and ihp-sg13cmos5l has no capacitor file at all.
-    return {"xyce": Known(ISSUE + "101 finding 4", missing=(f"no subcircuit {subcircuit}", "no file cornerCAP.lib"))}
-
-
-def xyce_resistor(value, multiplier, more=""):
-    # wrong width and a fixed mismatch offset, and m has no effect
-    return {"xyce": Known(f"{ISSUE}101 findings 3 and 28, {IHP_ISSUE}1238{more}", value, multiplier)}
-
-
-FIRST_WIDTH = f", {ISSUE}101 finding 34 (contact resistance of the resistor before it)"
-
-
 def xyce_antenna(value):
     return {"xyce": Known(f"{ISSUE}68, xyce/models/diodes.lib is older than the ngspice file", value)}
-
-
-def hbt_multiplier():
-    # The VACASK model is converted from the ngspice one and has the same defect.
-    return {simulator: Known(IHP_ISSUE + "1454", multiplier=0.25) for simulator in ("ngspice", "vacask")}
 
 
 # The devices that both PDKs have. CMOS5L links to the SG13G2 models or has a copy, so the references are the same.
@@ -87,35 +66,33 @@ DEVICES = [
     # MOS transistors: gate capacitance, and drain capacitance with the junction sizes given for ten gates
     Device("lv_nmos_gate", "MOSlv mos_tt", "0 a 0 0 sg13_lv_nmos w=10u l=1u ng=1", "C", 1.2, 1.29665e-13),
     Device("hv_nmos_gate", "MOShv mos_tt", "0 a 0 0 sg13_hv_nmos w=10u l=1u ng=1", "C", 3.3, 5.00487e-14),
-    Device("lv_nmos_drain", "MOSlv mos_tt", "a 0 0 0 sg13_lv_nmos w=10u l=0.13u ng=10 as=10p ad=10p ps=20u pd=20u", "C", 1.2, 1.11171e-14,
-           known={"xyce": Known(ISSUE + "101 finding 2", 4.44311e-15)}),
-    # Resistors. Each has its own netlist, because Xyce takes the contact resistance of the first width for all resistors of a type.
-    Device("rsil", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, known=xyce_resistor(1.17061e-3, 0.2502)),
-    Device("rppd", "RES res_typ", "a 0 0 rppd w=0.5u l=5u b=0", "I", 0.1, 3.69117e-5, known=xyce_resistor(3.72014e-5, 0.2504)),
-    Device("rhigh", "RES res_typ", "a 0 0 rhigh w=0.5u l=5u b=0", "I", 0.1, 6.62137e-6, known=xyce_resistor(5.90818e-6, 0.2531)),
-    # The same defect on purpose: a narrow rsil after a wide one, and a wide one after a narrow one. Their order must not matter.
-    Device("rsil_after_wide", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, before="g 0 0 rsil w=5u l=5u", known=xyce_resistor(1.44455e-3, 0.2502, FIRST_WIDTH)),
-    Device("rsil_after_narrow", "RES res_typ", "a 0 0 rsil w=5u l=5u", "I", 0.1, 1.13817e-2, before="g 0 0 rsil w=0.5u l=5u", known=xyce_resistor(4.00178e-3, 0.2506, FIRST_WIDTH)),
+    Device("lv_nmos_drain", "MOSlv mos_tt", "a 0 0 0 sg13_lv_nmos w=10u l=0.13u ng=10 as=10p ad=10p ps=20u pd=20u", "C", 1.2, 1.11171e-14),
+    # Resistors
+    Device("rsil", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3),
+    Device("rppd", "RES res_typ", "a 0 0 rppd w=0.5u l=5u b=0", "I", 0.1, 3.69117e-5),
+    Device("rhigh", "RES res_typ", "a 0 0 rhigh w=0.5u l=5u b=0", "I", 0.1, 6.62137e-6),
+    # A narrow rsil after a wide one, and a wide one after a narrow one. Xyce gave all resistors of a type the contact resistance of the first one.
+    Device("rsil_after_wide", "RES res_typ", "a 0 0 rsil w=0.5u l=5u", "I", 0.1, 1.15437e-3, before="g 0 0 rsil w=5u l=5u"),
+    Device("rsil_after_narrow", "RES res_typ", "a 0 0 rsil w=5u l=5u", "I", 0.1, 1.13817e-2, before="g 0 0 rsil w=0.5u l=5u"),
     Device("pnpMPA", "PNP", "0 0 a pnpMPA a=2p p=6u", "I", 0.7, 2.40068e-7),
     Device("dantenna", "DIO dio_tt", "0 a dantenna w=1u l=1u", "C", 1.0, 8.00780e-16, known=xyce_antenna(8.28880e-16), vacask_m=False),
     Device("dpantenna", "DIO dio_tt", "a 0 dpantenna w=1u l=1u", "C", -1.0, 7.48617e-16, known=xyce_antenna(7.40917e-16), vacask_m=False),
     # Capacitors
     Device("moscap_n", "MOSCAP moscap_tt, MOSlv mos_tt", "a 0 sg13_moscap_n w=10u l=10u", "C", 1.2, 1.26717e-12),
     Device("moscap_p", "MOSCAP moscap_tt, MOSlv mos_tt", "a 0 sg13_moscap_p w=10u l=10u", "C", -1.2, 1.22201e-12),
-    Device("svaricap", "MOShv mos_tt", "a 0 a 0 sg13_hv_svaricap w=3.74u l=0.3u Nx=1", "C", 1.0, 1.24142e-14,
-           known={"ngspice": Known(ISSUE + "100 finding 5", multiplier=0.2501), **no_xyce_model("sg13_hv_svaricap")}, vacask_m=False),
-    Device("cap_cmomi", "CAP cap_typ", "a 0 cap_cmomi w=5u l=5u mmin=1 mmax=4", "C", 0.0, 2.11123e-14, known=no_xyce_model("cap_cmomi")),
+    Device("svaricap", "MOShv mos_tt", "a 0 a 0 sg13_hv_svaricap w=3.74u l=0.3u Nx=1", "C", 1.0, 1.24142e-14),
+    Device("cap_cmomi", "CAP cap_typ", "a 0 cap_cmomi w=5u l=5u mmin=1 mmax=4", "C", 0.0, 2.11123e-14),
     # One metal layer. The model gives it the capacitance of two layers, and the right value is open.
     Device("cap_cmomi_one_layer", "CAP cap_typ", "a 0 cap_cmomi w=5u l=5u mmin=1 mmax=1", "C", 0.0, None,
-           known={**{simulator: Known(ISSUE + "100 finding 9", 1.10197e-14) for simulator in ("ngspice", "vacask")}, **no_xyce_model("cap_cmomi")}),
-    Device("cap_cmomf", "CAP cap_typ", "a 0 cap_cmomf w=5u l=5u mmin=1 mmax=4", "C", 0.0, 3.21750e-14, known=no_xyce_model("cap_cmomf")),
+           known={simulator: Known(ISSUE + "100 finding 9", 1.10197e-14) for simulator in ("ngspice", "xyce", "vacask")}),
+    Device("cap_cmomf", "CAP cap_typ", "a 0 cap_cmomf w=5u l=5u mmin=1 mmax=4", "C", 0.0, 3.21750e-14),
 ]
 
 SG13G2_DEVICES = [
     Device("cap_cmim", "CAP cap_typ", "a 0 cap_cmim w=7u l=7u", "C", 0.0, 7.46200e-14),
-    Device("npn13G2", "HBT hbt_typ", "a g 0 0 npn13G2 Nx=1", "I", 1.2, 5.92157e-4, gate=0.85, known=hbt_multiplier()),
-    Device("npn13G2l", "HBT hbt_typ", "a g 0 0 npn13G2l Nx=1 El=1.0", "I", 1.2, 6.64336e-4, gate=0.85, known=hbt_multiplier()),
-    Device("npn13G2v", "HBT hbt_typ", "a g 0 0 npn13G2v Nx=1 El=1.0", "I", 1.2, 6.88598e-4, gate=0.85, known=hbt_multiplier()),
+    Device("npn13G2", "HBT hbt_typ", "a g 0 0 npn13G2 Nx=1", "I", 1.2, 5.92157e-4, gate=0.85),
+    Device("npn13G2l", "HBT hbt_typ", "a g 0 0 npn13G2l Nx=1 El=1.0", "I", 1.2, 6.64336e-4, gate=0.85),
+    Device("npn13G2v", "HBT hbt_typ", "a g 0 0 npn13G2v Nx=1 El=1.0", "I", 1.2, 6.88598e-4, gate=0.85),
 ]
 
 PDK_ROOT = os.environ["PDK_ROOT"]
@@ -203,7 +180,9 @@ def simulate(device, simulator):
         command = ["vacask", "--extra-tomlfile", f"{PDK_ROOT}/{PDK}/libs.tech/vacask/.vacaskrc.toml", deck]
     else:
         # CMOS5L has no Xyce plugins of its own. Two -plugin options do not work, Xyce loads only the last one.
-        plugins = [f"{PDK_ROOT}/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_{name}.so" for name in ("PSP103_VA", "r3_cmc")]
+        # It also stops with three plugins (https://github.com/Xyce/Xyce/issues/148), so each device gets the two it may need.
+        names = ("PSP103_VA", "mosvar" if "sg13_hv_svaricap" in device.instance else "r3_cmc")
+        plugins = [f"{PDK_ROOT}/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_{name}.so" for name in names]
         command = ["xyce", "-plugin", ",".join(plugins), deck]
     try:
         run = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
@@ -212,12 +191,6 @@ def simulate(device, simulator):
     output = run.stdout
     with open(f"{base}.log", "w") as f:
         f.write(output)
-    # A missing model is named only if Xyce found no other error.
-    missing = [line.split()[1].lower() for line in output.splitlines() if line.startswith(" Subcircuit ") and "has not been defined" in line]
-    if run.returncode and len(set(missing)) == 1 and output.count("Netlist error") == len(missing):
-        raise SimulationError(f"no subcircuit {missing[0]}")
-    if run.returncode and "Could not find include file" in output:
-        raise SimulationError(f"no file {output.split('Could not find include file')[1].split()[0].split('/')[-1]}")
     if run.returncode:
         raise SimulationError(f"exit code {run.returncode}")
     # ngspice goes on with its own copy of a model when the library of the PDK does not load
@@ -254,11 +227,7 @@ def check(device, simulator):
     try:
         value, mult, four = simulate(device, simulator)
     except SimulationError as error:
-        if known and str(error) in known.missing:
-            return True, f"{error}, {known.link}"
         return False, f"{error}, see {device.name}.{simulator}.log"
-    if known and known.missing:
-        return False, f"simulates now, remove the known defect ({known.link})"
 
     unit = "A" if device.kind == "I" else "F"
     message = f"{value:.5e} {unit}"
@@ -282,13 +251,7 @@ def check(device, simulator):
 
     ratio = mult / four
     factor = f"m=4 gives {ratio:.4f} times the value of four devices"
-    if known and known.multiplier is not None:
-        if close(ratio, 1, MULTIPLIER_LIMIT):
-            return False, f"m=4 is right now, remove the known multiplier ({known.link})"
-        if not close(ratio, known.multiplier, MULTIPLIER_LIMIT):
-            return False, f"{message}, {factor}, known is {known.multiplier:.4f} ({known.link})"
-        notes.append(factor)
-    elif not close(ratio, 1, MULTIPLIER_LIMIT):
+    if not close(ratio, 1, MULTIPLIER_LIMIT):
         return False, f"{message}, {factor}"
 
     return True, ", ".join([message, *notes, *([known.link] if known else [])])

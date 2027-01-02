@@ -8,7 +8,8 @@
 #   just meets the rule, in deep and in flat mode
 # * every cell of the Nangate library passes DRC and matches its CDL
 # * both LVS decks reject swapped ports, a wrong multiplier, rails that are not
-#   connected and a short between two transistor stacks, and match the good twin
+#   connected, a macro without devices and a short between two transistor stacks,
+#   and match the good twin
 # The Verilog models compile and drive the right outputs.
 
 if [ -z "${RAND}" ]; then
@@ -100,19 +101,41 @@ python3 "$DIR/lvs_cases.py" ics55 "$SVT/gds/ICsprout55_9TSVT_basic.gds" "$SVT/cd
 for pdk in nangate45 ics55; do
     sed "s/^/$pdk /" cases/$pdk.txt
 done | xargs -P "$JOBS" -L1 sh -c 'cd cases/$0 || exit 1
-    klayout -b -r "$PDK_ROOT/$0/libs.tech/klayout/lvs/$0.lvs" -rd input=$1.gds -rd schematic=$1.cdl > $1.log 2>&1
+    klayout -b -r "$PDK_ROOT/$0/libs.tech/klayout/lvs/$0.lvs" -rd input=$1.gds -rd schematic=$1.cdl ${3:+-rd blackbox_cells=$3} > $1.log 2>&1
     if grep -q "Congratulations" $1.log; then got=match; elif grep -q "Netlists don.t match\|Must-connect subnets" $1.log; then got=differ; else got=error; fi
     echo "$0/$1 $got $2"' > cases.txt || fail "the LVS cases stopped"
 [ "$(awk '$2 == $3 { n++ } END { print n + 0 }' cases.txt)" -eq "$(wc -l < cases.txt)" ] || fail "LVS cases, see cases.txt"
-[ "$(wc -l < cases.txt)" -eq 25 ] || fail "LVS cases are missing, see cases.txt"
+[ "$(wc -l < cases.txt)" -eq 36 ] || fail "LVS cases are missing, see cases.txt"
 
 # --- SAK takes the verdict from the report with -W and -J, which must not accept the empty macro
 for options in "-W" "-J A,B"; do
+    run=sak${options%% *}
     # shellcheck disable=SC2086
-    (cd cases/nangate45 && PDK=nangate45 PDKPATH=$PDKPATH STD_CELL_LIBRARY=$LIB sak-lvs.sh -k $options -s macro.cdl -l macro.gds -c BLOCK) \
-        > sak_macro.log 2>&1 && fail "sak-lvs.sh $options accepts an empty macro, see sak_macro.log"
-    grep -q "RAM has no devices" -r sak_macro.log cases/nangate45 || fail "sak-lvs.sh $options did not run the deck, see sak_macro.log"
+    PDK=nangate45 PDKPATH=$PDKPATH STD_CELL_LIBRARY=$LIB sak-lvs.sh -k $options -w "$WORKDIR/$run" \
+        -s cases/nangate45/macro.cdl -l cases/nangate45/macro.gds -c BLOCK > "$run.log" 2>&1 && fail "sak-lvs.sh $options accepts an empty macro, see $run.log"
+    # Only the KLayout log of this run shows that the deck stopped it, the cases above have the same message.
+    grep -rq --include="*.klayout.lvs.log" "^ERROR : RAM has no devices" "$run" || fail "sak-lvs.sh $options did not run the deck, see $run.log"
 done
+
+# --- SAK with ics55: the same, and the macro as a black box is compared by its pins
+sak_ics55() { # <run> <case> <options>
+    PDK=ics55 PDKPATH=$PDK_ROOT/ics55 STD_CELL_LIBRARY=ICsprout55_SC9T_BASIC_SVT sak-lvs.sh -k "${@:3}" -w "$WORKDIR/$1" \
+        -s "cases/ics55/$2.cdl" -l "cases/ics55/$2.gds" -c BLOCK > "$1.log" 2>&1
+}
+for options in "" "-W" "-J A,B"; do
+    run=sak_ics55${options%% *}
+    # shellcheck disable=SC2086
+    sak_ics55 "$run" macro $options && fail "sak-lvs.sh $options accepts an empty macro of ics55, see $run.log"
+    grep -rq --include="*.klayout.lvs.log" "^ERROR : RAM has no devices" "$run" || fail "sak-lvs.sh $options did not run the deck of ics55, see $run.log"
+    # shellcheck disable=SC2086
+    sak_ics55 "${run}_box" box $options --klayout-black-box RAM || fail "sak-lvs.sh $options --klayout-black-box does not match, see ${run}_box.log"
+    # shellcheck disable=SC2086
+    sak_ics55 "${run}_wrong" box_wrong $options --klayout-black-box RAM
+    [ $? -eq 1 ] || fail "sak-lvs.sh $options --klayout-black-box accepts a wrong connection, see ${run}_wrong.log"
+done
+PDK=nangate45 PDKPATH=$PDKPATH STD_CELL_LIBRARY=$LIB sak-lvs.sh -k --klayout-black-box RAM -w "$WORKDIR/sak_box_nangate45" \
+    -s cases/nangate45/macro.cdl -l cases/nangate45/macro.gds -c BLOCK > sak_box_nangate45.log 2>&1
+[ $? -eq 3 ] || fail "sak-lvs.sh --klayout-black-box does not stop for nangate45, see sak_box_nangate45.log"
 
 # --- Verilog models, connected by position and with power pins
 cat > tb.v <<'EOF'

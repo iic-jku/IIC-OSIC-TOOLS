@@ -29,13 +29,13 @@ ICsprout releases this PDK as a preview. It is not fully silicon- or reliability
 
 ## KLayout LVS
 
-The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices, so a design using them fails LVS. The GPIO cells have to be black boxes, as their layout has no transistors. `-rd blackbox_cells="<expression>"` does this for the cells whose whole name matches: it compares the names and connections of their pins and leaves out their content. The expression for the GPIO library is
+The deck compares the 1.2 V core MOS devices (SVT, HVT, LVT, native) against a CDL or SPICE netlist. Other device types are not extracted, among them the 2.5 V devices, so a design using them fails LVS. The GPIO cells have to be black boxes, as their layout has no transistors. `--klayout-black-box "<expression>"` of `sak-lvs.py -k`, or `-rd blackbox_cells="<expression>"` of the deck itself, does this for the cells whose whole name matches: it compares the names and connections of their pins and leaves out their content. The expression for the GPIO library is
 
 ```text
 PANA2[CI]?|PCLAMPC?|PCORNER|PCUT|PD[BI]SDU|PFILL(0001|0005|001|01|1|10|2|5)|POSCX(FR)?|PVDD(1|2|POC)|PVDDANA[12][CI]?|PVSS[123]|PVSSANA[12][CI]?|PVSSANA3C?
 ```
 
-It has to match no cell of the design, whose errors would be hidden (a wide one such as `P[A-Z0-9]+` also matches a block `PLL`). MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare. The ports have to have the same names, and in a block the metal has to connect all parts of `VDD` and of `VSS`, otherwise the run stops with a `must-connect` error. Only a netlist with the name of a library cell and without subcircuits may have them apart.
+It has to match no cell of the design, whose errors would be hidden (a wide one such as `P[A-Z0-9]+` also matches a block `PLL`). A cell below the top cell that has no devices in the netlist, neither itself nor in the cells below it, has to be a black box too if it has any other pin than `VDD`, `VSS`, `VNW` and `VPW` (in upper or lower case), such as the empty netlist of a macro. Otherwise nothing would check its connections, so the run stops with an error. A cell without devices that only has these supply pins, such as a filler or a tap, or no pin at all gives a warning. The layout has to contain a black box as a cell of the same name, with a label on each connected pin. MOS devices are compared as three-terminal devices, so well and substrate ties are not checked. Split gates (a stack built as two parallel half-width stacks) are reduced before the compare. The ports have to have the same names, and in a block the metal has to connect all parts of `VDD` and of `VSS`, otherwise the run stops with a `must-connect` error. Only a netlist with the name of a library cell and without subcircuits may have them apart.
 
 The netlist has to contain the standard cells. All 719 cells of each of the three libraries match their vendor CDL in `libs.ref/*/cdl`.
 

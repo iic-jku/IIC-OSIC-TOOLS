@@ -23,6 +23,10 @@
 # without their OSDI, and sg13_hv_svaricap with a v() call VACASK rejects).
 # For ihp-sg13g2 it also compares the HBTs npn13G2l and npn13G2v, with the
 # emitter length given as el (as xschem does) and as le. VACASK rejected el.
+# Symbols that xschem netlists are an antenna diode in breakdown, a MOS with
+# body=GND and lvsres, whose values or names the converters lost.
+# The cell libraries of both PDKs have to load with the settings of the image,
+# which named only those of ihp-sg13g2.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -128,6 +132,29 @@ EOF
         grep -A3 -E "error|not found|redefinition" menu.log | head -6
         FAILED=1
     fi
+
+    # The standard and IO cell libraries load with the settings of the image
+    # (/headless/.vacaskrc.toml), so without the file of the PDK.
+    for library in stdcell io; do
+        cat > cells.sim << EOF
+${pdk#ihp-}_$library.inc
+
+include "$COMMON"
+include "${pdk#ihp-}_$library.inc"
+
+model v vsource
+v1 (a 0) v dc=1
+
+control
+  analysis op1 op
+endc
+EOF
+        if ! HOME=/headless vacask --no-output cells.sim > cells.log 2>&1; then
+            echo "[ERROR] $pdk: ${pdk#ihp-}_$library.inc does not load in VACASK with the settings of the image:"
+            grep -A3 -E "error|not found|redefinition" cells.log | head -6
+            FAILED=1
+        fi
+    done
 
     # 3. The n-type MOS capacitor has the same capacitance in VACASK and ngspice.
     cat > moscap.spice << EOF
@@ -251,7 +278,81 @@ print("RESULT %.6e" % (np.imag(y) / (2 * np.pi * np.abs(plot["frequency"][0]))))
 EOF
     compare "sg13_hv_svaricap capacitance in F" svaricap.spice svaricap.sim
 
-    # 6. The Schottky diode conducts the same forward current in VACASK and
+    # 6. Symbols whose value or name got lost in the conversion have the same
+    # current in VACASK and ngspice, netlisted by xschem: the breakdown of an
+    # antenna diode (level=3, IBV is scaled with the area), a MOS with body=GND
+    # (GND is node 0) and lvsres.
+    SYMS="$PDKPATH/libs.tech/xschem/${pdk#ihp-}_pr"
+    for dev in "dpantenna|m12|0|0|name=D1 model=dpantenna l=5u w=5u spiceprefix=X" \
+               "sg13_lv_nmos3|p1|p06|p03|name=M1 l=0.13u w=5u body=GND ng=1 m=1 mm_ok=1 model=sg13_lv_nmos spiceprefix=X" \
+               "lvsres|p1|0|0|name=R1 w=1e-6 l=100e-6 spiceprefix=R layer=Metal1 model=lvsres"; do
+        IFS='|' read -r sym n1 n2 n3 attr <<< "$dev"
+        if [ ! -f "$SYMS/$sym.sym" ]; then
+            echo "[ERROR] $pdk: symbol $sym is missing."
+            FAILED=1
+            continue
+        fi
+        {
+            echo "v {xschem version=3.4.6 file_version=1.2}"
+            echo "C {$SYMS/$sym.sym} 0 0 0 0 {$attr}"
+            # one net label on each pin, a symbol with four has its substrate at 0
+            awk -v nets="$n1 $n2 $n3 0" 'BEGIN {split(nets, net, " ")}
+                /^B 5 / {n++; printf "C {devices/lab_pin.sym} %g %g 0 0 {name=p%d sig_type=std_logic lab=%s}\n",
+                         ($3 + $5) / 2, ($4 + $6) / 2, n, net[n]}' "$SYMS/$sym.sym"
+        } > "$sym.sch"
+        for type in spice spectre; do
+            rm -f "$sym.$type"
+            xschem -s -q -x --rcfile "$PDKPATH/libs.tech/xschem/xschemrc" \
+                --tcl "set netlist_dir $WORKDIR; set top_is_subckt 0" \
+                --command "xschem set netlist_type $type; xschem netlist" "$sym.sch" > xschem.log 2>&1
+            # the element lines only
+            grep -i "^[xr]" "$sym.$type" > "$sym.$type.inc"
+        done
+        cat > "$sym.cir" << EOF
+* $sym current
+.lib cornerMOSlv.lib mos_tt
+.lib cornerDIO.lib dio_tt
+v1 p1 0 1
+v2 p06 0 0.6
+v3 p03 0 0.3
+v4 m12 0 -12
+$(cat "$sym.spice.inc")
+.control
+op
+let result = abs(i(v1)) + abs(i(v4))
+print result
+.endc
+.end
+EOF
+        cat > "$sym.sim" << EOF
+$sym current
+
+include "$COMMON"
+include "cornerMOSlv.lib" section=mos_tt
+include "cornerDIO.lib" section=dio_tt
+
+model v vsource
+v1 (p1 0) v dc=1
+v2 (p06 0) v dc=0.6
+v3 (p03 0) v dc=0.3
+v4 (m12 0) v dc=-12
+$(cat "$sym.spectre.inc")
+
+control
+  analysis op1 op
+  postprocess(PYTHON, "check.py")
+endc
+
+embed "check.py" <<<FILE
+from vacask.rawfile import rawread
+plot = rawread("op1.raw").get()
+print("RESULT %.6e" % (abs(plot["v1:flow(br)"][0]) + abs(plot["v4:flow(br)"][0])))
+>>>FILE
+EOF
+        compare "$sym current in A" "$sym.cir" "$sym.sim"
+    done
+
+    # 7. The Schottky diode conducts the same forward current in VACASK and
     # ngspice. VACASK evaluates gauss() at its nominal value outside a Monte
     # Carlo run, so dio_tt_stat has to match dio_tt as well. SG13G2 only, CMOS5L
     # has no Schottky diode.
@@ -292,7 +393,7 @@ EOF
         compare "schottky_nbl1 current in A ($section)" schottky.spice schottky.sim
     done
 
-    # 7. The HBTs conduct the same collector current in VACASK and ngspice, with
+    # 8. The HBTs conduct the same collector current in VACASK and ngspice, with
     # the emitter length as el in um, as le in m and by default. Without
     # fix_vacask_hbt_el.py VACASK stops with "Parameter 'el' not found.". The
     # _5t variants have the thermal node as a fifth pin. ngspice uses its own

@@ -224,13 +224,19 @@ def ng45_reduce_split_gates(nl)
   end
 end
 
-# Circuits without devices drop out below, and with them the check of their
-# connections. The library has only one with a signal pin, the antenna diode.
-empty = []
-schematic.each_circuit do |c|
-  next if c.name == "ANTENNA_X1" || c.each_device.any? || c.each_subcircuit.any? || c.each_ref.none?
-  empty << c.name if c.each_pin.any? { |pin| !%w[VDD VSS].include?(pin.expanded_name) }
+# Circuits without devices in them or below them drop out below, and with them the
+# check of their connections. The library has only one with a signal pin, the
+# antenna diode. A netlist can have cells that the design does not use, so only the
+# circuits below the top cell count.
+filled = {}
+schematic.each_circuit_bottom_up do |c|
+  filled[c.name] = c.each_device.any? || c.each_child.any? { |child| filled[child.name] }
 end
+reached = [top_circuit].compact
+reached.each { |c| c.each_child { |child| reached << child unless reached.any? { |r| r.name == child.name } } }
+empty = reached.drop(1).reject { |c| filled[c.name] || c.name == "ANTENNA_X1" }.select do |c|
+  c.each_pin.any? { |pin| !%w[VDD VSS].include?(pin.expanded_name) }
+end.map(&:name)
 empty.each { |name| puts "ERROR : #{name} has no devices in the schematic, its connections cannot be checked" }
 # The run stops here, as a report would show a match.
 unless empty.empty?
