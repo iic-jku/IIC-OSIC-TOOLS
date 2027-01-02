@@ -77,6 +77,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
+* [Fix] KLayout: the keys `F9` to `F12` start DRC, DRC options, LVS and LVS options also for `ihp-sg13cmos5l`
 * [Fix] KLayout LVS of both IHP PDKs passes a schematic with the `sub!` symbol in the strict port check, a flat varactor in any orientation, and a MoM capacitor with a pin of the parent cell on its port, and extracts touching MoM capacitors as separate devices
 * [Fix] Taps, `pnpMPA`, `lvsres` and, for LVS, the HBTs `npn13G2l` and `npn13G2v` of the IHP PDKs stay in the xschem netlist when they are on a bus net such as `D[3]` or an array. They were missing without an error
 * [Fix] Monte Carlo runs of both IHP PDKs in Xyce no longer stop or give each device its own process variation, and `isolbox` of `ihp-sg13g2` no longer gives a wrong operating point in `ngspice`
