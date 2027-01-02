@@ -556,14 +556,17 @@ mkdir -p "$W"
 
 check "gf180: -m SPICE + GDS"              0 "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W"
 check "gf180: -k CDL + GDS"                0 "$SAK" -k -s "$D/$CELL.cdl"   -l "$D/$CELL.gds" -c "$CELL" -w "$W"
+check "gf180: -k names the well pins without a label" 0 grep -q "^\[WARNING\] KLayout: .* not compared: VNW VPW\$" "$LOG"
 
-# -k without the port case: sak-lvs.sh runs the gf180mcu deck with check_ports=false
 SPICE=$D/$CELL.spice
 CDL=$D/$CELL.cdl
 PORT=ZN
 SED_SPICE=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s/$/ m=2/' [model]='s/nfet_05v0/nfet_03v3/')
 SED_CDL=([w]='s/W=8.2e-07/W=1.64e-06/' [l]='s/L=6e-07/L=1.2e-06/' [m]='/nfet/s/$/ m=2/' [model]='s/nfet_05v0/nfet_03v3/')
-lvs_error_classes "gf180" "w"
+lvs_error_classes "gf180" "w port"
+# the decks of gf180mcuD and sky130A pair the nets by their connections only, so swapped pins show only in the port names
+mutate pins "$CDL" "$W/pins.cdl" 's/\bI\b/Z_tmp/g; s/\bZN\b/I/g; s/\bZ_tmp\b/ZN/g' &&
+    check "gf180: -k input and output swapped" 1 "$SAK" -k -s "$W/pins.cdl" -l "$D/$CELL.gds" -c "$CELL" -w "$W/pins"
 lvs_schematic "gf180" 's/^W=0.82u$/W=1.64u/'
 
 # npn_05p00x05p00 is a library cell with the property "device primitive" that labels its four pins twelve times. The flat mode extracts it from its layers.
@@ -657,13 +660,14 @@ fi
 # netlist as xschem writes it (subcircuit calls, W and L in micrometers), also the base of the -k error classes
 check "sky130: -k xschem-style CDL + GDS"  0 "$SAK" -k -s "$D/${CELL}_xschem.cdl" -l "$D/$CELL.gds" -c "$CELL" -w "$W"
 
-# -k without the port case: the sky130 deck does not compare port names
 SPICE=$D/$CELL.spice
 CDL=$D/${CELL}_xschem.cdl
 PORT=Y
 SED_SPICE=([w]='s/w=650000u/w=1.3e+06u/' [l]='0,/l=150000u/s//l=300000u/' [m]='/nfet/s/$/ m=2/' [model]='s/nfet_01v8 /nfet_01v8_lvt /')
 SED_CDL=([w]='s/W=0.65/W=1.3/' [l]='0,/L=0.15/s//L=0.3/' [m]='0,/m=1/s//m=2/' [model]='s/nfet_01v8 /nfet_01v8_lvt /')
-lvs_error_classes "sky130" "w"
+lvs_error_classes "sky130" "w port"
+mutate pins "$CDL" "$W/pins.cdl" 's/\bA\b/Y_tmp/g; s/\bY\b/A/g; s/\bY_tmp\b/Y/g' &&
+    check "sky130: -k input and output swapped" 1 "$SAK" -k -s "$W/pins.cdl" -l "$D/$CELL.gds" -c "$CELL" -w "$W/pins"
 lvs_schematic "sky130" 's/^W=0.65$/W=1.3/'
 
 # ============================================================================

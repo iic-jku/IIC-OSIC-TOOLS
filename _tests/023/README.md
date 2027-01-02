@@ -47,7 +47,7 @@ The erroneous netlists are written at runtime from the correct one (function `mu
 
 For `w`, `l` and `m` the test also checks that the Netgen report shows a topology match with property errors. These are the cases a script passes if it only looks for `Circuits match uniquely`.
 
-Magic+Netgen runs all kinds in all PDKs. A KLayout run takes 4 to 11 s (Magic+Netgen: less than 1 s), so KLayout runs all kinds in ihp-sg13g2, `w` and `port` in ihp-sg13cmos5l, and `w` in gf180mcuD and sky130A. Their KLayout decks do not compare port names (in gf180mcuD `sak-lvs.sh` runs the deck with `check_ports=false`, because the deck names the substrate `SUB` and a bulk pin such as `VPW` of an untapped standard cell can never match).
+Magic+Netgen runs all kinds in all PDKs. A KLayout run takes 4 to 11 s (Magic+Netgen: less than 1 s), so KLayout runs all kinds in ihp-sg13g2, `w` and `port` in ihp-sg13cmos5l, and `w` and `port` in gf180mcuD and sky130A, plus a netlist with input and output swapped. The KLayout decks of these two do not compare port names (in gf180mcuD `sak-lvs.sh` runs the deck with `check_ports=false`, because the deck names the substrate `SUB` and a bulk pin such as `VPW` of an untapped standard cell can never match), so these last two fail on the comparison that `sak-lvs.sh` does on the report itself. A port without a label in the layout, such as `VPW`, gets a warning.
 
 The verdict cases use a stand-in for `netgen` that writes a given report, because results like `Circuits match uniquely with port errors.` or property errors in a subcell only cannot be provoked with an inverter. Magic runs for real in these cases.
 
