@@ -34,13 +34,21 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, also from the Command Line
 * [Update] Magic and Netgen support the MoM capacitors `cap_cmomi` and `cap_cmomf` in both IHP PDKs, drawn in Magic or placed as KLayout PCells
 * [Update] KLayout DRC of `ihp-sg13cmos5l` runs about twice as fast on a filled chip
+* [Update] the `ngspice` corner files of both IHP PDKs have sections `*_stat_mismatch` for MOS, MOS capacitors, HBTs and capacitors, which vary process and mismatch in one run
+* [Update] Xyce has models for the varactor `sg13_hv_svaricap` and the MoM capacitors `cap_cmomi` and `cap_cmomf` of both IHP PDKs. It loads only two plugins at once, so a netlist with MOS transistors and poly resistors cannot have the varactor too. `cap_cmomi` needs `feed` as a number there (`feed=2` for `double`, `1` for `same`, `0` for `none`), also in its xschem symbol
 * [Update] KLayout DRC of `ics55` runs in parallel processes (`sak-drc.py -j`, LibreLane and OpenROAD-flow-scripts)
 * [Update] LibreLane with `ics55` runs OpenRCX, the post-route STA and the IR drop report. To use them in an existing design, remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps`
 * [Update] `ics55`: cells of several threshold voltages can be used in one Verilog simulation
 * [Update] KLayout LVS of `ics55` compares the connections of the IO cells of a chip, without their content (`-rd blackbox_cells`, see `$PDK_ROOT/ics55/README.md`)
 * [Update] A command given to the container runs without `--skip`
 * [Update] various tool and Python package version bumps
-* [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), contacts and vias outside their layer (`Cnt.c`, `Cnt.d`, `CntB.h1`, `V1.c` to `V4.c`, `TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`), wells of two instances of a cell (`NW.b1`, `NBL.c`, `NBL.d`, `NBL.e`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] KLayout LVS of both IHP PDKs compares `m` of the MOS capacitors, the varactor and the inductors, and stops when this `m` is not a positive whole number. In `ihp-sg13g2` it also extracts poly resistors inside an `isolbox`, so a schematic without them no longer matches
+* [Changing] `m` has an effect in `ngspice` on the HBTs, `sg13_hv_svaricap` and `isolbox` of the IHP PDKs, and the mismatch of their MOS transistors falls with 1/sqrt(`m`), as for devices in parallel
+* [Changing] Magic connects the emitter of `npn13G2` in `ihp-sg13g2`, adds no body capacitance to its poly resistors, whose models contain it, and extracts antenna diodes under `ThickGateOx` in both IHP PDKs, so netlists with these devices change
+* [Changing] Xyce gives the poly resistors of both IHP PDKs the width, contact resistance, corners and `m` of `ngspice`, and MOS transistors with several gates their full junction capacitance, so results change
+* [Changing] The xschem symbols `ptap1_ring` and `ntap1_ring` of both IHP PDKs count the perimeter once, so their resistance nearly doubles, and `pnpMPA` passes the size of its collector, so the collector capacitance changes
+* [Changing] The default core ring of `ihp-sg13cmos5l` in LibreLane is the one of `ihp-sg13g2` (width 5 um, spacing 2 um, offset 4.5 um), since the old one failed. A design that sets only width and spacing gets an offset of 4.5 um instead of 2 um
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change
@@ -57,6 +65,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ngspice` `d_cosim` no longer loses the first transition of an output bit (issue #549), and with Verilator passes all bits of ports of 33 to 64 bits (issue #550). Rebuild existing libraries with `ngspice vlnggen`
 * [Fix] `openvaf` computes the derivatives of `atan2`, `hypot`, the real `%` and some sums multiplied by a factor, and Laplace filters given by roots or with more zeros than poles, correctly. Compile affected models again
 * [Fix] VACASK simulates the HBTs `npn13G2l` and `npn13G2v` of `ihp-sg13g2` from xschem, where it stopped with "Parameter 'el' not found."
+* [Fix] VACASK gives the same currents as ngspice for the antenna diodes (breakdown), MOS symbols with `body=GND` and `lvsres` of both IHP PDKs. The breakdown current did not scale with the area and `GND` was a floating node, both without a message, and `lvsres` stopped the simulation
 * [Fix] `sak-drc.py -m` reports errors on the edge of the top cell, and errors in subcells when the top cell has no shapes of its own, where it reported the layout clean before. Clean layouts with subcells take longer
 * [Fix] `sak-drc.py -f` and `sak-lvs.py -F` refuse more patterns that match the top cell (backward ranges such as `[z-a]`), with which Magic checked an empty cell
 * [Fix] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on unknown or misplaced options, an empty `-w` and corrupt gzipped layouts, end the started tools on Ctrl-C, and no longer report an internal error as findings (exit code 1)
@@ -67,7 +76,10 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
-* [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
+* [Fix] KLayout LVS of both IHP PDKs passes a schematic with the `sub!` symbol in the strict port check, a flat varactor in any orientation, and a MoM capacitor with a pin of the parent cell on its port, and extracts touching MoM capacitors as separate devices
+* [Fix] Monte Carlo runs of both IHP PDKs in Xyce no longer stop or give each device its own process variation, and `isolbox` of `ihp-sg13g2` no longer gives a wrong operating point in `ngspice`
+* [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads (`Slt.c`) and IO cells (`CntB.h1`) of `ihp-sg13cmos5l`
+* [Fix] Yosys reads the SRAM macros of both IHP PDKs, their low-voltage flip-flops and latches work in Verilator, and an analog pad adds no delay of 1000 ns in the timing analysis
 * [Fix] `sak-via-redundancy.py` also reports single vias to the MoM capacitors and poly resistors of both IHP PDKs and to the base and emitter of the npn transistors of `ihp-sg13g2`, and `sak-current-density.py` names a macro net between two such resistors or transistors as not checked (issues #685 and #686)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
