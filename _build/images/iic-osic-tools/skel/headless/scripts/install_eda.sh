@@ -304,7 +304,7 @@ echo "[INFO] Setting up Qucs-S for IHP SG13G2"
 python3 "$PDK_ROOT"/ihp-sg13g2/libs.tech/qucs-s/install.py --no-model-compile --no-qucs-check
 
 # Setup .vacaskrc.toml for IHP SG13G2 and SG13CMOS5L: the file of SG13G2 finds the models of both by $(PDK), but names only its own cell libraries
-echo "[INFO] Setting up VacasK for IHP SG13G2 and SG13CMOS5L"
+echo "[INFO] Setting up VACASK for IHP SG13G2 and SG13CMOS5L"
 sed -E 's|^(.*)sg13g2(_[a-z]+/vacask"),? *$|\1sg13g2\2,\n\1sg13cmos5l\2,|' \
 	"$PDK_ROOT"/ihp-sg13g2/libs.tech/vacask/.vacaskrc.toml > /headless/.vacaskrc.toml
 
