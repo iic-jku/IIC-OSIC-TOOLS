@@ -445,8 +445,11 @@ class Subcircuit:
 
 
 def called_subcircuit(card: str) -> str:
-    """The subcircuit of an X card, its last word that is no parameter. A quoted value can hold blanks, CDL can have a / in front of the name and $ fields behind it."""
+    """The subcircuit of an X card, its last word that is no parameter. A quoted value and one in brackets can hold blanks, CDL can have a / in front of the name and $ fields behind it."""
     card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
+    inner = 1
+    while inner:
+        card, inner = re.subn(r"\([^()]*\)", "0", card)
     card = re.sub(r"\s*=\s*", "=", re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0])
     words = [word for word in card.split()[1:] if "=" not in word and word != "/"]
     return words[-1] if words else ""
@@ -472,8 +475,8 @@ def read_subcircuits(netlist: str) -> dict[str, Subcircuit]:
             if line.startswith("*+") and lines and lines[-1].startswith("*"):
                 lines[-1] += " " + line[2:]
                 continue
-            if line.startswith("+") and lines:
-                lines[card] += " " + line[1:]
+            if line.lstrip().startswith("+") and lines:
+                lines[card] += " " + line.lstrip()[1:]
                 continue
             lines.append(line)
             if not line.startswith("*"):
