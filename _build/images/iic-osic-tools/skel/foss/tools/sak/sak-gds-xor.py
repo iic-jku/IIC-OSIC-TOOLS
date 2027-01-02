@@ -199,9 +199,10 @@ def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
     # both layouts are scaled to a common one, since scaling to the coarser
     # unit would round small differences away.
     unit, scale_a, scale_b = common_grid(layout_a.dbu, layout_b.dbu)
-    if scale_a != scale_b:
-        print(f"[WARNING] Database units differ ({layout_a.dbu:g} um vs. "
-              f"{layout_b.dbu:g} um), comparing on a grid of {unit:g} um!")
+    units = f"{layout_a.dbu:.9g}", f"{layout_b.dbu:.9g}"
+    if units[0] != units[1]:
+        print(f"[WARNING] Database units differ ({units[0]} um vs. "
+              f"{units[1]} um), comparing on a grid of {unit:g} um!")
         check_range(cell_a, scale_a, file_a)
         check_range(cell_b, scale_b, file_b)
 
