@@ -169,6 +169,6 @@ A number that is missing here belonged to a removed test and is not used again.
 | 114      | Palace with the EM stackup of `ihp-sg13cmos5l` and `gds2palace`: inductance (5 %) and capacitance (10 %) per length of a TopMetal1 line over Metal1 at 20 GHz against a 2D field solver. The stackup comes from the folder of `ihp-sg13g2` |
 | 119      | Digital command line tools with a small input that has a known result: sv2v, slang, svck, nvc, covered, kepler-formal and mcy |
 | 120      | Layout and netlist tools, compared with values calculated by hand: irsim, cvc_rv, padring, vlog2Verilog, vlog2Spice, fasthenry and fastercap |
-| 121      | SAK helpers `sak-layconv.sh`, `sak-gds-xor.py`, `sak-sch2svg.sh` and `sak-vlint.sh`, each with a good and a bad input |
+| 121      | SAK helpers `sak-layconv.sh`, `sak-gds-xor.py`, `sak-pin-reorder.py`, `sak-sch2svg.sh` and `sak-vlint.sh`, each with a good and a bad input |
 | 122      | GUI programs open a window on a virtual display: door, kactus2, qucs-s, surfer and xcircuit |
 | 123      | One small job for packages that test 003 only imports or does not know: pyrtl, pyverilog, edalize, schemdraw, hdl21, pyuvm, fusesoc and rggen |

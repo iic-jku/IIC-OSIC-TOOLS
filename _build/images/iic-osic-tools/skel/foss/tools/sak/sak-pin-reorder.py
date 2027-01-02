@@ -44,6 +44,10 @@ Two netlist formats are handled (auto-detected, see ``--format``):
     with bus brackets flattened (``counter_value_o[0]`` ->
     ``a_counter_value_o_0_``).
 
+The netlist may hold several subcircuits, such as the device cells that
+``sak-pex.py`` keeps. The one that shares the most pins with the symbol is
+reordered, on a tie the one that no other subcircuit calls.
+
 Pin matching:
 
   - **Name mode (preferred, order-independent):** if *every* symbol pin
@@ -149,9 +153,10 @@ def parse_sym_pins(sym_path: str) -> list[tuple[str, str | None]]:
 
 
 def parse_subckt_from_lines(
-    lines: list[str],
+    lines: list[str], start: int = 0,
 ) -> tuple[str, list[str], int, int, str]:
-    """Extract the subcircuit name and pin list from the first .subckt in lines.
+    """Extract the subcircuit name and pin list from the first .subckt in lines,
+    searched from the line index ``start`` on.
 
     SPICE cards are case-insensitive and netlisters disagree: xschem and
     Magic write ``.subckt``, KPEX writes ``.SUBCKT``. The card is
@@ -161,8 +166,8 @@ def parse_subckt_from_lines(
     Handles continuation lines starting with '+'.
     Returns (subckt_name, pin_list, first_line_index, last_line_index, keyword).
     """
-    for i, line in enumerate(lines):
-        stripped = line.strip()
+    for i in range(start, len(lines)):
+        stripped = lines[i].strip()
         if stripped[:7].lower() == '.subckt':
             parts = stripped.split()
             keyword = parts[0]
@@ -178,6 +183,53 @@ def parse_subckt_from_lines(
                     break
             return subckt_name, pins, i, last, keyword
     raise ValueError("No .subckt line found in the netlist file")
+
+
+def called_subckts(lines: list[str]) -> set[str]:
+    """Names (in lower case) of the subcircuits that the X lines call."""
+    cards: list[list[str]] = []
+    for line in lines:
+        if line.lstrip().startswith('+') and cards:
+            cards[-1] += line.lstrip()[1:].split()
+        else:
+            cards.append(line.split())
+    called = set()
+    for card in cards:
+        if card and card[0][0] in 'xX':
+            # parameters follow the name of the subcircuit
+            words = [w for w in card[1:] if '=' not in w and w.lower() != 'params:']
+            if words:
+                called.add(words[-1].lower())
+    return called
+
+
+def find_subckt(
+    lines: list[str], sym_pins: list[tuple[str, str | None]],
+) -> tuple[str, list[str], int, int, str]:
+    """Return the subcircuit of the symbol as ``parse_subckt_from_lines`` does.
+
+    It is the one that shares the most pins with the symbol, on a tie the
+    one that no other subcircuit calls, and then the first one.
+    """
+    found = [parse_subckt_from_lines(lines)]
+    while True:
+        try:
+            found.append(parse_subckt_from_lines(lines, found[-1][3] + 1))
+        except ValueError:
+            break
+    # every name that a symbol pin may have in the netlist
+    names = []
+    for display, real in sym_pins:
+        name = real if real is not None else display
+        names.append({name, name.removesuffix('[0]'), sim_pinname_to_xspice(name),
+                      POWER_MAP.get(display, name)})
+    called = called_subckts(lines)
+
+    def rank(subckt):
+        pins = set(subckt[1])
+        return sum(not pins.isdisjoint(n) for n in names), subckt[0].lower() not in called
+
+    return max(found, key=rank)
 
 
 def detect_format(lines: list[str], netlist_pins: list[str]) -> str:
@@ -302,7 +354,7 @@ def reconcile_scalar_buses(
         token_pattern.sub(lambda m: rename[m.group(1)], ln)
         for ln in lines
     ]
-    _, new_netlist_pins, _, _, _ = parse_subckt_from_lines(new_lines)
+    new_netlist_pins = [rename.get(p, p) for p in netlist_pins]
     return new_lines, new_netlist_pins, sorted(rename.items())
 
 
@@ -378,7 +430,7 @@ def main():
     sym_pins = parse_sym_pins(args.sym_file)
     with open(args.netlist_file, 'r') as f:
         lines = f.readlines()
-    subckt_name, netlist_pins, _, _, _ = parse_subckt_from_lines(lines)
+    subckt_name, netlist_pins, first_idx, last_idx, keyword = find_subckt(lines, sym_pins)
 
     fmt = args.format
     if fmt == "auto":
@@ -430,7 +482,6 @@ def main():
         print(f"  {sp:25s} -> {np:25s}{marker}")
 
     # 4. Reorder subckt header and write back
-    _, _, first_idx, last_idx, keyword = parse_subckt_from_lines(lines)
     lines = rewrite_subckt_header(lines, subckt_name, ordered_netlist,
                                   first_idx, last_idx, keyword)
     with open(output_path, 'w') as f:
