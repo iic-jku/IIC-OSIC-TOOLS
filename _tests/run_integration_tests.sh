@@ -68,8 +68,10 @@ TEST_LIST=$(
         BEGIN { while ((getline line < table) > 0) if (line !~ /^#/) { split(line, f, "\t"); secs[f[1]] = f[2]; parts[f[1]] = f[3] } }
         NF { k = split($0, p, "/"); nr = p[k-1]
              s = (nr in secs) ? secs[nr] : 60
-             m = (parts[nr] > 1) ? parts[nr] : 1
-             for (i = 1; i <= m; i++) printf "%d\t%s%s\n", s / m, $0, (m > 1) ? "+" i "of" m : "" }' \
+             # the parts column is a number of equal parts, or the seconds of each part ("500+4000")
+             n = split(parts[nr], w, "+")
+             m = (n > 1) ? n : (parts[nr] > 1) ? parts[nr] : 1
+             for (i = 1; i <= m; i++) printf "%d\t%s%s\n", (n > 1) ? w[i] : s / m, $0, (m > 1) ? "+" i "of" m : "" }' \
         | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 \
         | awk -F'\t' -v workdir="$WORKDIR" -v shard="${IIC_TEST_SHARD:-1/1}" '
             BEGIN { split(shard, f, "/") }
