@@ -4,12 +4,13 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Checks that run on the host and need no image, also on every pull request (.github/workflows/repository-checks.yaml):
-# - the start scripts print a container command with the image and the design directory (DRY_RUN=1)
+# - the start scripts print a container command with the image and the design directory (DRY_RUN=1), and return 0 if no command failed
 # - shellcheck finds no error in the scripts for users, in the test runner and in the tests
 # - every test has a three-digit directory, a row in TESTS.md and a work directory of its own number
 # - every test and every part of a split test is in exactly one shard, and runtimes.tsv lists no test that is gone
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+REPO=$PWD
 ERROR=0
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -19,11 +20,18 @@ fail() {
     ERROR=1
 }
 
-# A stand-in for the container engine that knows no container and no image, and one for the display, so the result does not depend on the host
+# A stand-in for the container engine that knows no image, and a container only with STUB_CONTAINER=running or =stopped, and one for the display, so the result does not depend on the host
 mkdir -p "$TMP/bin" "$TMP/designs"
 touch "$TMP/xauth"
-printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/docker"
+printf '#!/bin/sh\ncase "$STUB_CONTAINER $1 $2" in "running ps -"*|"stopped ps -aq") echo 1234 ;; esac\n' > "$TMP/bin/docker"
 chmod +x "$TMP/bin/docker"
+
+# start_in_tmp <mode> <DESIGNS> [running|stopped]: with a container, the scripts wait for a key on /dev/tty, which setsid takes away
+start_in_tmp() {
+    (cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$2" STUB_CONTAINER="$3" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
+        ${3:+setsid -w} "$REPO/start_$1.sh" 2>&1 < /dev/null)
+}
+
 for mode in vnc x shell jupyter; do
     OUT=$(env PATH="$TMP/bin:$PATH" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$TMP/designs" DOCKER_USER=user DOCKER_IMAGE=image DOCKER_TAG=tag \
         XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
@@ -38,6 +46,20 @@ if command -v shellcheck > /dev/null; then
 else
     fail "shellcheck is not installed"
 fi
+
+# The start scripts return 0 if no command failed, also when they print no hint at the end. eda_server_start.sh takes another exit code for a failed start
+for mode in vnc x shell jupyter; do
+    for state in "" running stopped; do
+        # macOS has no setsid
+        [ -z "$state" ] || command -v setsid > /dev/null || continue
+        for quiet in "" 1; do
+            OUT=$(IIC_OSIC_TOOLS_QUIET=$quiet start_in_tmp $mode "$TMP/designs" $state) || fail "start_$mode.sh does not return 0 (container: ${state:-none}, IIC_OSIC_TOOLS_QUIET=$quiet): $OUT"
+            case $state in running) WANT="Container is running" ;; stopped) WANT="Container .* exists" ;; *) WANT='^\$ docker run ' ;; esac
+            grep -q "$WANT" <<< "$OUT" || fail "start_$mode.sh does not get to the case of a container that is ${state:-new}: $OUT"
+        done
+    done
+done
+OUT=$(WEBSERVER_PORT=0 start_in_tmp vnc "$TMP/designs") || fail "start_vnc.sh does not return 0 with WEBSERVER_PORT=0: $OUT"
 
 for dir in _tests/*/; do
     nr=$(basename "$dir")

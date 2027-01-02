@@ -94,6 +94,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] Python programs that ask for the user name, such as `gdsfactory`, run without a login shell or the entrypoint (issue #614)
 * [Fix] `ciel ls --pdk-family ihp-sg13g2` prints an empty list instead of stopping with `PermissionError` (issue #614)
 * [Fix] VNC with a `DISPLAY` other than `:1`: noVNC connects to its own session
+* [Fix] `start_vnc.sh` returns 0 after a successful start also with `IIC_OSIC_TOOLS_QUIET`, with which `eda_server_start.sh` and `eda_server_restart.sh` reported the container as failed, or with `WEBSERVER_PORT=0`, and `start_jupyter.sh` also when it starts no notebook
 * [Fix] The container no longer stops without a message when `IIC_OSIC_TOOLS_QUIET` and `IIC_OSIC_TOOLS_DISABLE_NSSWRAPPER` are both set
 * [Fix] The icons in `/usr/share/pixmaps` are readable for every user
 * [Fix] `DRY_RUN=1` prints all commands: `start_vnc.sh` and `start_jupyter.sh` left out the `run` command of the container
