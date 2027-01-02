@@ -191,6 +191,45 @@ def macro_landing(c, ly):
     label(c, ly, M2_TEXT, "B", 24.25, 4.5)
 
 
+def on_metal2(c, ly, name, x, y):
+    # a labelled Metal2 pad on one Via1 at x, y
+    via(c, ly, x, y)
+    box(c, ly, M2, x - 0.2, y - 0.2, x + 0.2, y + 0.2)
+    label(c, ly, M2_TEXT, name, x, y)
+
+
+def mom(marker):
+    # a Metal1 finger capacitor under the marker of a MoM capacitor, each plate on one Via1
+    def build(c, ly):
+        box(c, ly, (99, marker), 0, 0, 10, 6)
+        for k, y in enumerate((0, 5.4)):
+            box(c, ly, M1, 0, y, 10, y + 0.6)
+            for x in range(k, 10, 2):
+                box(c, ly, M1, x, 0.6 if k == 0 else 1, x + 0.3, 5 if k == 0 else 5.4)
+            on_metal2(c, ly, "AB"[k], 4, y + 0.3)
+    return build
+
+
+def resistor(c, ly):
+    # a poly resistor as the PCells draw it, GatPoly only at the heads beside the marker PolyRes, and the Metal1 of
+    # each head on one Via1
+    box(c, ly, (128, 0), 0, 0.5, 1, 5.5)
+    for k, y in enumerate((0, 5.5)):
+        box(c, ly, (5, 0), 0, y, 1, y + 0.5)
+        for x in (0.3, 0.7):
+            via(c, ly, x, y + 0.25, CONT, 0.16)
+        box(c, ly, M1, 0, y, 1, y + 0.5)
+        on_metal2(c, ly, "AB"[k], 0.5, y + 0.25)
+
+
+def bipolar(c, ly):
+    # base and emitter of an HBT, Metal1 under the marker TRANS without Activ or GatPoly, each on one Via1
+    box(c, ly, (26, 0), 0, 0, 4, 4)
+    for name, y in ("B", 0.5), ("E", 2.5):
+        box(c, ly, M1, 0.5, y, 3.5, y + 0.5)
+        on_metal2(c, ly, name, 2, y + 0.25)
+
+
 def many(c, ly):
     # a cell placed 51 times, one strap over all of their non-pin stripes: above the landing check's 50
     cell = ly.create_cell("manyc")
@@ -313,6 +352,13 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("many", many, 0, 0, 0, ["-b", "manyc"]),
     ("pinless_inside", pinless_inside, 0, 0, 1, ["-b", "macp", "-b", "fillp"]),
     ("abutting", abutting, 0, 0, 0, ["-b", "abta", "-b", "abtb"]),
+    ("cmomi", mom(39), 2, 0, 0, []),
+    ("cmomf", mom(40), 2, 0, 0, []),
+    ("cmomi_cmos5l", mom(39), 2, 0, 0, ["-t", "ihp-sg13cmos5l"]),
+    ("cmomf_cmos5l", mom(40), 2, 0, 0, ["-t", "ihp-sg13cmos5l"]),
+    ("resistor", resistor, 2, 0, 0, []),
+    ("resistor_cmos5l", resistor, 2, 0, 0, ["-t", "ihp-sg13cmos5l"]),
+    ("bipolar", bipolar, 2, 0, 0, []),
     ("sky_mcon", sky_mcon, 1, 0, 0, ["-t", "sky130A"]),
     ("gf_label_pin", gf_label_pin, 1, 0, 0, ["-t", "gf180mcuD", "-b", "gflbb"]),
     ("sky_label_pin", sky_label_pin, 1, 0, 0, ["-t", "sky130A", "-b", "sklbb"]),

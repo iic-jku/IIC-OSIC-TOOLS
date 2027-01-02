@@ -68,6 +68,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
+* [Fix] `sak-via-redundancy.py` also reports single vias to the MoM capacitors and poly resistors of both IHP PDKs and to the base and emitter of the npn transistors of `ihp-sg13g2` (issues #685 and #686)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
 * [Fix] `ics55`: the LibreLane chip flow works with the IO library (see `$PDK_ROOT/ics55/README.md`)

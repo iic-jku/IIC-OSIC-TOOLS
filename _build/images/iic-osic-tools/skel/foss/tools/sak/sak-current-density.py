@@ -75,7 +75,7 @@ Pads and IO cells (chip budgets):
     is not rated.
 
 A macro checked on its own knows the currents of its pins, not of its devices.
-A net that reaches a diffusion or a resistor or inductor body can carry up to
+A net that reaches a diffusion, an HBT or a resistor or inductor body can carry up to
 the macro's whole supply current, any other net (gates, capacitor plates) the
 current of its pins. Such nets get the floor and the screen, and a net the
 screen cannot clear stays unresolved: its wiring is not checked, which a
@@ -303,7 +303,7 @@ def stack_layers(stack: dict) -> set:
     """The layers that make up the conductors, device bodies and cuts of a stack (not pins, labels or markers)."""
     layers = set()
     for item in stack["conductors"] + stack["cuts"]:
-        for key in ("layers", "minus", "body", "metal_body", "and_layers", "terminal_with"):
+        for key in ("layers", "minus", "body", "metal_body", "and_layers", "terminal_with", "dc_terminal_with"):
             layers.update(tuple(spec) for spec in item.get(key) or [])
     return layers
 
@@ -951,7 +951,7 @@ def build_view_cases(ext, view: dict) -> list:
         for net in nets:
             pin_ma[net.index] += abs(ma)
     cases = []
-    # device terminals that pass DC current: the diffusion and the resistor and inductor bodies
+    # device terminals that pass DC current: the diffusion, the resistor and inductor bodies and the HBTs
     dc_names = {c["name"] for c in ext.conductors if c.get("dc_terminal")} | {"body"}
     for net in ext.nets:
         terms = {t for n in net.nodes for t in ext.node_terms.get(n, ())}
