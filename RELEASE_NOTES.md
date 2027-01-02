@@ -25,6 +25,7 @@ This document summarizes the most important changes of the individual releases o
 * [Adding] `/tool_metadata_python.txt` with the version of every Python package in the image (issue #596)
 * [Update] `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh` are now the Python programs `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`, which can also be imported (`sak_drc`, `sak_lvs`, `sak_pex`) and have long options (see `--help`). The `.sh` names and the single letters stay valid
 * [Update] `sak-drc.py -R` leaves out the recommended (advisory) rules in the KLayout and DaVinci DRC of both IHP PDKs
+* [Update] `sak-lvs.py --black-box` also takes a cell without a device, such as a coil, and compares it by its pins (Magic+Netgen with `--hierarchical`). The comparison with a black box warns that its inside is not checked
 * [Update] `sak-net2svg.py` replaces `sak-v2svg.sh` and draws Verilog, SystemVerilog, VHDL, SPICE, CDL, Spectre and `yosys` JSON files as SVG. The old name still works (issue #604)
 * [Update] `librelane` `3.1.1` with the OpenROAD of LibreLane's own fork (`26.4.post6`): reworked antenna repair, the maximum clock frequency as a metric and a configurable detailed routing seed (`DRT_SEED`)
 * [Update] `kpex` `0.17.0` (was `0.15.0`) with field solvers (`kpex extract --field-solver`), netlists from saved results (`--from-result`), Gerber import and faster 2.5D extraction (`--jobs`)
