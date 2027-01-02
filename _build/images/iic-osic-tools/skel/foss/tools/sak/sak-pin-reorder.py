@@ -189,9 +189,10 @@ def called_subckts(lines: list[str]) -> set[str]:
     """Names (in lower case) of the subcircuits that the X lines call."""
     cards: list[list[str]] = []
     for line in lines:
-        if line.lstrip().startswith('+') and cards:
-            cards[-1] += line.lstrip()[1:].split()
-        else:
+        line = re.sub(r'\s*=\s*', '=', line).strip()
+        if line.startswith('+') and cards:
+            cards[-1] += line[1:].split()
+        elif line and line[0] != '*':
             cards.append(line.split())
     called = set()
     for card in cards:
@@ -480,6 +481,10 @@ def main():
         new_idx = ordered_netlist.index(np)
         marker = "" if new_idx == old_idx else " *REORDERED*"
         print(f"  {sp:25s} -> {np:25s}{marker}")
+
+    if ordered_netlist != netlist_pins and subckt_name.lower() in called_subckts(lines):
+        raise ValueError(f"'{subckt_name}' is called in this netlist, and a "
+                         f"new pin order would connect that call wrong")
 
     # 4. Reorder subckt header and write back
     lines = rewrite_subckt_header(lines, subckt_name, ordered_netlist,
