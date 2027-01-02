@@ -74,6 +74,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-spice-model-red.py` writes model files that `ngspice` can load. A reduced corner of `sky130A` starts in about 1 s instead of 6 s (issue #614)
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
+* [Fix] `sak-clean.sh` keeps files that git tracks and everything in `.git`, and deletes nothing in a repository that git cannot read (issue #649)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] KLayout LVS of both IHP PDKs passes a schematic with the `sub!` symbol in the strict port check, a flat varactor in any orientation, and a MoM capacitor with a pin of the parent cell on its port, and extracts touching MoM capacitors as separate devices
