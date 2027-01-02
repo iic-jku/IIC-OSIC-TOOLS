@@ -94,6 +94,9 @@ Usage: {prog} [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <model
           mismatches of its unnamed nets and of pad nets named <instance>.<label> are accepted.
           The labels of unnamed nets, such as a pad without its label or a supply that runs in the
           wrapper itself, are not compared, so check the design cell itself too
+       --klayout-black-box <expressions>: KLayout with ics55: the deck compares the cells whose whole name matches
+          one of these blank-separated regular expressions by their pins only, for the IO cells and for
+          a macro without devices in the netlist (see the README of ics55), repeatable
        -H, -F, -B, -D, -N, -J and -W of an engine that -b drops are ignored with a warning
        -s, --schematic <schematic>: Use this <schematic> (xschem .sch schematic, SPICE/CDL netlist, or Verilog netlist)
        -l, --layout <layout>: Use this <layout> view
@@ -118,6 +121,7 @@ OPTIONS = [
     Option("netgen-setup", "N", True),
     Option("join-nets", "J", True),
     Option("wrapper", "W"),
+    Option("klayout-black-box", value=True),
     Option("schematic", "s", True),
     Option("layout", "l", True),
     Option("cell", "c", True),
@@ -171,6 +175,7 @@ class Settings:
         self.netgen_extra = ""
         self.joins: list[list[str]] = []
         self.wrapper = False
+        self.klayout_boxes = ""
         for flag, value in found:
             self.debug.option(flag, value, OPTIONS)
             self._set(flag, value)
@@ -214,6 +219,11 @@ class Settings:
             self.joins.append(nets)
         elif flag == "W":
             self.wrapper = True
+        elif flag == "--klayout-black-box":
+            # repeatable, the expressions add up
+            self.klayout_boxes = f"{self.klayout_boxes} {value}".strip()
+            if not value.strip():
+                error(ERR_NO_PARAM, "--klayout-black-box needs at least one expression!")
         elif flag == "w":
             self.workdir = result_dir(value)
         elif flag == "s":
@@ -284,6 +294,8 @@ class Settings:
 
     def check_engines(self, family: str) -> None:
         """Drop an engine that cannot run with a warning, or stop if no other engine is left."""
+        if self.klayout_boxes and family != "ics55":
+            error(ERR_NO_PARAM, f"--klayout-black-box is for ics55 only, not for {os.environ['PDK']}!")
         if self.magic and family in NO_MAGIC:
             text = f"Magic+Netgen LVS is not available for {os.environ['PDK']}"
             self._drop_magic(text, f"{text}, use -k for KLayout LVS!", ERR_PDK_NOT_SUPPORTED)
@@ -881,7 +893,8 @@ class Lvs:
                     f"--run_dir={self.klayout_dir}", "--run_mode=deep", "--disable_tap_extraction"]
         if self.family in ("ics55", "nangate45"):
             # digital-only decks written for the image, MOS devices are compared without bulk (see the deck headers)
-            return deck(f"lvs/{self.family}.lvs", topcell=self.top, schematic=netlist, report=report, target_netlist=extracted, run_mode="deep")
+            boxes = {"blackbox_cells": self.set.klayout_boxes} if self.set.klayout_boxes else {}
+            return deck(f"lvs/{self.family}.lvs", topcell=self.top, schematic=netlist, report=report, target_netlist=extracted, run_mode="deep", **boxes)
         # TR-1um: the OpenSUSI deck names the netlist "circuit" and the extracted netlist "extracted". Without them it
         # reads simulation/<cell>.spice and writes <cell>.extracted relative to the working directory.
         return deck("tech/lvs/run.lvs", top_cell=self.top, circuit=netlist, report=report, extracted=extracted, run_mode="deep")
@@ -890,6 +903,8 @@ class Lvs:
         """Compare with KLayout, and return if it matches."""
         opts = self.set
         print("[INFO] Run KLayout LVS...")
+        if opts.klayout_boxes:
+            print(f"[WARNING] --klayout-black-box: the content of the cells <{opts.klayout_boxes}> is not compared, only the connections of their pins.")
         new_dir(self.klayout_dir)
         log = f"{self.klayout_dir}/{self.base}.klayout.lvs.log"
         self.jobs.run(self._klayout_command(netlist), log)
