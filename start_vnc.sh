@@ -132,10 +132,13 @@ fi
 # SET YOUR DESIGN PATH RIGHT!
 if [ -z ${DESIGNS+z} ]; then
 	DESIGNS=$HOME/eda/designs
-	if [ ! -d "$DESIGNS" ]; then
-		${ECHO_IF_DRY_RUN} mkdir -p "$DESIGNS"
-	fi
 	[ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Design directory auto-set to $DESIGNS."
+fi
+# a relative path starts here: Docker takes a name without a slash as a volume, which is empty (C:/ is a path in Git Bash).
+# The shell leaves a quoted ~ as it is. Docker refuses ~user, as before.
+[[ "$DESIGNS" == "~" || "$DESIGNS" == "~/"* ]] && DESIGNS="$HOME${DESIGNS:1}"
+if [[ -n "$DESIGNS" && "$DESIGNS" != [/~]* && "$DESIGNS" != [A-Za-z]:* ]]; then
+	DESIGNS="$PWD/$DESIGNS"
 fi
 
 # Set the host ports, and disable them with 0. Only used if not set as shell variables!
@@ -371,6 +374,11 @@ else
 	keep_id_copy_notice
 	# Finally, run the container, and sets DISPLAY to the local display number
 	#${ECHO_IF_DRY_RUN} "${CONTAINER_ENGINE}" pull "${IMAGE_NAME}"
+	# Docker would create a missing folder as root, and the user of the container could not write to it
+	if [[ "$DESIGNS" == /* && ! -d "$DESIGNS" ]]; then
+		[ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Creating the design directory $DESIGNS."
+		${ECHO_IF_DRY_RUN} mkdir -p "$DESIGNS" || echo "[WARNING] Could not create $DESIGNS."
+	fi
 	# Disable SC2086, $PARAMS must be globbed and splitted.
 	# shellcheck disable=SC2086
 	if ! ${ECHO_IF_DRY_RUN} "${CONTAINER_ENGINE}" run -d --user "${CONTAINER_USER}:${CONTAINER_GROUP}" $PARAMS -v "$DESIGNS":"/foss/designs":rw --name "${CONTAINER_NAME}" "${IMAGE_NAME}" > /dev/null; then
