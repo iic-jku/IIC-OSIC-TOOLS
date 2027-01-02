@@ -150,13 +150,17 @@ def deferred(text):
     return edit
 
 
-if any("deferred" in finding for finding in design["findings"]):
-    sys.exit(f"design dir: a deferred error in {design['findings']}")
-xor = deferred(["12 XOR differences found. - deferred\n"])
+if any("librelane" in finding for finding in design["findings"]):
+    sys.exit(f"design dir: a failed librelane in {design['findings']}")
+xor_line = ["12 XOR differences found. - deferred\n"]
+xor = deferred(xor_line)
 for tag, edit, expected in (
         ("a deferred error", xor, "12 XOR differences found"),
         ("a deferred error, then a viewer", lambda lines: xor(lines) + viewer, "12 XOR differences found"),
-        ("a deferred error without a line", deferred([]), "the log does not name them"),
+        ("a deferred error without a line", deferred([]), "names no error"),
+        ("a deferred error at --log-level WARNING", lambda lines: xor_line, "12 XOR differences found"),
+        ("a deferred error in a later session at --log-level WARNING", lambda lines: lines + xor_line,
+         "12 XOR differences found"),
         ("a deferred error, then a full session", lambda lines: xor(lines) + lines, None)):
     copy = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "018_deferred")
     shutil.rmtree(copy, ignore_errors=True)
@@ -167,7 +171,7 @@ for tag, edit, expected in (
         handle.writelines(edit(lines))
     code, result = summary(copy)
     shutil.rmtree(copy, ignore_errors=True)
-    found = [finding for finding in result["findings"] if "deferred" in finding]
+    found = [finding for finding in result["findings"] if "librelane" in finding]
     right = not found if expected is None else code == 1 and len(found) == 1 and expected in found[0]
     if result.get("finished") is not True or not right:
         sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}, findings {result['findings']}")

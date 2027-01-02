@@ -183,7 +183,10 @@ def runtime_seconds(path: str):
 
 
 def flow_sessions(run_dir: str) -> list:
-    """Lines of flow.log per librelane session on the run, oldest first ([] without flow.log)."""
+    """Lines of flow.log per librelane session on the run, oldest first ([] without flow.log).
+
+    With --log-level WARNING or ERROR a session has no start line, so its lines are at the end of the one before.
+    """
     try:
         with open(os.path.join(run_dir, "flow.log"), encoding="utf-8", errors="replace") as handle:
             lines = handle.readlines()
@@ -191,25 +194,26 @@ def flow_sessions(run_dir: str) -> list:
         return []
     sessions = []
     for line in lines:
-        if line.startswith(LOG_START):
+        if line.startswith(LOG_START) or not sessions:
             sessions.append([])
-        if sessions:
-            sessions[-1].append(line)
+        sessions[-1].append(line)
     return sessions
 
 
-def last_session(run_dir: str) -> list:
-    """Lines of the last session in flow.log that is not a viewer flow, whose final/ copies the state it was given."""
-    for session in reversed(flow_sessions(run_dir)):
-        running = [line for line in session if line.startswith(LOG_RUNNING)]
-        skips = any(line.startswith(LOG_SKIPPING) for line in session)
-        if skips or not all(LOG_GUI_RE.match(line) for line in running):
-            return session
-    return []
+def is_viewer(session: list) -> bool:
+    """Whether a session is a viewer flow, whose final/ copies the state it was given, or shows no step at all."""
+    running = [line for line in session if line.startswith(LOG_RUNNING)]
+    return all(LOG_GUI_RE.match(line) for line in running) and \
+        not any(line.startswith(LOG_SKIPPING) for line in session)
+
+
+def last_session(sessions: list) -> list:
+    """Lines of the last session that is not a viewer flow."""
+    return next((session for session in reversed(sessions) if not is_viewer(session)), [])
 
 
 def unfinished_reason(session: list):
-    """Why the last session shows a run with final/ as not finished, None if it ran to its end or the log cannot tell."""
+    """Why the last session shows a run with final/ as not finished, None if it ran to its end or it cannot tell."""
     if not session:
         return None
     if not any(line.startswith(LOG_SAVED) for line in session):
@@ -230,12 +234,28 @@ def unfinished_reason(session: list):
     return "its last step did not run" if skipped == 1 else f"its last {skipped} steps did not run"
 
 
-def deferred_errors(session: list):
-    """What the last session failed with at its end, None if it completed or did not get there."""
-    if not any(line.startswith(LOG_SAVED) for line in session) or any(line.startswith(LOG_COMPLETE) for line in session):
-        return None
-    texts = [line.strip().removesuffix(LOG_DEFERRED) for line in session if line.rstrip().endswith(LOG_DEFERRED)]
-    return ", ".join(text.rstrip(".") for text in texts) or "the log does not name them, as with timing violations"
+def deferred_errors(sessions: list):
+    """What librelane failed with after its last step, None if it completed or did not get there.
+
+    A session at --log-level WARNING or ERROR shows only an error with a line of its own, neither a timing violation nor
+    a good end.
+    """
+    texts = []
+    for session in sessions:
+        full = not is_viewer(session)
+        if full:
+            texts = []
+        for line in session:
+            if line.rstrip().endswith(LOG_DEFERRED):
+                texts.append(line.strip().removesuffix(LOG_DEFERRED).rstrip("."))
+            elif full and line.startswith(LOG_COMPLETE):
+                texts = []
+    last = last_session(sessions)
+    if texts:
+        return f"librelane failed with deferred errors (flow.log: {', '.join(texts)})"
+    if any(line.startswith(LOG_SAVED) for line in last) and not any(line.startswith(LOG_COMPLETE) for line in last):
+        return "librelane did not complete after its last step (flow.log names no error, as with timing violations)"
+    return None
 
 
 def number(value):
@@ -331,8 +351,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
     """(body, inputs) for a run directory."""
     steps = step_dirs(run_dir)
     has_final = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
-    session = last_session(run_dir) if has_final else []
-    unfinished = unfinished_reason(session)
+    sessions = flow_sessions(run_dir) if has_final else []
+    unfinished = unfinished_reason(last_session(sessions))
     finished = has_final and unfinished is None
     # after a session that did not save its views, final/ holds the numbers of an earlier one
     metrics, metrics_path = pick_metrics(run_dir, steps, has_final and unfinished != UNSAVED)
@@ -358,9 +378,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
         findings.append("run not finished (no final/metrics.json)")
     elif unfinished:
         findings.append(f"run not finished (flow.log: {unfinished})")
-    deferred = deferred_errors(session)
-    if finished and deferred:
-        findings.append(f"librelane failed with deferred errors (flow.log: {deferred})")
+    if finished and (deferred := deferred_errors(sessions)):
+        findings.append(deferred)
     findings += [f"{field} is {value}" for field, value in checks.items() if value not in (None, 0)]
     findings += [f"{field} is {timing[field]}" for field in ("setup_violations", "hold_violations")
                  if timing[field] not in (None, 0) and timing[field] > 0]
