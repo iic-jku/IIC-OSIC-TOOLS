@@ -282,6 +282,10 @@ check "guard: -g with MAG layout"          5 "$SAK" -g -w "$W" "$D/$CELL.mag"
 check "guard: unknown -s gdscheck suite"   3 "$SAK" -g -s bogus -w "$W" "$D/$CELL.gds"
 check "guard: unknown -D gdscheck deck"    3 "$SAK" -g -D cont,bogus -w "$W" "$D/$CELL.gds"
 check "guard: -s and -D together"          3 "$SAK" -g -s core -D cont -w "$W" "$D/$CELL.gds"
+# only gdscheck knows a suite or deck, another engine would call the layout clean without that check
+check "guard: -s without gdscheck"         3 "$SAK" -s density -w "$W" "$D/$CELL.gds"
+check "guard: -D without gdscheck"         3 "$SAK" -k -D cont -w "$W" "$D/$CELL.gds"
+check "guard: empty -s without gdscheck"   0 "$SAK" -s "" -D "" -m -w "$W" "$D/$CELL.gds"
 check "guard: GDS top cell mismatch (-m)"  7 "$SAK" -m -w "$W" "$D/${CELL}_wrongtop.gds"
 check "guard: GDS top cell mismatch (-k)"  7 "$SAK" -k -w "$W" "$D/${CELL}_wrongtop.gds"
 check "guard: GDS top cell mismatch (-g)"  7 "$SAK" -g -w "$W" "$D/${CELL}_wrongtop.gds"
@@ -294,9 +298,9 @@ check "guard: klayout not in PATH"         4 env PATH=/usr/bin:/bin "$SAK" -k -w
 check "guard: gdscheck not in PATH"        4 env PATH=/usr/bin:/bin "$SAK" -g -w "$W" "$D/$CELL.gds"
 
 # long options: parse_options must turn every one into its letter with the same value, which the debug output shows. Without PDK the runs stop after the flags.
-SHORT=$(env PDK= "$SAK" -d -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
-LONG=$(env PDK= "$SAK" --debug --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
-LONG_EQ=$(env PDK= "$SAK" --debug --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
+SHORT=$(env PDK= "$SAK" -d -g -c -l regular -R -s density -D "a b" -j 2 -f 'via*' -f --clean -p -w "$W" x 2>&1); RC_SHORT=$?
+LONG=$(env PDK= "$SAK" --debug -g --clean --level regular --no-recommended --suite density --decks "a b" --jobs 2 --flatten 'via*' --flatten --clean --flatten-pdk --workdir "$W" x 2>&1); RC_LONG=$?
+LONG_EQ=$(env PDK= "$SAK" --debug -g --clean --level=regular --no-recommended --suite=density --decks="a b" --jobs=2 --flatten='via*' --flatten=--clean --flatten-pdk --workdir="$W" x 2>&1); RC_EQ=$?
 check "long options: same flags as the letters" 0 [ "$RC_SHORT/$SHORT" = "8/$LONG" ]
 check "long options: --name=value form"         0 [ "$RC_LONG/$LONG" = "$RC_EQ/$LONG_EQ" ]
 check "long options: mixed DRC run"        0 "$SAK" -c --engine=klayout --level precheck -w "$W" "$D/$CELL.gds"
@@ -326,6 +330,9 @@ check "guard: unknown letter"              3 "$SAK" -x -m -w "$W" "$D/$CELL.gds"
 check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -w '$W' '$D/$CELL.gds' 2>&1 | grep -q -F 'Unknown option -x'"
 check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
 check "guard: letter behind the cell"      3 "$SAK" -m -w "$W" "$D/$CELL.gds" -k
+check "guard: two layouts"                 3 "$SAK" -m -w "$W" "$D/$CELL.gds" "$D/drc_errors.gds"
+check "guard: two layouts behind --"       3 "$SAK" -m -w "$W" -- "$D/$CELL.gds" "$D/drc_errors.gds"
+check "guard: empty second argument"       0 "$SAK" -m -w "$W" "$D/$CELL.gds" ""
 check "guard: letter behind it is named"   0 bash -c "'$SAK' -m -w '$W' '$D/$CELL.gds' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
 check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -w '$W' '$D/$CELL.gds' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 

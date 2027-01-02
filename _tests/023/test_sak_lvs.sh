@@ -479,6 +479,9 @@ check "guard: unknown letter is named"     0 bash -c "'$SAK' -x -m -s '$D/$CELL.
 check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ \$? -eq 3 ] && printf '%s' \"\$out\" | grep -q -F 'Option -w needs a value'"
 check "guard: letter behind the cell"      3 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' -k"
 check "guard: letter behind it is named"   0 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
+check "guard: two cells"                   3 bash -c "cd '$W/auto' && '$SAK' -m '$CELL' other"
+check "guard: -s, -l, -c and a cell"       3 "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" other
+check "guard: -s, -l, -c and an empty one" 0 "$SAK" -m -s "$D/$CELL.spice" -l "$D/$CELL.gds" -c "$CELL" -w "$W" ""
 check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -s '$D/$CELL.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 
 # a run that produces no result has to end with exit 5, not with a verdict

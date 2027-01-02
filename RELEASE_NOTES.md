@@ -41,6 +41,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] A command given to the container runs without `--skip`
 * [Update] various tool and Python package version bumps
 * [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
+* [Changing] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on a second cell name, and `sak-drc.py` on `--suite` or `--decks` without gdscheck, where they checked only the first cell or ran other checks and reported the layout clean (issues #679 and #680)
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change

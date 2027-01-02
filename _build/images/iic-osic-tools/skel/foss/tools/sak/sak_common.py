@@ -258,6 +258,7 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
     """Split ``args`` into the options in their order, as (letter or --name, value), and the other arguments.
 
     An unknown option, one without its value and one behind the first other argument, where it would have no effect, are errors.
+    So is a second cell, since a command checks one. An empty argument, e.g. from an unset Makefile variable, is none.
     """
     if not args:
         raise HelpRequest(ERR_NO_PARAM, "No arguments given")
@@ -269,7 +270,8 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
     while queue:
         arg = queue.pop(0)
         if arg == "--":
-            return found, rest + queue
+            rest += queue
+            break
         if arg.startswith("--"):
             name, has_value, value = arg[2:].partition("=")
             if rest:
@@ -308,6 +310,9 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
                     break
                 else:
                     option_error(ERR_NO_PARAM, f"Option -{letter} needs a value")
+    cells = [arg for arg in rest if arg]
+    if len(cells) > 1:
+        option_error(ERR_NO_PARAM, f"Only one cell can be given, got {len(cells)} ({', '.join(cells[:3])}{', ...' if len(cells) > 3 else ''})")
     return found, rest
 
 
