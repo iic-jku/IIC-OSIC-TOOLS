@@ -199,14 +199,20 @@ def on_metal2(c, ly, name, x, y):
 
 
 def mom(marker):
-    # a Metal1 finger capacitor under the marker of a MoM capacitor, each plate on one Via1
+    # a Metal1 finger capacitor under the marker of a MoM capacitor, each plate with a pin shape and on one Via1, and a
+    # Metal3 wire on one Via2 that only crosses it
     def build(c, ly):
         box(c, ly, (99, marker), 0, 0, 10, 6)
         for k, y in enumerate((0, 5.4)):
             box(c, ly, M1, 0, y, 10, y + 0.6)
+            box(c, ly, (8, 2), 0, y, 10, y + 0.6)
             for x in range(k, 10, 2):
                 box(c, ly, M1, x, 0.6 if k == 0 else 1, x + 0.3, 5 if k == 0 else 5.4)
             on_metal2(c, ly, "AB"[k], 4, y + 0.3)
+        box(c, ly, (30, 0), -5, 2.5, 15, 3)
+        box(c, ly, M2, -5, 2.5, -4.5, 3)
+        via(c, ly, -4.75, 2.75, (29, 0), 0.19)
+        label(c, ly, M2_TEXT, "X", -4.75, 2.75)
     return build
 
 

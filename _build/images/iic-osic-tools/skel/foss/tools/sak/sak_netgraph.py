@@ -539,8 +539,11 @@ class Extraction:
                     self.node_terms[n].append(("device", cond["name"]))
                 continue
             # "body" is a terminal that passes DC
-            for key, name in (("terminal_with", cond["name"]), ("dc_terminal_with", "body")):
+            for key, name in (("terminal_with", cond["name"]), ("pin_terminal_with", cond["name"]),
+                              ("dc_terminal_with", "body")):
                 other = self._region(cond.get(key, ()))
+                if key == "pin_terminal_with" and not other.is_empty():
+                    other &= self._region([cond["pin"]])
                 if other.is_empty():
                     continue
                 region = pya.Region()

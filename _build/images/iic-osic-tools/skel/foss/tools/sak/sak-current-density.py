@@ -75,9 +75,9 @@ Pads and IO cells (chip budgets):
     is not rated.
 
 A macro checked on its own knows the currents of its pins, not of its devices.
-A net that reaches a diffusion, an HBT or a resistor or inductor body can carry up to
-the macro's whole supply current, any other net (gates, capacitor plates) the
-current of its pins. Such nets get the floor and the screen, and a net the
+A net that reaches a diffusion, an HBT or a resistor or inductor body can carry
+up to the macro's whole supply current, any other net (gates, capacitor plates)
+the current of its pins. Such nets get the floor and the screen, and a net the
 screen cannot clear stays unresolved: its wiring is not checked, which a
 warning at the top of the report says, naming the unresolved nets with a pin
 current. A budget that gives the macro's cells their currents solves them.
@@ -303,7 +303,8 @@ def stack_layers(stack: dict) -> set:
     """The layers that make up the conductors, device bodies and cuts of a stack (not pins, labels or markers)."""
     layers = set()
     for item in stack["conductors"] + stack["cuts"]:
-        for key in ("layers", "minus", "body", "metal_body", "and_layers", "terminal_with", "dc_terminal_with"):
+        for key in ("layers", "minus", "body", "metal_body", "and_layers", "terminal_with", "pin_terminal_with",
+                    "dc_terminal_with"):
             layers.update(tuple(spec) for spec in item.get(key) or [])
     return layers
 

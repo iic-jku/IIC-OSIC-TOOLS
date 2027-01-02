@@ -93,11 +93,11 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 # stays in the net and carries current, as it is metal, and is a device terminal that passes DC, but the pins of a
 # black box stay apart across one, as LVS keeps them), terminal ("all": every polygon is a device terminal),
 # dc_terminal (those terminals pass DC: the diffusion), terminal_with (a polygon that interacts with these layers is
-# a device terminal without DC, a gate or a capacitor plate), dc_terminal_with (the same for a terminal that passes DC
-# and has no conductor of this table under it, as the base and emitter of an HBT), pin and label (pin shapes and net
-# labels), rs (sheet
-# resistance in Ohm/sq, None keeps the conductor out of the resistive solve), min_width, limit (flat_ma up to
-# flat_um wide, ma_per_um x width above, None if the PDK publishes no limit).
+# a device terminal without DC, a gate or a capacitor plate), pin_terminal_with (the same where its pin layer lies on
+# them, which leaves out a wire that only crosses the device), dc_terminal_with (the same as terminal_with for a
+# terminal that passes DC and has no conductor of this table under it, as the base and emitter of an HBT), pin and
+# label (pin shapes and net labels), rs (sheet resistance in Ohm/sq, None keeps the conductor out of the resistive
+# solve), min_width, limit (flat_ma up to flat_um wide, ma_per_um x width above, None if the PDK publishes no limit).
 # Cut keys: layers (joined), and_layers (intersected), minus, lower (conductor names), upper, r (Ohm per cut),
 # imax (mA per cut), size, space, enc_lower and enc_upper as (all sides, endcap on two opposite sides).
 # Stack keys for pads: io_cells (pattern of the IO cells, a pad belongs to the nearest within a quarter of its
@@ -107,15 +107,16 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 
 _IHP_LIMIT_M1 = {"flat_ma": 0.36, "flat_um": 0.36, "ma_per_um": 1.0}
 _IHP_LIMIT_MN = {"flat_ma": 0.6, "flat_um": 0.3, "ma_per_um": 2.0}
-_IHP_MOM = ((99, 39), (99, 40))  # markers of cap_cmomi and cap_cmomf, whose plates are the thin metals
+# the markers of cap_cmomi and cap_cmomf, in which LVS also takes the pin shapes of the thin metals as the plates
+_IHP_MOM = ((99, 39), (99, 40))
 
 
 def _ihp_metal(name: str, layer: int, rs: float, min_width: float, limit: dict | None, body: tuple = (),
-               terminal_with: tuple = (), dc_terminal_with: tuple = ()) -> dict:
+               terminal_with: tuple = (), pin_terminal_with: tuple = (), dc_terminal_with: tuple = ()) -> dict:
     """An IHP metal: drawing plus filler minus slit, its resistor marker (datatype 29) a metal device."""
     return {"name": name, "layers": [(layer, 0), (layer, 22)], "minus": [(layer, 24)], "body": [],
             "metal_body": [(layer, 29), *body], "terminal_with": list(terminal_with),
-            "dc_terminal_with": list(dc_terminal_with), "pin": (layer, 2),
+            "pin_terminal_with": list(pin_terminal_with), "dc_terminal_with": list(dc_terminal_with), "pin": (layer, 2),
             "label": (layer, 25), "rs": rs, "min_width": min_width, "limit": limit}
 
 
@@ -251,12 +252,13 @@ STACKS = {
         "pin_ratings_source": "sg13g2_io.v, cell_description of sg13g2_IOPadAnalog",
         "conductors": [
             *_IHP_FEOL,
-            _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1, terminal_with=_IHP_MOM,
+            _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1, pin_terminal_with=_IHP_MOM,
                        dc_terminal_with=((26, 0),)),  # TRANS, the marker of the HBTs
-            _ihp_metal("Metal2", 10, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal3", 30, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal4", 50, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal5", 67, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=((36, 0), *_IHP_MOM)),
+            _ihp_metal("Metal2", 10, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal3", 30, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal4", 50, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal5", 67, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=((36, 0),),
+                       pin_terminal_with=_IHP_MOM),
             _ihp_metal("TopMetal1", 126, 0.021, 1.64, {"flat_ma": None, "flat_um": 0.0, "ma_per_um": 15.0},
                        body=((27, 0),)),
             _ihp_metal("TopMetal2", 134, 0.0145, 2.0, {"flat_ma": None, "flat_um": 0.0, "ma_per_um": 16.0},
@@ -287,10 +289,10 @@ STACKS = {
         "pin_ratings_source": "sg13cmos5l_io.v, cell_description of sg13cmos5l_IOPadAnalog",
         "conductors": [
             *_IHP_FEOL,
-            _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal2", 10, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal3", 30, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
-            _ihp_metal("Metal4", 50, 0.103, 0.20, _IHP_LIMIT_MN, terminal_with=_IHP_MOM),
+            _ihp_metal("Metal1", 8, 0.135, 0.16, _IHP_LIMIT_M1, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal2", 10, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal3", 30, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
+            _ihp_metal("Metal4", 50, 0.103, 0.20, _IHP_LIMIT_MN, pin_terminal_with=_IHP_MOM),
             _ihp_metal("TopMetal1", 126, 0.021, 1.64, {"flat_ma": None, "flat_um": 0.0, "ma_per_um": 15.0},
                        body=((27, 0),)),
             _IHP_MIM,
