@@ -1,0 +1,6 @@
+.subckt invpair A1 A2 Y1 Y2 VGND VNB VPB VPWR
+XM1 Y1 A1 VGND VNB sky130_fd_pr__nfet_01v8 L=0.15 W=0.65 nf=1 m=1
+XM2 Y1 A1 VPWR VPB sky130_fd_pr__pfet_01v8_hvt L=0.15 W=1.0 nf=1 m=1
+XM3 Y2 A2 VGND VNB sky130_fd_pr__nfet_01v8 L=0.15 W=0.65 nf=1 m=1
+XM4 Y2 A2 VPWR VPB sky130_fd_pr__pfet_01v8_hvt L=0.15 W=1.0 nf=1 m=1
+.ends

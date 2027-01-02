@@ -74,7 +74,8 @@ Usage: {prog} [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <model
        -l, and -c to point to the corresponding files and name the topcell.
 
        -m, --engine magic: Run Magic+Netgen LVS (default, not for ics55, asap7, nangate45 and TR-1um, which have no Magic technology)
-       -k, --engine klayout: Run KLayout LVS
+       -k, --engine klayout: Run KLayout LVS. A port whose label in the layout is on another net fails the run, and a
+          port whose net has no label in the top cell passes with a warning on sky130A and gf180mcuD
        -b, --engine magic,klayout: Run Magic+Netgen and KLayout LVS
        -H, --hierarchical: Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell.
           Under a top cell without ports (a fill wrapper) Netgen matches the pins of the design cell
@@ -670,6 +671,9 @@ def black_box_list(report: str) -> list[str]:
     return found
 
 
+# The KLayout decks of these PDKs pair the nets by their connections and compare no port names. The gf180mcu deck has a check, see _klayout_command.
+PORTS_BY_CONNECTION = ("sky130", "gf180mcu")
+
 XREF_STATUS = {"1": "Match", "W": "MatchWithWarning", "0": "Mismatch", "X": "NoMatch", "S": "Skipped"}
 
 
@@ -701,6 +705,87 @@ def accepted_mismatch(msg: str, wrapper: bool, joins: list[list[str]]) -> str:
         if {n.upper() for n in lay} == set(group) and ref == group[0]:
             return "nets joined by -J " + ",".join(group)
     return ""
+
+
+def same_circuit(path: str, top: str, exchange: dict[str, str]) -> bool:
+    """True if the cell ``top`` of the netlist in a KLayout report stays the same circuit when its nets are exchanged.
+
+    KLayout can pair the nets of a symmetric circuit in either way. It follows the labels only on nets with one label.
+    """
+    try:
+        import pya
+    except ImportError:
+        import klayout.db as pya
+    lvs = pya.LayoutVsSchematic()
+    lvs.read(path)
+    netlists = lvs.reference, lvs.reference.dup()
+    cells = [next(cell for cell in netlist.each_circuit() if cell.name.lower() == top.lower()) for netlist in netlists]
+    one, two = ({net.name: net for net in cell.each_net()} for cell in cells)
+    comparer = pya.NetlistComparer()
+    for net, other in exchange.items():
+        comparer.same_nets(*cells, one[net], two[other], True)
+    return comparer.compare(*netlists)
+
+
+def compare_ports(path: str, top: str, wrapper: bool, joins: list[list[str]]) -> tuple[list[str], list[str]] | None:
+    """Compare the labels of the layout with the ports of the netlist, by the nets that a KLayout report (the short format the decks write) pairs in the cell ``top``.
+
+    Returns the mismatches that neither -J nor -W accepts and the ports whose layout net has no label in the top cell, None if the report does not pair the top cell.
+    The sections of the report are J for the layout, H for the netlist and Z for the pairs. A net is N(<id> I(<name>)) or N(<id> <id> <status>), and a port P(<id of its net> I(<name>)).
+    """
+    name = r"('(?:[^'\\]|\\.)*'|[^\s()]+)"
+
+    def plain(word: str) -> str:
+        return unescape(word[1:-1]) if word.startswith("'") else word
+
+    joins = [[net.strip().upper() for net in group] for group in joins]
+    # the nets that the deck names itself, such as the substrate
+    deck_names = set()
+    nets: dict[str, dict[str, str]] = {"J": {}, "H": {}}
+    ports: dict[str, str] = {}
+    pairs: list[tuple[str, str]] = []
+    section, inside, paired = "", False, False
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for ln in fh:
+            if ln[0] != " ":
+                section = ln[0]
+                inside = False
+            elif ln.startswith(" X("):
+                m = re.match(rf" X\({name}", ln)
+                inside = bool(m) and plain(m.group(1)).lower() == top.lower()
+                paired = paired or inside and section == "Z"
+            elif section == "J" and (m := re.match(rf" G\(\S+ {name}\)", ln)):
+                deck_names.add(plain(m.group(1)))
+            elif inside and section in nets and (m := re.match(rf"  N\((\d+) I\({name}\)", ln)):
+                nets[section][m.group(1)] = plain(m.group(2))
+            elif inside and section == "H" and (m := re.match(rf"  P\((\d+) I\({name}\)", ln)):
+                ports[plain(m.group(2)).upper()] = m.group(1)
+            elif inside and section == "Z" and (m := re.match(r"   N\((\d+) (\d+) ", ln)):
+                pairs.append((m.group(1), m.group(2)))
+    if not paired:
+        return None
+    of_ports = set(ports.values())
+    wrong, unnamed = [], []
+    # net of each labelled port -> net of the port that its label names
+    labelled: dict[str, str] = {}
+    for layout_id, netlist_id in pairs:
+        net = nets["H"].get(netlist_id, "")
+        # a net without a label has a number, and one with a label in a cell below is <instance>.<label>, which only -W looks at
+        labels = [label for label in nets["J"].get(layout_id, "").split(",")
+                  if label.upper() == net.upper() or label and label not in deck_names and not re.match(r"\$I?\d+$" if wrapper else r"\$", label)]
+        named = {ports[label.upper()] for label in labels if label.upper() in ports}
+        if netlist_id in of_ports and not labels:
+            unnamed.append(net.upper())
+            continue
+        if netlist_id in of_ports and len(named) == 1:
+            labelled[net] = nets["H"].get(*named, "")
+        if named != {netlist_id} and (named or netlist_id in of_ports):
+            message = f"Port mismatch '{','.join(labels)}' vs. '{net.upper()}'"
+            if not accepted_mismatch(message, wrapper, joins):
+                wrong.append(message if netlist_id in of_ports else f"Port {','.join(labels)} on the net {net or 'without a name'}")
+    if wrong and len(wrong) == sum(one != two for one, two in labelled.items()) and same_circuit(path, top, labelled):
+        wrong = []
+    return wrong, unnamed
 
 
 def klayout_xref_verdict(path: str, wrapper: bool, joins: list[list[str]], top: str) -> bool:
@@ -1320,9 +1405,29 @@ class Lvs:
         self.reports += reports
         if opts.joins or opts.wrapper:
             # the deck fails the comparison on the port mismatches that -J and -W accept, so the verdict comes from the report itself
-            return all([klayout_xref_verdict(report, opts.wrapper, opts.joins, self.top) for report in reports])
-        # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
-        return count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
+            match = all([klayout_xref_verdict(report, opts.wrapper, opts.joins, self.top) for report in reports])
+        else:
+            # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
+            match = count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
+        return match and (self.family not in PORTS_BY_CONNECTION or all([self._same_ports(report) for report in reports]))
+
+    def _same_ports(self, report: str) -> bool:
+        """False if KLayout paired a port of the netlist with a layout net that has another label."""
+        found = compare_ports(report, self.top, self.set.wrapper, self.set.joins)
+        if found is None:
+            print(f"[WARNING] KLayout: the port names were not compared, <{report}> does not pair the top cell.")
+            return True
+        wrong, unnamed = found
+        if unnamed:
+            print(f"[WARNING] KLayout: ports without a label in the top cell of the layout, their names were not compared: {' '.join(unnamed[:20])}{f' and {len(unnamed) - 20} more' if len(unnamed) > 20 else ''}")
+        if wrong:
+            self.notes.append(f"KLayout matched the circuit, but the layout has the labels of its ports on other nets: {'; '.join(wrong)}")
+            print("[INFO] KLayout: the circuit matches, but not the names of its ports.")
+        for message in wrong[:40]:
+            print(f"[INFO] KLayout: not matched: {message}")
+        if len(wrong) > 40:
+            print(f"[INFO] KLayout: and {len(wrong) - 40} more.")
+        return not wrong
 
 
 @os_errors(ERR_NO_RESULT)

@@ -7,6 +7,7 @@
 #   ihp-sg13g2/invchain_wrap_nolabel.gds the same with the label of pin A missing (the blind spot of -W)
 #   ihp-sg13g2/invchain_wrap_joined.gds  the same with a second label A2 on pin A (for -W with -J)
 #   ihp-sg13g2/antennanp_r90.gds   the antenna diode cell turned by 90 degrees and flattened (for -D)
+#   sky130A/invpair.gds            two separate inverters with a second label on every signal net (for -k)
 #   ihp-sg13{g2,cmos5l}/coil.gds   the inverter next to a coil, a cell without a device, one top cell per case (for -B)
 #   gf180mcuD/rdiv.gds             two rm1 metal resistors in series with a labelled tap MID (for rdiv.cdl)
 # usage: python3 make_layouts.py <dir with the test 023 data> <output dir>
@@ -105,6 +106,20 @@ top.insert(kdb.CellInstArray(cell.cell_index(), kdb.Trans(kdb.Trans.R90, 0, 0)))
 top.flatten(True)
 ly.write(os.path.join(out, 'ihp-sg13g2', 'antennanp_r90.gds'))
 
+# invpair: two sky130_fd_sc_hd__inv_1 side by side, not connected to each other. KLayout can pair the nets of such a symmetric
+# circuit in either way, and follows the labels only on nets with one label. With these names it pairs them crosswise.
+ly = kdb.Layout(); ly.read(os.path.join(src, 'sky130A', 'sky130_fd_sc_hd__inv_1.gds'))
+inv = ly.top_cell()
+top = ly.create_cell('invpair')
+for number, side in ((1, 'P'), (2, 'N')):
+    place = kdb.Trans((number - 1) * 1380, 0)
+    top.insert(kdb.CellInstArray(inv.cell_index(), place))
+    for layer in ly.layer_indexes():
+        for shape in inv.shapes(layer).each(kdb.Shapes.STexts):
+            signal = shape.text_string in ('A', 'Y')
+            for name in (f'{shape.text_string}{number}', f'PAD_{shape.text_string}{side}') if signal else (shape.text_string,):
+                top.shapes(layer).insert(kdb.Text(name, place * shape.text_trans))
+ly.write(os.path.join(out, 'sky130A', 'invpair.gds'))
 # coil: an inverter and a one-turn coil on TopMetal1, whose leads the top cell wires to its pins P and N. One top cell per case:
 #   coil_ok, coil_swap (coil mirrored, so that its leads are swapped), coil_none (no coil), coil_open (the wire of N ends before the lead),
 #   coil_touch (a wire touches the winding), coil_child (the coil one level down, in coil_sub), coil_wrong (the cell coil_lab, which is the coil

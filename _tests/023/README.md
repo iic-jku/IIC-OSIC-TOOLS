@@ -49,7 +49,7 @@ The erroneous netlists are written at runtime from the correct one (function `mu
 
 For `w`, `l` and `m` the test also checks that the Netgen report shows a topology match with property errors. These are the cases a script passes if it only looks for `Circuits match uniquely`.
 
-Magic+Netgen runs all kinds in all PDKs. A KLayout run takes 4 to 11 s (Magic+Netgen: less than 1 s), so KLayout runs all kinds in ihp-sg13g2, `w` and `port` in ihp-sg13cmos5l, and `w` in gf180mcuD and sky130A. Their KLayout decks do not compare port names (in gf180mcuD `sak-lvs.sh` runs the deck with `check_ports=false`, because the deck names the substrate `SUB` and a bulk pin such as `VPW` of an untapped standard cell can never match).
+Magic+Netgen runs all kinds in all PDKs. A KLayout run takes 4 to 11 s (Magic+Netgen: less than 1 s), so KLayout runs all kinds in ihp-sg13g2, `w` and `port` in ihp-sg13cmos5l, and `w` and `port` in gf180mcuD and sky130A, plus a netlist with input and output swapped. The KLayout decks of these two do not compare port names (in gf180mcuD `sak-lvs.sh` runs the deck with `check_ports=false`, because the deck names the substrate `SUB` and a bulk pin such as `VPW` of an untapped standard cell can never match), so these last two fail on the comparison that `sak-lvs.sh` does on the report itself. A port without a label in the layout, such as `VPW`, gets a warning. Two equal inverters with a second label on every signal net (`invpair`, sky130A) have to pass although KLayout pairs their nets crosswise, and have to fail with the two inputs swapped, here in a netlist that only includes the one with the top cell.
 
 The verdict cases use a stand-in for `netgen` that writes a given report, because results like `Circuits match uniquely with port errors.` or property errors in a subcell only cannot be provoked with an inverter. Magic runs for real in these cases.
 
@@ -75,11 +75,12 @@ PDKs (`libs.ref/<stdcell-lib>/{gds,cdl,spice}`):
 - `coil.gds` (ihp-sg13g2, ihp-sg13cmos5l): the inverter next to a one-turn coil on TopMetal1, one top cell per case, written by `make_layouts.py`. Their netlists are written at runtime
 - `antennanp_r90.gds` (ihp-sg13g2): `sg13g2_antennanp` turned by 90 degrees and flattened. Its netlist is written at runtime from `sg13g2_antennanp.spice`
 - `rdiv.gds` (gf180mcuD): two `rm1` metal resistors of 1 x 0.23 um in series on one Metal1 strip, with the labels `R0`, `MID` and `R1`, written by `make_layouts.py`, and its netlist `rdiv.cdl`
+- `invpair.gds` (sky130A): two `sky130_fd_sc_hd__inv_1` side by side with the labels `A1` and `PAD_AP`, `Y1` and `PAD_YP`, `A2` and `PAD_AN`, `Y2` and `PAD_YN`, written by `make_layouts.py`, and its netlist `invpair.cdl` in the form of `<cell>_xschem.cdl`
 - `nf4.gds`, `nf4.sch` (gf180mcuD): an `nfet_03v3` with 4 fingers (`W=1.68u`, `L=0.70u`), drawn with the `nfet` PCell of the `gf180mcu` KLayout library, its sources, drains and gates strapped in Metal1 and Metal2 and its bulk tie strapped to the source. The layout is the cell `gf180_nfet_03v3_nf4` of [open-pdks-regression-tests](https://github.com/iic-jku/open-pdks-regression-tests) with the top cell renamed to `nf4`
 - `mom.mag`, `momh.mag` with `mommid.mag`, `momwire.mag` and `cap_cmomf_UHRM2R.mag` (ihp-sg13cmos5l), `npnt.mag` (gf180mcuD): written by `make_mag_layouts.tcl`, which its header explains, with the netlists `mom.spice`, `momh.spice` and `npnt.spice` written by hand. The script also writes `invmom.mag` and `sg13cmos5l_inv_1.mag`, which only test 025 uses
 - `momkl.gds` (ihp-sg13cmos5l): a `cap_cmomi` PCell of the KLayout library `SG13_dev` (5 x 5 um, Metal1 to Metal4, feed double) with its pins strapped to the top cell pins `PLUS` and `MINUS`, written by `make_klayout_pcells.py`, with the netlist `momkl.spice` written by hand. The GDS keeps the PCell context, from which Magic imports the cell
 
-`make_layouts.py` writes `inv.gds`, `coil.gds` and the `invchain*.gds` files from the `<cell>.gds` files, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
+`make_layouts.py` writes `inv.gds`, `coil.gds` and the `invchain*.gds` files from the `<cell>.gds` files, `invpair.gds` from the sky130A cell, and `rdiv.gds` from scratch: `python3 make_layouts.py . <output dir>`.
 `make_klayout_pcells.py` writes `momkl.gds` in the PDK ihp-sg13cmos5l: `klayout -zz -rd out=<output dir> -r make_klayout_pcells.py`.
 
 ## Known issues

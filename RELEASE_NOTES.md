@@ -53,6 +53,7 @@ This document summarizes the most important changes of the individual releases o
 * [Changing] The default core ring of `ihp-sg13cmos5l` in LibreLane is the one of `ihp-sg13g2` (width 5 um, spacing 2 um, offset 4.5 um), since the old one failed. A design that sets only width and spacing gets an offset of 4.5 um instead of 2 um
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
+* [Changing] `sak-lvs.py -k` on `sky130A` and `gf180mcuD` fails when the ports of the top cell are connected in another order than in the schematic, e.g. swapped pins, and names the ports without a label in the layout (issue #677). The deck of `sky130A` joins an isolated P-well in a DNWELL to the substrate, so a correct cell with both as ports fails too, unless `-J <P-well port>,<substrate port>` is given
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change
 * [Changing] `kpex` writes a separate 2.5D port for each pin label (including `VNB` and `VPB` of `sky130A`) and orders ports by the schematic with `--schematic`, so check positional subcircuit calls
 * [Changing] saved `kpex` 2.5D results and prepared PEX inputs have to be generated again
