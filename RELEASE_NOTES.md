@@ -80,6 +80,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] Monte Carlo runs of both IHP PDKs in Xyce no longer stop or give each device its own process variation, and `isolbox` of `ihp-sg13g2` no longer gives a wrong operating point in `ngspice`
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads (`Slt.c`) and IO cells (`CntB.h1`) of `ihp-sg13cmos5l`
 * [Fix] Yosys reads the SRAM macros of both IHP PDKs, their low-voltage flip-flops and latches work in Verilator, and an analog pad adds no delay of 1000 ns in the timing analysis
+* [Fix] `sak-via-redundancy.py` also reports single vias to the MoM capacitors and poly resistors of both IHP PDKs and to the base and emitter of the npn transistors of `ihp-sg13g2`, and `sak-current-density.py` names a macro net between two such resistors or transistors as not checked (issues #685 and #686)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
 * [Fix] `ics55`: the LibreLane chip flow works with the IO library (see `$PDK_ROOT/ics55/README.md`)

@@ -433,9 +433,9 @@ class Extraction:
                 region -= self._region(cond["minus"])
             body = None
             if cond.get("body"):
-                body_layers = self._region(cond["body"])
-                body = region & body_layers
-                region -= body_layers
+                # the marker itself, since the resistors of the IHP PDKs draw the conductor only at their heads
+                body = self._region(cond["body"])
+                region -= body
             for poly in bb_pins[ci]:
                 region.insert(poly)
             region.merge()
@@ -537,14 +537,20 @@ class Extraction:
             if cond.get("terminal") == "all":
                 for n in self.cond_nodes[ci]:
                     self.node_terms[n].append(("device", cond["name"]))
-            elif cond.get("terminal_with"):
-                other = self._region(cond["terminal_with"])
+                continue
+            # "body" is a terminal that passes DC
+            for key, name in (("terminal_with", cond["name"]), ("pin_terminal_with", cond["name"]),
+                              ("dc_terminal_with", "body")):
+                other = self._region(cond.get(key, ()))
+                if key == "pin_terminal_with" and not other.is_empty():
+                    pins = self._region([c["pin"] for c in self.conductors if c.get(key)])
+                    other = (other & self._region([cond["pin"]])) + (other - other.overlapping(pins))
                 if other.is_empty():
                     continue
                 region = pya.Region()
                 for n in self.cond_nodes[ci]:
                     region.insert(self.node_poly[n])
-                self._mark_interacting(ci, region, other, cond["name"])
+                self._mark_interacting(ci, region, other, name)
 
     def _equivalent_cuts(self, spec: dict, poly) -> int:
         """Cuts a merged cut polygon stands for, the smaller of two counts.

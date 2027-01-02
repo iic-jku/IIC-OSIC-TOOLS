@@ -604,6 +604,20 @@ def gf_macro(ly, c):
         box(c, ly, (33, 0), x - 0.11, 6.04, x + 0.11, 6.26)
 
 
+def res_macro(ly, c):
+    """Pins VDD and VSS on 5 um Metal1, and MID on 0.3 um Metal1 between the heads of two poly resistors."""
+    for y, name in ((0, "VDD"), (10, "VSS")):
+        box(c, ly, (8, 0), 0, y, 20, y + 5)
+        label(c, ly, (8, 25), name, 0.5, y + 2.5)
+    box(c, ly, (8, 0), 0, 6, 20, 6.3)
+    label(c, ly, (8, 25), "MID", 10, 6.15)
+    for x in (0, 19):
+        box(c, ly, (5, 0), x, 5.9, x + 1, 6.4)  # GatPoly only at the head, beside the marker PolyRes
+        box(c, ly, (128, 0), x, 6.4, x + 1, 8)
+        for dx in (0.3, 0.7):
+            box(c, ly, (6, 0), x + dx - 0.08, 6.07, x + dx + 0.08, 6.23)
+
+
 TOOL_NAME = "sak-current-density"
 
 
@@ -1186,6 +1200,19 @@ def main():
     entry = net_of(body, "OUT")
     chk.expect(code == 0 and entry is not None and entry["verdict"] == "unresolved",
                f"gf180mcuD OUT: exit {code}, {entry and entry['verdict']}, want unresolved {err.strip()[:80]}")
+    # so is a poly resistor: MID joins two of them and has no pin current
+    common[4] = "ihp-sg13g2"
+    rm_gds = os.path.join(out, "rm.gds")
+    rm_view = os.path.join(out, "rm_current.yaml")
+    write_gds(rm_gds, "rm", res_macro)
+    code, body, err = run(["view", "--json", "-t", "ihp-sg13g2", "-o", rm_view, "--gds", rm_gds, "--source", "test",
+                           "--current", "VDD=1", "--current", "VSS=-1"])
+    chk.expect(code == 0, f"view rm: exit {code} {err.strip()}")
+    code, body, err = run(["check", *common, "-v", rm_view, rm_gds])
+    entry = net_of(body, "MID")
+    chk.expect(code == 0 and entry is not None and entry["verdict"] == "unresolved",
+               f"MID between two resistors: exit {code}, {entry and entry['verdict']}, want unresolved "
+               f"{err.strip()[:80]}")
     return 1 if chk.errors else 0
 
 
