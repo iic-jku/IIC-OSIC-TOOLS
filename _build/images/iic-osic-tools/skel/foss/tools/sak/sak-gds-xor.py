@@ -45,7 +45,10 @@ Notes:
   - Differing database units are handled: both layouts are compared on
     the largest grid that holds both units (the finer unit if it divides
     the other one), which is also the database unit of the output layout.
-    Nothing is rounded, so the order of the layouts does not matter.
+    Nothing is rounded to the coarser unit, so the order of the layouts
+    does not matter. Paths and magnified instances become polygons on that
+    grid, so they can differ from a copy that was flattened at the coarser
+    unit.
   - Layers referenced by name only (no layer/datatype number) cannot be
     matched between layouts and are skipped (reported with ``-d``).
   - ``-H`` switches KLayout to deep (hierarchical) mode, which is much
@@ -152,19 +155,19 @@ def collect_layers(layout: pya.Layout, path: str,
     return pairs
 
 
-def exact_unit(dbu: float, path: str) -> Fraction:
-    """The database unit as the fraction that its float stands for."""
-    unit = Fraction(dbu).limit_denominator(10 ** 7)
-    if not unit or abs(unit / Fraction(dbu) - 1) > 1e-9:
-        die(f"Database unit {dbu} um of {path} is not supported!")
-    return unit
-
-
-def common_unit(unit_a: Fraction, unit_b: Fraction) -> Fraction:
-    """The largest unit that both units are whole multiples of."""
-    return Fraction(math.gcd(unit_a.numerator * unit_b.denominator,
-                             unit_b.numerator * unit_a.denominator),
-                    unit_a.denominator * unit_b.denominator)
+def common_grid(dbu_a: float, dbu_b: float) -> tuple[float, int, int]:
+    """The largest unit that both database units are whole multiples of, and these multiples."""
+    if dbu_a == dbu_b:
+        return dbu_a, 1, 1
+    # a unit is the nearest fraction, since a tool may write 0.001 with the
+    # few digits of a 32-bit float
+    a, b = (Fraction(dbu).limit_denominator(10 ** 6) for dbu in (dbu_a, dbu_b))
+    unit = Fraction(math.gcd(a.numerator * b.denominator,
+                             b.numerator * a.denominator),
+                    a.denominator * b.denominator)
+    if not a or not b or unit < Fraction(1, 10 ** 6):
+        die(f"The database units {dbu_a:g} um and {dbu_b:g} um have no common grid!")
+    return float(unit), int(a / unit), int(b / unit)
 
 
 def check_range(cell, scale: int, path: str) -> None:
@@ -197,19 +200,15 @@ def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
     # All geometry is handled in whole database units. With different units,
     # both layouts are scaled to a common one, since scaling to the coarser
     # unit would round small differences away.
-    unit_a = exact_unit(layout_a.dbu, file_a)
-    unit_b = exact_unit(layout_b.dbu, file_b)
-    unit = common_unit(unit_a, unit_b)
-    scale_a, scale_b = int(unit_a / unit), int(unit_b / unit)
-    if unit_a != unit_b:
-        print(f"[WARNING] Database units differ ({float(unit_a):g} um vs. "
-              f"{float(unit_b):g} um), comparing on a grid of "
-              f"{float(unit):g} um!")
+    unit, scale_a, scale_b = common_grid(layout_a.dbu, layout_b.dbu)
+    if scale_a != scale_b:
+        print(f"[WARNING] Database units differ ({layout_a.dbu:g} um vs. "
+              f"{layout_b.dbu:g} um), comparing on a grid of {unit:g} um!")
         check_range(cell_a, scale_a, file_a)
         check_range(cell_b, scale_b, file_b)
 
     out_layout = pya.Layout()
-    out_layout.dbu = float(unit)
+    out_layout.dbu = unit
     out_cell = out_layout.create_cell(f"XOR_{cell_a.name}")
 
     # Deep mode keeps the hierarchy during the boolean operations, which is

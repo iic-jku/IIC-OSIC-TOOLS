@@ -100,6 +100,7 @@ for mode in "" -H; do
     done
 done
 expect xor_units_odd 2 sak-gds-xor.py u1.gds u_odd.gds
+grep -q 'have no common grid' xor_units_odd.log || fail "sak-gds-xor.py does not say that two units have no common grid"
 
 # sak-sch2svg.sh needs a display for xschem. The labels of the schematic have to be in the SVG.
 # shellcheck source=/dev/null
