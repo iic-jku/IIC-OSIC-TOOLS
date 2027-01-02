@@ -242,8 +242,8 @@ class Settings:
     def find_files(self, rest: list[str]) -> None:
         """Set schematic, layout and cell, from -s, -l and -c or looked up for the cell name given as argument."""
         if self.files_given():
-            if any(rest):
-                option_error(ERR_NO_PARAM, f"Give either -s, -l and -c or a cell name, got both (<{''.join(rest)}>)")
+            if rest:
+                option_error(ERR_NO_PARAM, f"Give either -s, -l and -c or a cell name, got both (<{rest[0]}>)")
             for path in (self.schematic, self.layout):
                 if not os.path.isfile(path):
                     error(ERR_FILE_NOT_FOUND, f"File <{path}> not found!")

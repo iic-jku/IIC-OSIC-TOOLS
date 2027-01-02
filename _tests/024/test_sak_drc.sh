@@ -332,7 +332,7 @@ check "guard: letter without its value"    0 bash -c "out=\$('$SAK' -w 2>&1); [ 
 check "guard: letter behind the cell"      3 "$SAK" -m -w "$W" "$D/$CELL.gds" -k
 check "guard: two layouts"                 3 "$SAK" -m -w "$W" "$D/$CELL.gds" "$D/drc_errors.gds"
 check "guard: two layouts behind --"       3 "$SAK" -m -w "$W" -- "$D/$CELL.gds" "$D/drc_errors.gds"
-check "guard: empty second argument"       0 "$SAK" -m -w "$W" "$D/$CELL.gds" ""
+check "guard: empty and blank arguments"   0 "$SAK" -m -w "$W" "" "$D/$CELL.gds" " "
 check "guard: letter behind it is named"   0 bash -c "'$SAK' -m -w '$W' '$D/$CELL.gds' -k 2>&1 | grep -q -F 'Option -k must be placed before the cell name'"
 check "guard: --json names the letter"     0 bash -c "'$SAK' --json -x -m -w '$W' '$D/$CELL.gds' 2> /dev/null | python3 -c 'import json, sys; o = json.load(sys.stdin); sys.exit(not (o[\"status\"] == \"error\" and o[\"exit_code\"] == 3 and \"-x\" in o[\"error\"]))'"
 

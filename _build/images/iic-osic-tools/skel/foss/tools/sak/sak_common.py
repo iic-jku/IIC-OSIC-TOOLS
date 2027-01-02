@@ -310,10 +310,10 @@ def parse_options(args: list[str], options: list[Option]) -> tuple[list[tuple[st
                     break
                 else:
                     option_error(ERR_NO_PARAM, f"Option -{letter} needs a value")
-    cells = [arg for arg in rest if arg]
+    cells = [arg for arg in rest if arg.strip()]
     if len(cells) > 1:
         option_error(ERR_NO_PARAM, f"Only one cell can be given, got {len(cells)} ({', '.join(cells[:3])}{', ...' if len(cells) > 3 else ''})")
-    return found, rest
+    return found, cells
 
 
 class Debug:
