@@ -86,7 +86,7 @@ Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [--extra-rules] [
           (davinci-drc-ihp --maximal runs them)
        --extra-rules: KLayout on ihp-sg13g2 and ihp-sg13cmos5l: Run the extra rules at the level macro too (regular has them)
           They hold basic rules such as the width of an NWell (NW.a), the area of Metal1 (M1.d) and the enclosure of the
-          vias by Metal2 and up (M2.c). The PDK calls them not verified, and they take several times longer on large layouts
+          vias by Metal2 and up (M2.c). The README of ihp-sg13g2 calls them not verified, and they take several times longer on large layouts
        -R, --no-recommended: Leave out the recommended rules, which are advisory (e.g. Pad.fR and Pad.d1R of the IHP PDKs)
           KLayout and DaVinci run them on ihp-sg13g2 and ihp-sg13cmos5l at macro and regular, precheck always leaves them out
           -R changes nothing for the other KLayout decks and the gdscheck level suites (gdscheck -s recommended runs them),
@@ -247,7 +247,7 @@ class Settings:
             print(f"[WARNING] {text}, running KLayout DRC only.")
             self.engines.remove("magic")
         if "klayout" in self.engines and magic_view:
-            if "magic" not in self.engines:
+            if "magic" not in self.engines or self.extra_rules:
                 error(ERR_UNKNOWN_FILE, f"KLayout DRC needs a GDS layout (got <{layout}>)!")
             print("[WARNING] KLayout DRC needs a GDS layout, running Magic DRC only.")
             self.engines.remove("klayout")
@@ -623,7 +623,9 @@ class Drc:
                 "regular": ["--antenna"],
             }[opts.level]
             # --mp > 1 starts one KLayout process per rule table (37 in ihp-sg13g2), each reading the layout and deriving its layers again. That only pays off for large layouts, so it is used above -j 4 only. --density_thr reaches every process as its thread count.
-            processes, threads = (opts.jobs, 1) if opts.jobs > 4 else (1, opts.jobs)
+            # the extra rules next to it take one of them
+            jobs = max(1, opts.jobs - len(self.parts) + 1)
+            processes, threads = (jobs, 1) if opts.jobs > 4 else (1, jobs)
         else:
             flags = {"main": ["--disable_extra_rules", "--no_density"], "density": ["--density_only"], "antenna": ["--antenna_only"]}[part]
             processes, threads = 1, 1
