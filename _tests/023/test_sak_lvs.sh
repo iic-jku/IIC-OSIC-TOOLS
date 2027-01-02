@@ -211,6 +211,67 @@ lvs_coil() { # <tag>
     coil_netlist coil_pair_levels "P N Q R" "X1 P N coil_u\nX2 Q R coil_up2\n.ends\n.subckt coil_up2 P N\nX1 P N coil_up1\n.ends\n.subckt coil_up1 P N\nX1 P N coil_u" coil_u "LA LB"
     coil_case "$1" 0 coil_pair_apart coil_u "two coils with a space between them"
     for c in edge over deep array levels; do coil_error "$1" "coil_pair_$c" coil_u "two coils that touch ($c)" "black boxes touch or overlap"; done
+    # the same from .mag files, where Magic reads a cell below the first level only when it needs it
+    mkdir -p "$W/coil/mag"
+    ( cd "$W/coil/mag" && printf 'crashbackups stop\ngds read %s\nload coil_child\nwriteall force\nquit -noprompt\n' "$D/coil.gds" > write.tcl &&
+        magic -dnull -noconsole -rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" write.tcl ) > "$W/coil/mag/write.log" 2>&1 < /dev/null
+    check "$1: -m -H -B a coil in a child cell, .mag" 0 "$SAK" -m -H -B coil -s "$W/coil/coil_child.spice" -l "$W/coil/mag/coil_child.mag" -c coil_child -w "$W/coil/mag"
+    check "$1: -m -H -B fails two coils that touch, .mag" 0 bash -c "'$SAK' -m -H -B coil_u -s '$W/coil/coil_pair_levels.spice' -l '$W/coil/mag/coil_pair_levels.mag' -c coil_pair_levels -w '$W/coil/mag' 2>&1 | grep -q 'black boxes touch or overlap'"
+    # a coil inside of another black box and one beside it. The strap that joins the leads is on the pin shapes of the inner coil, which are no pins of the outer cell.
+    for c in nest nest_short; do coil_netlist "coil_$c" "P N Q R" "X1 P N coil_out\nX2 Q R coil\n.ends\n.subckt coil_out OA OB\nX1 OA OB coil" coil "LA LB"; done
+    for b in coil_out,coil coil,coil_out; do
+        coil_case "$1" 0 coil_nest "$b" "a coil in another black box ($b)"
+        coil_touch "$1" coil_nest_short "$b" "a strap over the leads of a coil in another black box ($b)"
+    done
+    sed 's/^X1 P N coil_out$/X1 N P coil_out/' "$W/coil/coil_nest.spice" > "$W/coil/coil_nest_swap.spice"
+    check "$1: -m -H -B fails swapped leads of a coil in another black box" 1 "$SAK" -m -H -B coil_out,coil -s "$W/coil/coil_nest_swap.spice" -l "$D/coil.gds" -c coil_nest -w "$W/coil/nest"
+    { sed '/^\.subckt coil /,$d' "$W/coil/coil_nest.spice"; printf '.subckt coil LA LB\nR1 LA LB 1\n.ends\n'; } > "$W/coil/coil_nest_r.spice"
+    check "$1: -m -H -B fails a device in the coil of another black box in the netlist only" 1 "$SAK" -m -H -B coil_out,coil -s "$W/coil/coil_nest_r.spice" -l "$D/coil.gds" -c coil_nest -w "$W/coil/nest"
+    # pins with a number as name, which Magic also takes for the index of a port
+    coil_netlist coil_num "P N" "X1 P N coil_12" coil_12 "1 2"
+    coil_case "$1" 0 coil_num coil_12 "a coil with numbers as pin names"
+    coil_netlist coil_num "P N" "X1 N P coil_12" coil_12 "1 2"
+    coil_case "$1" 1 coil_num coil_12 "fails swapped leads with numbers as pin names"
+    coil_netlist coil_upper "P N Q R" "X1 P N coil\nX2 Q R coil" coil "LA LB"
+    coil_error "$1" coil_upper coil "two cells with the same name in upper and lower case" "in upper and lower case only"
+    # Magic writes the coil coil_via, which holds an array, as an empty subcircuit and a call of it into coil_in, which is no device. coil_in is mirrored.
+    coil_netlist coil_wrap "P N Q R" "X1 N P coil_in\nX2 Q R coil\n.ends\n.subckt coil_in A B\nX1 A B coil_via\n.ends\n.subckt coil_via LA LB" coil "LA LB"
+    coil_case "$1" 0 coil_wrap coil_in,coil_via,coil "a coil with an array in another black box"
+    sed 's/coil_wrap /coil_wrap_touch /' "$W/coil/coil_wrap.spice" > "$W/coil/coil_wrap_touch.spice"
+    coil_touch "$1" coil_wrap_touch coil_in,coil_via,coil "a wire on the black box around a coil with an array"
+    sed -i 's/^X1 A B coil_via$/R1 A B 100/' "$W/coil/coil_wrap.spice"
+    coil_error "$1" coil_wrap coil_in,coil_via,coil "a device in the black box around a coil with an array in the netlist only" "has no device in coil_in, .* R1 in coil_in"
+    sed -i '/^R1 A B 100$/d; /^\.subckt coil_via/,/^\.ends/d' "$W/coil/coil_wrap.spice"
+    coil_case "$1" 0 coil_wrap coil_in,coil "a black box around a coil that -B does not list"
+    # the same with the inverter as the cell COIL_VIA, which is another one than coil_via for Magic
+    cp "$W/coil/mag/$CELL.mag" "$W/coil/mag/COIL_VIA.mag"
+    sed "s/^use $CELL /use COIL_VIA /" "$W/coil/mag/coil_wrap.mag" > "$W/coil/mag/wrap.tmp" && mv -f "$W/coil/mag/wrap.tmp" "$W/coil/mag/coil_wrap.mag"
+    sed "s/$CELL/COIL_VIA/" "$W/coil/coil_wrap.spice" > "$W/coil/mag/coil_wrap.spice"
+    check "$1: -m -H -B a cell with a device that is named like a coil in another black box, but in upper case" 0 "$SAK" -m -H -B coil_in,coil -s "$W/coil/mag/coil_wrap.spice" -l "$W/coil/mag/coil_wrap.mag" -c coil_wrap -w "$W/coil/mag"
+    coil_netlist coil_array "P N" "X1 P N coil_field\n.ends\n.subckt coil_via LA LB" coil_field "C D"
+    coil_case "$1" 0 coil_array coil_field,coil_via "an array of coils in another black box"
+    coil_netlist coil_array "P N" "X1 P N coil_field\n.ends\n.subckt coil_via LA LB\n.ends\n.subckt coil_field C D\nR1 C D 100" none "A B"
+    coil_error "$1" coil_array coil_field,coil_via "a device in the black box around an array of coils in the netlist only" "has no device in coil_field, .* R1 in coil_field"
+    # the cards of a black box without a device in the layout: what calls a coil passes, whatever is or may be a device fails
+    mkdir -p "$W/coil/inc/deep"
+    printf 'R1 OA OB 100\n' > "$W/coil/inc/deep/r.inc"; printf '.include deep/r.inc\n' > "$W/coil/inc/r.inc"; printf '* a call\nX1 OA OB coil\n' > "$W/coil/inc/call.inc"
+    printf '.subckt real A B\nR1 A B 100\n.ends\n.subckt real4 A B C D\nR1 A B 100\n.ends\n' > "$W/coil/inc/real.inc"
+    # Netgen reads a comment behind a call as a part of it, so its last word can be the cell that is called, if that cell has as many pins
+    for c in 'X1 OA OB coil m = 1' 'X1 OA OB coil params: m=1' 'X1 OA OB\n* comment\n+ coil\n+ M = 1' '.include inc/call.inc' '.subckt in A B\nX1 A B coil\n.ends\nX1 OA OB in' 'X1 OA OB coil\n.model d1 d' \
+             'X1 OA OB coil $ real' 'X1 OA OB coil ; real'; do
+        coil_netlist coil_nest "P N Q R" ".include inc/real.inc\nX1 P N coil_out\nX2 Q R coil\n.ends\n.subckt coil_out OA OB\n$c" coil "LA LB"
+        coil_case "$1" 0 coil_nest coil_out,coil "a call of a coil in another black box: $c"
+    done
+    for c in 'r1 OA OB 100' '.include inc/r.inc' ".INCLUDE '$W/coil/inc/r.inc'" '.include inc/none.inc' '.lib inc/r.inc tt' 'X1 OA OB real' 'X1 OA OB\n* coil\n+ real' 'X1 OA OB real $ coil' 'X1 OA OB none' \
+             'X1 OA OB coil $ real4' 'X1 OA OB coil ; real4' 'X1 OA OB\n+ coil ;or\n+ REAL4 m=2' \
+             '.subckt in A B\n.ends\nR1 OA OB 100' '.subckt in A B\nR1 A B 100\n.ends\nX1 OA OB in' 'X1 OA OB stub'; do
+        coil_netlist coil_nest "P N Q R" ".include inc/real.inc\nX1 P N coil_out\nX2 Q R coil\n.ends\n.subckt stub A B\n.ends\n.subckt coil_out OA OB\n$c" coil "LA LB"
+        coil_error "$1" coil_nest coil_out,coil,stub "a device in the netlist only: $c" "the layout has no device in coil_out, but the netlist has 1: "
+    done
+    # a black box that the layout does not have needs no further Magic runs
+    mkdir -p "$W/coil/bin"; printf '#!/bin/bash\necho run >> "%s"\nexec "%s" "$@"\n' "$W/coil/magic_runs" "$(command -v magic)" > "$W/coil/bin/magic"; chmod +x "$W/coil/bin/magic"
+    { cat "$D/$CELL.spice"; printf '.subckt ghost A B\n.ends\n'; } > "$W/coil/ghost.spice"
+    check "$1: -m -H -B with a black box of the netlist only runs Magic once" 0 bash -c ": > '$W/coil/magic_runs'; PATH='$W/coil/bin':\$PATH '$SAK' -m -H -B ghost -s '$W/coil/ghost.spice' -l '$D/$CELL.gds' -c '$CELL' -w '$W/coil/ghost' && [ \$(wc -l < '$W/coil/magic_runs') -eq 1 ]"
     # a device that is missing in the layout is not the inside of a black box
     { sed '/^\.subckt coil /,$d' "$W/coil/coil_ok.spice"; printf '.subckt coil LA LB\nR1 LA LB 1\n.ends\n'; } > "$W/coil/coil_r.spice"
     check "$1: -m -H -B fails a coil with a device in the netlist only" 1 "$SAK" -m -H -B coil -s "$W/coil/coil_r.spice" -l "$D/coil.gds" -c coil_ok -w "$W/coil/r"
@@ -727,6 +788,26 @@ SED_SPICE=([w]='s/w=650000u/w=1.3e+06u/' [l]='0,/l=150000u/s//l=300000u/' [m]='/
 SED_CDL=([w]='s/W=0.65/W=1.3/' [l]='0,/L=0.15/s//L=0.3/' [m]='0,/m=1/s//m=2/' [model]='s/nfet_01v8 /nfet_01v8_lvt /')
 lvs_error_classes "sky130" "w"
 lvs_schematic "sky130" 's/^W=0.65$/W=1.3/'
+
+# -B with cells that have devices Magic does not extract: box_prim holds a capacitor with the property "device primitive", box_lef is a LEF view
+CAP=sky130_fd_pr__cap_vpp_02p4x04p6_m1m2_noshield
+mkdir -p "$W/box"
+cat > "$W/box/write.tcl" <<EOT
+crashbackups stop
+addpath $PDKPATH/libs.ref/sky130_fd_pr/mag
+proc wire {layer x y w pin} {box values \$x \$y [expr \$x+\$w] [expr \$y+\$w]; paint \$layer; label \$pin c \$layer; port make}
+load box_prim; box values 0 0 0 0; getcell $CAP child 0 0 parent 0 0; wire metal2 172 2110 22 A; wire metal2 116 2781 22 B; save box_prim
+load box_lef; wire metal4 0 0 400 A; wire metal4 2000 0 400 B; property LEFview TRUE; save box_lef
+load box_top; box values 0 0 0 0; getcell box_prim child 0 0 parent 0 0; getcell box_lef child 0 0 parent 9000 0
+wire metal2 172 2110 22 P; wire metal2 116 2781 22 N; wire metal4 9000 0 400 Q; wire metal4 11000 0 400 R; save box_top
+quit -noprompt
+EOT
+(cd "$W/box" && magic -dnull -noconsole -rcfile "$PDKPATH/libs.tech/magic/$PDK.magicrc" write.tcl > write.log 2>&1 < /dev/null)
+for c in "0 P N Q R" "1 N P Q R" "1 P N R Q"; do
+    read -r rc p n q r <<< "$c"
+    printf '.subckt box_top P N Q R\nX1 %s %s box_prim\nX2 %s %s box_lef\n.ends\n.subckt box_prim A B\nX1 A B VSUBS %s\n.ends\n.subckt box_lef A B\nR1 A B 100\n.ends\n' "$p" "$n" "$q" "$r" "$CAP" > "$W/box/box_top.spice"
+    check "sky130: -m -H -B a cell with a primitive device and a LEF view, pins $p $n $q $r" "$rc" "$SAK" -m -H -B box_prim,box_lef -s "$W/box/box_top.spice" -l "$W/box/box_top.mag" -c box_top -w "$W/box"
+done
 
 # ============================================================================
 # summary

@@ -115,6 +115,11 @@ ly.write(os.path.join(out, 'ihp-sg13g2', 'antennanp_r90.gds'))
 #   Two coils coil_u above each other, the pins of the upper one wired to Q and R: coil_pair_apart (with a space between them), coil_pair_edge (they touch),
 #   coil_pair_over (a pin of the upper one on the winding of the lower one), coil_pair_deep (the metal behind this pin too), coil_pair_array (as
 #   coil_pair_over, as an array) and coil_pair_levels (as coil_pair_over, the upper one two levels down, in coil_up2 and coil_up1)
+#   coil_nest (the coil inside of coil_out, which has pins of its own, and a second coil beside it, wired to Q and R), coil_nest_short (a strap joins
+#   both leads on the pin shapes of the coil in coil_out), coil_num (the cell coil_12, a coil with the pins 1 and 2) and coil_upper (a second coil beside
+#   the first one, the cell COIL with its pin labels swapped)
+#   coil_wrap (the cell coil_via, a coil that holds an array, inside of coil_in, which has pins of its own and is mirrored, and a coil beside it, wired to Q
+#   and R), coil_wrap_touch (a strip touches a wire of coil_in beside its pin) and coil_array (two by two coils coil_via inside of coil_field)
 TM1, TM1PIN, TM1TXT = (126, 0), (126, 2), (126, 25)
 LW = 4000                                                                           # width of wires and leads
 LX = 10000                                                                          # the leads are at x = -LX and LX
@@ -148,15 +153,27 @@ def coil_cases(pdk):
     label(twice, 'LA', -40000, 50000)
     sub = ly.create_cell('coil_sub')
     sub.insert(kdb.CellInstArray(plain.cell_index(), kdb.Trans()))
+    outer, numbers, upper_case = ly.create_cell('coil_out'), coil('coil_12', '1', '2'), coil('COIL', 'LB', 'LA')
+    outer.insert(kdb.CellInstArray(plain.cell_index(), kdb.Trans()))
+    for pin_name, x in (('OA', -LX), ('OB', LX)):
+        strip(outer, x - LW // 2, -10000, x + LW // 2, 500); label(outer, pin_name, x, -10000)
+    dot, via, wrap, field = ly.create_cell('coil_dot'), coil('coil_via', 'LA', 'LB'), ly.create_cell('coil_in'), ly.create_cell('coil_field')
+    strip(dot, 0, 0, 1000, 1000)
+    via.insert(kdb.CellInstArray(dot.cell_index(), kdb.Trans(-LX, 5000), kdb.Vector(2 * LX, 0), kdb.Vector(0, 2000), 1, 2))
+    wrap.insert(kdb.CellInstArray(via.cell_index(), kdb.Trans()))
+    field.insert(kdb.CellInstArray(via.cell_index(), kdb.Trans(), kdb.Vector(120000, 0), kdb.Vector(0, 130000), 2, 2))
+    for cell, names in ((wrap, 'AB'), (field, 'CD')):
+        for pin_name, x in zip(names, (-LX, LX)):
+            strip(cell, x - LW // 2, -10000, x + LW // 2, 500); label(cell, pin_name, x, -10000)
 
-    def case(name, cell, trans=kdb.Trans(), end=500):
+    def case(name, cell, trans=kdb.Trans(), end=500, start=500):
         top = ly.create_cell(name)
         top.insert(kdb.CellInstArray(inv.cell_index(), kdb.Trans(0, -60000)))
         for layer in ((8, 2), (8, 25)):                                             # the pins of the inverter, in the top cell
             top.shapes(ly.layer(*layer)).insert(inv.shapes(ly.layer(*layer)), kdb.Trans(0, -60000))
         if cell:
             top.insert(kdb.CellInstArray(cell.cell_index(), trans))
-        strip(top, -LX - LW // 2, -20000, -LX + LW // 2, 500); label(top, 'P', -LX, -20000)
+        strip(top, -LX - LW // 2, -20000, -LX + LW // 2, start); label(top, 'P', -LX, -20000)
         strip(top, LX - LW // 2, -20000, LX + LW // 2, end)
         return top
 
@@ -197,6 +214,18 @@ def coil_cases(pdk):
         for pin_name, x1, x2, xp in (('Q', x - LX - 14000, x - LX, x - LX - 12000), ('R', x + LX, x + LX + 14000, x + LX + 12000)):
             strip(top, x1, y + 650, x2, y + 950)
             top.shapes(pin).insert(kdb.Box(xp - 1000, y + 650, xp + 1000, y + 950)); top.shapes(txt).insert(kdb.Text(pin_name, kdb.Trans(xp, y + 800)))
+    for name, cell, second, y in (('coil_nest', outer, plain, -9500), ('coil_nest_short', outer, plain, -9500), ('coil_upper', plain, upper_case, 500),
+                                  ('coil_num', numbers, None, 500), ('coil_wrap', wrap, plain, -9500), ('coil_wrap_touch', wrap, plain, -9500),
+                                  ('coil_array', field, None, -9500)):
+        top = case(name, cell, mirror if cell == wrap else kdb.Trans(), y, y); label(top, 'N', LX, -20000)
+        if second:
+            top.insert(kdb.CellInstArray(second.cell_index(), kdb.Trans(120000, 0)))
+            for pin_name, x in (('Q', 120000 - LX), ('R', 120000 + LX)):
+                strip(top, x - LW // 2, -20000, x + LW // 2, 500); label(top, pin_name, x, -20000)
+        if name == 'coil_nest_short':
+            strip(top, -LX, 600, LX, 900)
+        if name == 'coil_wrap_touch':
+            strip(top, -30000, -5000, -LX, -4700)
     ly.write(os.path.join(out, pdk, 'coil.gds'))
 
 
