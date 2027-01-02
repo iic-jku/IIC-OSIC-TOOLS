@@ -441,6 +441,14 @@ class Pex:
         """Run the extraction tool with its output in the log, with -d also on the terminal."""
         return self.jobs.run_tee(command, self.log) if self.debug.on else self.jobs.run(command, self.log)
 
+    def _write_netlist(self, text: str) -> None:
+        """Write the result, and leave none if that fails."""
+        try:
+            write_text(self.netlist, text)
+        except OSError:
+            remove(self.netlist)
+            raise
+
     def kpex(self) -> None:
         """Extract the PEX netlist with the kpex 2.5D engine."""
         opts = self.set
@@ -536,7 +544,7 @@ class Pex:
         remove(marker)
         write_lines(script, self._magic_script(marker))
         try:
-            self._extract(magic_command(script))
+            status = self._extract(magic_command(script))
         finally:
             if not self.debug.on:
                 remove(script)
@@ -544,12 +552,16 @@ class Pex:
         check_top_cell(marker, self.cell, ERR_GENERAL, "Rename the layout file/cell so they match, then re-run.")
         if not os.path.isfile(self.raw_netlist):
             error(ERR_GENERAL, f"No PEX netlist produced, see <{self.log}>!")
+        # Magic does not notice a full disk and exits with 0. A netlist without ports ends with .end.
+        raw = read_text(self.raw_netlist)
+        if status != 0 or raw.rstrip().rpartition("\n")[2].lower() not in (".ends", ".end"):
+            remove(self.raw_netlist)
+            error(ERR_GENERAL, f"Magic did not finish the PEX netlist (exit code {status}, or no space left for it), see <{self.log}>!")
 
         header = f"{self.header} (cthresh={opts.cthresh} fF"
         if opts.mode == 3:
             header += f", extresist threshold={opts.threshold} mOhm, minres={opts.minres} mOhm, mindelay={opts.mindelay} ps"
-        with open(self.raw_netlist, **TEXT) as fh:
-            text = f"{header})\n{fh.read()}"
+        text = f"{header})\n{raw}"
         # Defensive cleanup: should the rename in Magic not have taken effect, the flattened cell still appears as "<cell>_flat".
         # Only that exact name goes, since other names may contain "_flat" too (e.g. a port "vout_flat").
         text = text.replace(f"{self.cell}_flat", self.name)
@@ -557,13 +569,13 @@ class Pex:
         kept = next((line[len(KEPT_CELLS):] for line in read_text(self.log).split("\n") if line.startswith(KEPT_CELLS)), "")
         if kept:
             text = drop_unused_ports(text, kept.split())
-        write_text(self.netlist, text)
+        self._write_netlist(text)
         remove(self.raw_netlist)
         if opts.subcircuit == 0:
             # The in-Magic option for this (ext2spice subcircuits top off) is overridden while hierarchical output is on, and turning the hierarchy off changes the extracted parasitics.
             # Removing the wrapper afterwards keeps the netlist content identical to a -s 1 run.
             try:
-                write_text(self.netlist, strip_wrapper(text, self.name))
+                self._write_netlist(strip_wrapper(text, self.name))
             except NetlistError:
                 error(ERR_GENERAL, f"-s 0 found the .subckt line of <{self.name}> in <{self.netlist}> but no .ends, the netlist keeps its wrapper.")
 

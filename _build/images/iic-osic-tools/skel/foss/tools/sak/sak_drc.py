@@ -466,6 +466,9 @@ class Drc:
         report = f"{self.magic_dir}/{self.cell}.magic.drc.rpt"
         if not os.path.isfile(report):
             error(ERR_NO_OUTPUT, f"Magic DRC produced no report, see <{self.magic_dir}/{self.cell}.magic.drc.log>!")
+        # the last entry, missing if Magic was killed or the disk is full
+        if not count_text("COUNT: ", report):
+            error(ERR_NO_OUTPUT, f"Magic DRC did not finish its report, see <{self.magic_dir}/{self.cell}.magic.drc.log>!")
         self.reports.append(report)
         if count_text("COUNT: 0", report):
             print("[INFO] Magic DRC is clean!")
@@ -616,8 +619,8 @@ class Drc:
         flags += [f"--mp={processes}", f"--density_thr={threads}"]
         if no_recommended:
             flags.append("--no_recommended")
-        self.jobs.run([sys.executable, f"{self.pdk_path}/libs.tech/klayout/tech/drc/run_drc.py",
-                       f"--path={self.layout}", f"--topcell={self.cell}", f"--run_dir={folder}", *flags], log)
+        self.status[part] = self.jobs.run([sys.executable, f"{self.pdk_path}/libs.tech/klayout/tech/drc/run_drc.py",
+                                           f"--path={self.layout}", f"--topcell={self.cell}", f"--run_dir={folder}", *flags], log)
 
     def evaluate_sky130(self) -> None:
         """Read the report of every sky130 deck."""
@@ -647,7 +650,7 @@ class Drc:
     def _part_failed(self, part: str, folder: str, log: str) -> bool:
         """True if a part of the run gave no valid result.
 
-        run_drc.py exits 1 for violations and for a crash alike, so the log decides. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception".
+        run_drc.py exits 1 for violations and for a crash alike, so the log decides. With another code it was killed itself, which its log does not show. A crashed deck leaves a Python traceback in its log, a crashed table job of --mp > 1 leaves "generated an exception".
         Without IHP-Open-PDK#1411 (fixes #1056) run_drc.py judges the remaining reports alone and passes if they are clean, with it run_drc.py exits 1 and leaves the partial reports unmerged.
         """
         # a DRC run with violations still writes a report
@@ -659,7 +662,7 @@ class Drc:
         if part == "tr1um":
             # the TR-1um deck exits 1 for violations and for an error alike, but prints its verdict only after all rules ran
             return not has_line(text, "^DRC (PASSED|FAILED):") or has_line(text, "^ERROR:")
-        return "Traceback" in text or "generated an exception" in text
+        return self.status[part] not in (0, 1) or "Traceback" in text or "generated an exception" in text
 
     def evaluate_klayout(self) -> None:
         """Read the .lyrdb reports of the KLayout run."""
