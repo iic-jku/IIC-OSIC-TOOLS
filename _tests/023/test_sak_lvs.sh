@@ -668,6 +668,10 @@ SED_CDL=([w]='s/W=0.65/W=1.3/' [l]='0,/L=0.15/s//L=0.3/' [m]='0,/m=1/s//m=2/' [m
 lvs_error_classes "sky130" "w port"
 mutate pins "$CDL" "$W/pins.cdl" 's/\bA\b/Y_tmp/g; s/\bY\b/A/g; s/\bY_tmp\b/Y/g' &&
     check "sky130: -k input and output swapped" 1 "$SAK" -k -s "$W/pins.cdl" -l "$D/$CELL.gds" -c "$CELL" -w "$W/pins"
+# two equal inverters with two labels per signal net, which KLayout pairs crosswise
+check "sky130: -k symmetric circuit"       0 "$SAK" -k -s "$D/invpair.cdl" -l "$D/invpair.gds" -c invpair -w "$W/pair"
+mutate pins "$D/invpair.cdl" "$W/pair_in.cdl" 's/\bA1\b/A_tmp/g; s/\bA2\b/A1/g; s/\bA_tmp\b/A2/g' && echo ".include $W/pair_in.cdl" > "$W/invpair_in.cdl" &&
+    check "sky130: -k its inputs swapped, in an included file" 1 "$SAK" -k -s "$W/invpair_in.cdl" -l "$D/invpair.gds" -c invpair -w "$W/pair_in"
 lvs_schematic "sky130" 's/^W=0.65$/W=1.3/'
 
 # ============================================================================

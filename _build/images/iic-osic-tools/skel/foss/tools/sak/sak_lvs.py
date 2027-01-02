@@ -483,21 +483,31 @@ def accepted_mismatch(msg: str, wrapper: bool, joins: list[list[str]]) -> str:
     return ""
 
 
-def subckt_ports(netlist: str, name: str) -> list[str] | None:
-    """The ports of the subcircuit ``name`` in upper case, None if ``netlist`` does not define it itself."""
-    text = re.sub(r"\r?\n[ \t]*\+", " ", read_text(netlist))
-    m = re.search(rf"^[ \t]*\.subckt[ \t]+{re.escape(name)}(?=\s|$)(.*)", text, flags=re.I | re.M)
-    if not m:
-        return None
-    words = re.split(r"\s\$|;|\sparams:|\S+\s*=", m.group(1), flags=re.I)[0].split()
-    return [word.upper() for word in words if word != "/"]
+def same_circuit(path: str, top: str, exchange: dict[str, str]) -> bool:
+    """True if the cell ``top`` of the netlist in a KLayout report stays the same circuit when its nets are exchanged.
+
+    KLayout can pair the nets of a symmetric circuit in either way. It follows the labels only on nets with one label.
+    """
+    try:
+        import pya
+    except ImportError:
+        import klayout.db as pya
+    lvs = pya.LayoutVsSchematic()
+    lvs.read(path)
+    netlists = lvs.reference, lvs.reference.dup()
+    cells = [next(cell for cell in netlist.each_circuit() if cell.name.lower() == top.lower()) for netlist in netlists]
+    one, two = ({net.name: net for net in cell.each_net()} for cell in cells)
+    comparer = pya.NetlistComparer()
+    for net, other in exchange.items():
+        comparer.same_nets(*cells, one[net], two[other], True)
+    return comparer.compare(*netlists)
 
 
-def compare_ports(path: str, top: str, ports: list[str], wrapper: bool, joins: list[list[str]]) -> tuple[list[str], list[str]] | None:
+def compare_ports(path: str, top: str, wrapper: bool, joins: list[list[str]]) -> tuple[list[str], list[str]] | None:
     """Compare the labels of the layout with the ports of the netlist, by the nets that a KLayout report (the short format the decks write) pairs in the cell ``top``.
 
     Returns the mismatches that neither -J nor -W accepts and the ports whose layout net has no label in the top cell, None if the report does not pair the top cell.
-    The sections of the report are J for the layout, H for the netlist and Z for the pairs, a net is N(<id> I(<name>)) or N(<id> <id> <status>).
+    The sections of the report are J for the layout, H for the netlist and Z for the pairs. A net is N(<id> I(<name>)) or N(<id> <id> <status>), and a port P(<id of its net> I(<name>)).
     """
     name = r"('(?:[^'\\]|\\.)*'|[^\s()]+)"
 
@@ -508,6 +518,7 @@ def compare_ports(path: str, top: str, ports: list[str], wrapper: bool, joins: l
     # the nets that the deck names itself, such as the substrate
     deck_names = set()
     nets: dict[str, dict[str, str]] = {"J": {}, "H": {}}
+    ports: dict[str, str] = {}
     pairs: list[tuple[str, str]] = []
     section, inside, paired = "", False, False
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -523,22 +534,33 @@ def compare_ports(path: str, top: str, ports: list[str], wrapper: bool, joins: l
                 deck_names.add(plain(m.group(1)))
             elif inside and section in nets and (m := re.match(rf"  N\((\d+) I\({name}\)", ln)):
                 nets[section][m.group(1)] = plain(m.group(2))
+            elif inside and section == "H" and (m := re.match(rf"  P\((\d+) I\({name}\)", ln)):
+                ports[plain(m.group(2)).upper()] = m.group(1)
             elif inside and section == "Z" and (m := re.match(r"   N\((\d+) (\d+) ", ln)):
                 pairs.append((m.group(1), m.group(2)))
     if not paired:
         return None
+    of_ports = set(ports.values())
     wrong, unnamed = [], []
+    # net of each labelled port -> net of the port that its label names
+    labelled: dict[str, str] = {}
     for layout_id, netlist_id in pairs:
-        net = nets["H"].get(netlist_id, "").upper()
+        net = nets["H"].get(netlist_id, "")
         # a net without a label has a number, and one with a label in a cell below is <instance>.<label>, which only -W looks at
         labels = [label for label in nets["J"].get(layout_id, "").split(",")
-                  if label and label not in deck_names and not re.match(r"\$I?\d+$" if wrapper else r"\$", label)]
-        if net in ports and not labels:
-            unnamed.append(net)
-        elif net in ports and net not in map(str.upper, labels) or any(label.upper() in ports and label.upper() != net for label in labels):
-            message = f"Port mismatch '{','.join(labels)}' vs. '{net}'"
+                  if label.upper() == net.upper() or label and label not in deck_names and not re.match(r"\$I?\d+$" if wrapper else r"\$", label)]
+        named = {ports[label.upper()] for label in labels if label.upper() in ports}
+        if netlist_id in of_ports and not labels:
+            unnamed.append(net.upper())
+            continue
+        if netlist_id in of_ports and len(named) == 1:
+            labelled[net] = nets["H"].get(*named, "")
+        if named != {netlist_id} and (named or netlist_id in of_ports):
+            message = f"Port mismatch '{','.join(labels)}' vs. '{net.upper()}'"
             if not accepted_mismatch(message, wrapper, joins):
-                wrong.append(message if net in ports else f"Port {','.join(labels)} on the net {net or 'without a name'}")
+                wrong.append(message if netlist_id in of_ports else f"Port {','.join(labels)} on the net {net or 'without a name'}")
+    if wrong and len(wrong) == sum(one != two for one, two in labelled.items()) and same_circuit(path, top, labelled):
+        wrong = []
     return wrong, unnamed
 
 
@@ -968,14 +990,13 @@ class Lvs:
         else:
             # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
             match = count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
-        return match and (self.family not in PORTS_BY_CONNECTION or all([self._same_ports(netlist, report) for report in reports]))
+        return match and (self.family not in PORTS_BY_CONNECTION or all([self._same_ports(report) for report in reports]))
 
-    def _same_ports(self, netlist: str, report: str) -> bool:
+    def _same_ports(self, report: str) -> bool:
         """False if KLayout paired a port of the netlist with a layout net that has another label."""
-        ports = subckt_ports(netlist, self.top)
-        found = None if ports is None else compare_ports(report, self.top, ports, self.set.wrapper, self.set.joins)
+        found = compare_ports(report, self.top, self.set.wrapper, self.set.joins)
         if found is None:
-            print(f"[WARNING] KLayout: the port names were not compared, <{netlist if ports is None else report}> does not show the ports of the top cell.")
+            print(f"[WARNING] KLayout: the port names were not compared, <{report}> does not pair the top cell.")
             return True
         wrong, unnamed = found
         if unnamed:
