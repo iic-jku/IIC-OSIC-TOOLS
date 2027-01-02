@@ -47,7 +47,7 @@ and ``-s``, a macro) and judges each net in three stages:
      each wire cross-section is held against the limit for its width, and the
      worst single cut of each cut array against the limit per cut. The sections
      lie on the lines of the mesh. Where a neck or a corner between two lines can
-     be above --warn of its limit, the mesh gets a line there. Contacts and
+     be above its limit, the mesh gets a line there. Contacts and
      the device layers (diffusion, poly) are not in the solve: the floor and the
      screen check the contacts, and a solved net counts the contacts its screen
      could not clear in a note.
@@ -188,6 +188,7 @@ except ImportError as _exc:
 
 TILE_UM = 20.0  # the report keeps the worst section per conductor, direction and tile of this size
 NECKS_MAX = 2000  # edge pairs per polygon after which the search for wider necks stops
+NECK_RATIO = 0.5  # the estimate of its limit from which a neck gets a line in the mesh, or --warn if that is lower
 SOLVE_DIGITS = 9  # decimals kept of a ratio or drop (mV): the solve leaves noise of about 1e-15 that differs by CPU
 
 
@@ -1152,7 +1153,8 @@ class Mesh:
         self.ext = ext
         self.case = case
         self.max_nodes = max_nodes
-        self.warn = warn
+        self.neck_ratio = min(warn, NECK_RATIO)
+        self.narrow = {}  # node: the lines across its narrow parts and the ranges of their centers
         self.nodes = [n for n in case.net.nodes if ext.conductors[ext.node_cond[n]].get("rs")]
         self.node_set = set(self.nodes)
         if not self.nodes:
@@ -1521,9 +1523,9 @@ class Mesh:
             lost = sorted({inj.what for inj, idx in groups if dead[alias[idx]].any()})
             raise BudgetError(f"net {case.net.name}: no metal path from a source to {', '.join(lost[:5])}")
         on_source = sorted({inj.what for inj, idx in groups if fixed_m[alias[idx]].any()})
-        note = f"{', '.join(on_source[:5])} touch a source, their current does not flow through the metal of the net"
-        if on_source and note not in case.notes:
-            case.notes.append(note)
+        if on_source:
+            self._note(f"{', '.join(on_source[:5])} touch a source, their current does not flow through the metal of "
+                       f"the net")
         free = ~fixed_m & ~dead
         nf = int(free.sum())
         order = -np.ones(m, dtype=np.int64)
@@ -1547,11 +1549,18 @@ class Mesh:
     def solve(self, spans: list = ()) -> list[dict]:
         case = self.case
         solved = self._solve_mesh()
-        extra, slanted_necks = self._necks(solved)
-        if extra:
-            self._set_lines(extra)
-            self._build()
-            solved = self._solve_mesh()
+        necks, extra, slanted_necks = [], {}, []
+        # lines through the necks move current to other necks
+        for _ in range(4):
+            found = self._necks(solved, {neck[1:3] for neck in necks})
+            if not found:
+                break
+            necks = sorted(necks + found, key=lambda neck: -neck[0])
+            kept, extra, slanted_necks = self._neck_mesh(necks, extra, slanted_necks)
+            if kept:
+                solved = self._solve_mesh()
+            if kept < len(necks):
+                break
         groups, src_idx, (_a, _b, am, bm, current), (alias, volt, _inject, inject_m, _fixed), cut_ids, \
             (hs, hcol, hlen, unions), (vpair, vx, vlen, pairs) = solved
         n_h, n_v = len(hs), len(vpair)
@@ -1598,100 +1607,129 @@ class Mesh:
         return {node: max(into[node], out[node]) for node in sorted(into.keys() | out.keys())}, flow
 
     def _flow_under(self, node: int, flow: np.ndarray, rows: slice) -> tuple:
-        """The largest current through a pixel of a node, and a function for the sum below each of some lines.
+        """The largest current through a pixel of a node, and a function for the sum over the pixels below each of some
+        lines.
 
         ``flow`` is the current through each piece, ``rows`` the slices of the node.
         """
         s_ = {k: self.s[k][rows] for k in ("row", "c0", "c1", "first")}
-        ci = self.ext.node_cond[node]
         cols = s_["c1"] - s_["c0"]
         at = np.arange(cols.sum()) + s_["first"][0]
         pixel = np.repeat(s_["row"], cols) * 2 ** 32 + at - np.repeat(s_["first"] - s_["c0"], cols)
         pixels, of = np.unique(pixel, return_inverse=True)
         flows = np.append(np.bincount(of, flow[at]), 0)  # the last one for a point beside the metal
-        grid = [(lines.first, np.array(lines.at[lines.first:lines.last])) for lines in self.lines[ci]]
+        grid = [(own.first, np.array(own.at[own.first:own.last])) for own in self.lines[self.ext.node_cond[node]]]
 
-        def under(lines: np.ndarray, length: np.ndarray) -> np.ndarray:
-            # points at most a quarter of a pixel apart
-            count = np.maximum(4, np.ceil(4 * length / self.pix[ci])).astype(np.int64)
-            line = np.repeat(np.arange(len(lines)), count)
-            part = ((np.arange(len(line)) - np.repeat(np.cumsum(count) - count, count) + 0.5) / count[line])[:, None]
-            points = lines[line, :2] * (1 - part) + lines[line, 2:] * part
+        def under(lines: np.ndarray) -> np.ndarray:
+            # cut each line where it meets the grid, so that no pixel is left out however short its part is
+            line, part = [np.arange(len(lines))], [np.zeros(len(lines))]
+            for k, (_first, own) in enumerate(grid):
+                a, b = lines[:, k], lines[:, k + 2]
+                start = np.searchsorted(own, np.minimum(a, b), "right")
+                count = np.maximum(np.searchsorted(own, np.maximum(a, b), "left") - start, 0)
+                line.append(np.repeat(line[0], count))
+                met = own[np.arange(count.sum()) + np.repeat(start - np.cumsum(count) + count, count)]
+                part.append((met - a[line[-1]]) / (b - a)[line[-1]])
+            line, part = np.concatenate(line), np.concatenate(part)
+            order = np.lexsort((part, line))
+            line, part = line[order], part[order]
+            end = np.append(part[1:], 1)
+            end[np.append(line[1:] != line[:-1], True)] = 1
+            points = lines[line, :2] + ((part + end) / 2)[:, None] * (lines[line, 2:] - lines[line, :2])
             x, y = (first + np.searchsorted(own, v, "right") - 1 for (first, own), v in zip(grid, points.T))
             key = y * 2 ** 32 + x
-            new = np.ones(len(key), dtype=bool)
-            new[1:] = (key[1:] != key[:-1]) | (line[1:] != line[:-1])
-            k = np.minimum(np.searchsorted(pixels, key[new]), len(pixels) - 1)
-            k[pixels[k] != key[new]] = len(pixels)
-            return np.bincount(line[new], weights=flows[k], minlength=len(lines))
+            k = np.minimum(np.searchsorted(pixels, key), len(pixels) - 1)
+            k[pixels[k] != key] = len(pixels)
+            return np.bincount(line, weights=flows[k], minlength=len(lines))
 
         return flows.max(), under
 
-    def _necks(self, solved: tuple) -> tuple:
-        """The lines that the mesh needs at the necks that can be above --warn of their limit and that no line crosses,
-        by (conductor, 0 for x or 1 for y), and the necks across which no such line runs as (node, line)."""
+    def _narrow_parts(self, node: int, ma: float, most: float) -> tuple:
+        """The lines across the parts of a node that can be too narrow for its current, and the ranges of their centers.
+
+        ``ma`` bounds the current in a section of the node, ``most`` the current through a pixel of the first mesh.
+        """
+        if node in self.narrow:
+            return self.narrow[node]
+        ext, cond = self.ext, self.ext.conductors[self.ext.node_cond[node]]
+        p = self.pix[ext.node_cond[node]]
+        need = self.neck_ratio * cond["limit"]["ma_per_um"] * ext.dbu
+        reach = int(math.ceil(ma / need))
+        region, far, pairs = pya.Region(ext.node_poly[node]), 0, pya.EdgePairs()
+        # A narrow part longer than a pixel has a line across it, but between slanted edges it can be short.
+        longest = None if region.non_rectilinear().count() else p + 1
+        # width_check gets slow with the distance, so widen it only while the pixels below a line, at most 1.5 per
+        # pixel of its length and 3 more, can hold the current that it takes
+        while far < reach and (1.5 * far / p + 3) * most >= need * far:
+            if pairs.count() > NECKS_MAX:
+                self._note(f"necks of {cond['name']} wider than {far * ext.dbu:.1f} um are checked only on the lines "
+                           f"of the mesh, since the net has too many edges")
+                break
+            far = min(max(2 * far, 2 * p), reach)
+            pairs = region.width_check(far, max_projection=longest)
+        lines, at = shortest_lines(pairs)
+        lines, first = np.unique(lines.round(1), axis=0, return_index=True)
+        self.narrow[node] = lines, at[first]
+        return self.narrow[node]
+
+    def _necks(self, solved: tuple, known: set) -> list:
+        """The necks that can be above their limit and that no line of the mesh crosses, without the ``known`` ones, as
+        (estimate of the ratio, node, line across it, range of its center)."""
         ext = self.ext
         through, flow = self._flow(solved)
         of_slice = self.s["node"]
         starts = [0, *(np.nonzero(np.diff(of_slice))[0] + 1).tolist(), len(of_slice)]
         rows = {int(of_slice[i]): slice(i, j) for i, j in zip(starts, starts[1:])}
-        found, narrowest = [], {}
+        found = []
         for node, ma in through.items():
-            cond = ext.conductors[ext.node_cond[node]]
-            limit = cond.get("limit")
-            if not limit or ma < self.warn * (limit.get("flat_ma") or 0.0):
+            limit = ext.conductors[ext.node_cond[node]].get("limit")
+            if not limit or ma < self.neck_ratio * (limit.get("flat_ma") or 0.0):
                 continue
-            p = self.pix[ext.node_cond[node]]
-            need = self.warn * limit["ma_per_um"] * ext.dbu
-            reach = int(math.ceil(ma / need))
             most, under = self._flow_under(node, flow, rows[node])
-            region, far, pairs = pya.Region(ext.node_poly[node]), 0, pya.EdgePairs()
-            # A narrow part longer than a pixel has a line across it, but between slanted edges it can be short.
-            longest = None if region.non_rectilinear().count() else p + 1
-            # width_check gets slow with the distance, so widen it only while the pixels below a line, at most 1.5 per
-            # pixel of its length and 3 more, can hold the current that it takes
-            while far < reach and (1.5 * far / p + 3) * most >= need * far:
-                if pairs.count() > NECKS_MAX:
-                    narrowest[cond["name"]] = min(far, narrowest.get(cond["name"], far))
-                    break
-                far = min(max(2 * far, 2 * p), reach)
-                pairs = region.width_check(far, max_projection=longest)
-            if pairs.is_empty():
-                continue
-            lines, at = shortest_lines(pairs)
-            lines, first = np.unique(lines.round(1), axis=0, return_index=True)
-            at = at[first]
+            lines, at = self._narrow_parts(node, ma, most)
             dx, dy = np.abs(lines[:, 2] - lines[:, 0]), np.abs(lines[:, 3] - lines[:, 1])
             length = np.hypot(dx, dy)
-            # a pixel line from edge to edge needs half of the slant on both sides
+            # a line of the mesh from edge to edge needs half of the slant on both sides
             crossed = np.zeros(len(lines), dtype=bool)
-            for k, slant in (0, dx), (1, dy):
-                straight = (dy if k == 0 else dx) > 1
-                crossed |= straight & (np.ceil((at[:, k] + slant / 2) / p) * p <= at[:, k + 2] - slant / 2)
+            for k, (slant, along) in enumerate(((dx, dy), (dy, dx))):
+                grid = self.lines[ext.node_cond[node]][k]
+                own = np.array(grid.at[grid.first:grid.last])
+                following = own[np.minimum(np.searchsorted(own, at[:, k] + slant / 2), len(own) - 1)]
+                crossed |= (along > 1) & (following >= at[:, k] + slant / 2) & (following <= at[:, k + 2] - slant / 2)
             use = (length >= 1) & ~crossed
-            lines, at, length = lines[use], at[use], length[use]
-            ratio = np.minimum(under(lines, length), ma) / wire_limit(limit, length * ext.dbu)
-            found += [(ratio[i], node, tuple(lines[i]), tuple(at[i])) for i in np.nonzero(ratio >= self.warn)[0]]
-        for name, far in narrowest.items():
-            self.case.notes.append(f"necks of {name} wider than {far * ext.dbu:.1f} um are checked only on the lines "
-                                   f"of the mesh, since the net has too many edges")
-        found.sort(key=lambda entry: -entry[0])
-        kept = len(found)
+            lines, at = lines[use], at[use]
+            ratio = np.minimum(under(lines), ma) / wire_limit(limit, length[use] * ext.dbu)
+            found += [(ratio[i], node, tuple(lines[i]), tuple(at[i])) for i in np.nonzero(ratio >= self.neck_ratio)[0]]
+        return [neck for neck in found if neck[1:3] not in known]
+
+    def _neck_mesh(self, necks: list, extra: dict, slanted: list) -> tuple:
+        """Build the mesh with lines through the necks, the worst ones if not all fit into --max-nodes.
+
+        Returns how many of them have lines, and the lines and the slanted necks of the mesh. ``extra`` and ``slanted``
+        are those it has now, and keeps if no neck fits.
+        """
+        kept = len(necks)
         while kept:
-            extra, slanted = self._neck_lines(found[:kept])
-            self._set_lines(extra)
+            lines, across = self._neck_lines(necks[:kept])
+            self._set_lines(lines)
             if self._count() <= self.max_nodes:
+                self._build()
+                extra, slanted = lines, across
                 break
             kept //= 2
-        if kept < len(found):
-            _ratio, _node, (x1, y1, x2, y2), _at = found[kept]
-            self.case.notes.append(f"{len(found) - kept} of {len(found)} places that can be a neck are checked only on "
-                                   f"the lines of the mesh, since more lines need more than {self.max_nodes} nodes, "
-                                   f"first the one at {at_um(ext, pya.Point(round((x1 + x2) / 2), round((y1 + y2) / 2)))}")
-        if kept:
-            return extra, slanted
-        self._set_lines({})
-        return {}, []
+        else:
+            self._set_lines(extra)
+        if kept < len(necks):
+            _ratio, _node, (x1, y1, x2, y2), _at = necks[kept]
+            self._note(f"{len(necks) - kept} of {len(necks)} places that can be a neck are checked only on the lines "
+                       f"of the mesh, since more lines need more than {self.max_nodes} nodes, first the one at "
+                       f"{at_um(self.ext, pya.Point(round((x1 + x2) / 2), round((y1 + y2) / 2)))}")
+        return kept, extra, slanted
+
+    def _note(self, text: str) -> None:
+        """A note on the net, once."""
+        if text not in self.case.notes:
+            self.case.notes.append(text)
 
     def _neck_lines(self, necks: list) -> tuple:
         """The lines across some necks, as few as possible. A slanted neck gets the four sides of its box."""
@@ -1717,7 +1755,8 @@ class Mesh:
         return extra, slanted
 
     def _neck_rows(self, necks: list, current, hs, hcol, vpair, vx, pairs) -> list:
-        """The section of each slanted neck: what flows into its box over the two sides on one side of the neck."""
+        """The section of each slanted neck: what flows into its box over the two sides on one side of the neck, or out
+        over the other two. Both are the same without a source or load in the box, with one the larger one counts."""
         if not necks:
             return []
         s_, ext = self.s, self.ext
@@ -1743,10 +1782,12 @@ class Mesh:
         rows = []
         for node, (x1, y1, x2, y2), (left, bottom, right, top) in necks:
             # the left side with the bottom if the neck falls to the right, else with the top
-            inflow = to_right(node, left, bottom, top) + \
-                (upwards(node, bottom, left, right) if (x2 - x1) * (y2 - y1) < 0 else -upwards(node, top, left, right))
-            if round(abs(inflow), SOLVE_DIGITS):
-                rows.append(self._section_row(ext.node_cond[node], abs(inflow), math.hypot(x2 - x1, y2 - y1), False,
+            sides = (bottom, top) if (x2 - x1) * (y2 - y1) < 0 else (top, bottom)
+            way = 1 if sides[0] == bottom else -1
+            through = max(abs(to_right(node, x, bottom, top) + way * upwards(node, y, left, right))
+                          for x, y in zip((left, right), sides))
+            if round(through, SOLVE_DIGITS):
+                rows.append(self._section_row(ext.node_cond[node], through, math.hypot(x2 - x1, y2 - y1), False,
                                               pya.Box(left, bottom, right, top)) | {"dir": 2})
         return rows
 

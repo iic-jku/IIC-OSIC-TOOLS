@@ -731,9 +731,12 @@ def main():
     chk.expect(any("1 of 1 places" in n and "(20.22, 5.03)" in n for n in notes), f"neck, 1702 nodes: notes {notes}")
     check_case("neck_y", plates((0, 0, 40, 10.1), (19.83, 10.1, 20.23, 10.34), (0, 10.34, 40, 20), load=(39, 15)),
                ONE_LOAD % "1.0", 1, "fail", "solve", 1.25)
-    # two necks of 0.4 um in the same row of pixels: each carries about half of the 1.4 mA
+    # a neck with ends that reach 40 and 30 nm into two more rows of pixels: 1.07 um (2.14 mA)
+    check_case("neck_ends", plates(left, (20.1, 4.96, 20.34, 6.03), right), ONE_LOAD % "2.6", 1, "fail", "solve",
+               2.6 / 2.14)
+    # two necks of 0.4 um in the same row of pixels: each carries half of the 1.4 mA, in the mesh up to 6 % more
     check_case("neck_two", plates(left, (20.1, 4.3, 20.34, 4.7), (20.1, 4.91, 20.34, 5.31), right), ONE_LOAD % "1.4", 0,
-               "pass", "solve", 0.9, tol=0.04)
+               "pass", "solve", 0.7 / 0.8, tol=0.06)
     # there and back through the same pixels: both necks of 0.2 um (flat 0.6 mA) carry the whole 0.9 mA
     check_case("neck_back", plates((0, 0, 20.1, 5.1), (20.1, 4.9, 20.34, 5.1), (20.34, 0, 30, 15),
                                    (20.1, 5.31, 20.34, 5.51), (0, 5.31, 20.1, 15), load=(1, 10)), ONE_LOAD % "0.9", 1,
@@ -747,6 +750,9 @@ def main():
     # two plates that overlap in a corner of 0.4 x 0.4 um: 0.566 um across (1.131 mA)
     check_case("neck_corner", plates((0, 0, 20.1, 10.1), (19.7, 9.7, 40, 20), load=(39, 15)), ONE_LOAD % "1.5", 1, "fail",
                "solve", 1.5 / (0.8 * 2 ** 0.5))
+    # the same with the source in the corner
+    check_case("neck_corner_source", plates((0, 0, 20.1, 10.1), (19.7, 9.7, 40, 20), source=(19.8, 9.8), load=(39, 15)),
+               ONE_LOAD % "1.5", 1, "fail", "solve", 1.5 / (0.8 * 2 ** 0.5))
     # a neck to a dead end carries nothing: 1 mA through the 10 um beside it
     check_case("neck_dead", plates((0, 0, 40, 10), (20.1, 10, 20.4, 10.24), (18, 10.24, 22, 12)), ONE_LOAD % "1.0", 0,
                "pass", "solve", 0.05, tol=0.05)
