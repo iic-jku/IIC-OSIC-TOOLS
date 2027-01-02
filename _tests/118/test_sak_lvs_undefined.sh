@@ -92,8 +92,10 @@ lvs 1 "$TMP/nested.cdl" "$GDS" $CELL "$UNDEFINED My_Bias"
 # defined in another file or behind the call, or called by a cell that the inverter does not use
 printf '.subckt my_bias A Y\n.ends\n' > "$TMP/my_bias.inc"
 printf '.subckt my_dac A Y\n.ends\n' > "$TMP/my_dac.inc"
-netlist "$CDL" defined "Xbias A Y MY_BIAS
-Xdac A Y my_dac
+# also on an indented continuation line and in front of a value in brackets
+netlist "$CDL" defined "Xbias A Y
+  + MY_BIAS
+Xdac A Y my_dac l = (1u + 2*(1u + 1u))
 Xlogo my_logo" ".include '$TMP/my_bias.inc'" ".inc my_dac.inc" ".subckt my_logo" ".ends" ".subckt other A" "Xbias A nothing" ".ends"
 lvs 0 "$TMP/defined.cdl" "$GDS" $CELL ""
 
