@@ -1311,7 +1311,10 @@ class Mesh:
         hs, hcol, hlen = list(hs[keep]), list(hcol[keep]), list(hlen[keep])
         ha = list(s_["first"][hs] + np.array(hcol, dtype=np.int64) - s_["c0"][hs]) if hs else []
         hb = [x + 1 for x in ha]
-        hid = {(int(s), int(c)): i for i, (s, c) in enumerate(zip(hs, hcol))}
+        # the links of a slice across a line, each with the part of the line it takes in y where it is not all of it
+        hid = defaultdict(list)
+        for i, (s, c) in enumerate(zip(hs, hcol)):
+            hid[(int(s), int(c))].append((i, -math.inf, math.inf))
 
         va, vb, vg, vpair, vx, vlen = [], [], [], [], [], []
         pairs = []  # (slice below, slice above, overlap from, overlap to, boundary y)
@@ -1352,7 +1355,8 @@ class Mesh:
                     if ex2 - ex1 <= 1 and at_x[in_x.floor(round(ex1))] == round(ex1):
                         # on a pixel line: a link across it, which is also a section of that line
                         col = in_x.floor(round(ex1)) - 1
-                        hid[(int(sa), col)] = hid[(int(sb), col)] = len(ha)
+                        for s in (sa, sb):
+                            hid[(int(s), col)].append((len(ha), ylo, yhi))
                         ha.append(self.piece(sa, col))
                         hb.append(self.piece(sb, col + 1))
                         hs.append(sa)
@@ -1392,11 +1396,13 @@ class Mesh:
                     vlen.append(length)
             if not same_pixel:
                 pairs.append((sa, sb, o1, o2, y))
-            # a vertical cut line that passes from one slice into the other keeps one section
+            # a vertical cut line that passes from one slice into the other keeps one section, but along the edge of a
+            # plate only where the metal on its other side passes too: necks side by side are sections of their own
             for col in range(in_x.floor(o1) - 1, in_x.ceil(o2) + 1):
                 xbound = self.at_x[col + 1]
-                if o1 <= xbound <= o2 and (sa, col) in hid and (sb, col) in hid:
-                    unions.append((hid[(sa, col)], hid[(sb, col)]))
+                if o1 <= xbound <= o2:
+                    unions.extend((a, b) for a, _low, high in hid.get((sa, col), ()) if high >= y
+                                  for b, low, _high in hid.get((sb, col), ()) if low <= y)
 
         def sweep(below, above, y, same_pixel):
             below = sorted(below, key=lambda s: s_["xt1"][s])
@@ -1552,15 +1558,15 @@ class Mesh:
         necks, extra, slanted_necks = [], {}, []
         # lines through the necks move current to other necks
         for _ in range(4):
-            found = self._necks(solved, {neck[1:3] for neck in necks})
+            found = sorted(self._necks(solved, {neck[1:3] for neck in necks}), key=lambda neck: -neck[0])
             if not found:
                 break
-            necks = sorted(necks + found, key=lambda neck: -neck[0])
-            kept, extra, slanted_necks = self._neck_mesh(necks, extra, slanted_necks)
+            kept, extra, slanted_necks = self._neck_mesh(necks, found, extra, slanted_necks)
             if kept:
                 solved = self._solve_mesh()
-            if kept < len(necks):
+            if kept < len(found):
                 break
+            necks += found
         groups, src_idx, (_a, _b, am, bm, current), (alias, volt, _inject, inject_m, _fixed), cut_ids, \
             (hs, hcol, hlen, unions), (vpair, vx, vlen, pairs) = solved
         n_h, n_v = len(hs), len(vpair)
@@ -1702,15 +1708,16 @@ class Mesh:
             found += [(ratio[i], node, tuple(lines[i]), tuple(at[i])) for i in np.nonzero(ratio >= self.neck_ratio)[0]]
         return [neck for neck in found if neck[1:3] not in known]
 
-    def _neck_mesh(self, necks: list, extra: dict, slanted: list) -> tuple:
-        """Build the mesh with lines through the necks, the worst ones if not all fit into --max-nodes.
+    def _neck_mesh(self, necks: list, found: list, extra: dict, slanted: list) -> tuple:
+        """Build the mesh with lines through the necks it has and the ``found`` ones, the first of these if not all fit
+        into --max-nodes.
 
-        Returns how many of them have lines, and the lines and the slanted necks of the mesh. ``extra`` and ``slanted``
-        are those it has now, and keeps if no neck fits.
+        Returns how many of the ``found`` ones have lines, and the lines and the slanted necks of the mesh. ``extra``
+        and ``slanted`` are those it has now, and keeps if none fits.
         """
-        kept = len(necks)
+        kept = len(found)
         while kept:
-            lines, across = self._neck_lines(necks[:kept])
+            lines, across = self._neck_lines(necks + found[:kept])
             self._set_lines(lines)
             if self._count() <= self.max_nodes:
                 self._build()
@@ -1719,11 +1726,11 @@ class Mesh:
             kept //= 2
         else:
             self._set_lines(extra)
-        if kept < len(necks):
-            _ratio, _node, (x1, y1, x2, y2), _at = necks[kept]
-            self._note(f"{len(necks) - kept} of {len(necks)} places that can be a neck are checked only on the lines "
-                       f"of the mesh, since more lines need more than {self.max_nodes} nodes, first the one at "
-                       f"{at_um(self.ext, pya.Point(round((x1 + x2) / 2), round((y1 + y2) / 2)))}")
+        if kept < len(found):
+            _ratio, _node, (x1, y1, x2, y2), _at = found[kept]
+            self._note(f"{len(found) - kept} of {len(necks) + len(found)} places that can be a neck are checked only "
+                       f"on the lines of the mesh, since more lines need more than {self.max_nodes} nodes, first the "
+                       f"one at {at_um(self.ext, pya.Point(round((x1 + x2) / 2), round((y1 + y2) / 2)))}")
         return kept, extra, slanted
 
     def _note(self, text: str) -> None:

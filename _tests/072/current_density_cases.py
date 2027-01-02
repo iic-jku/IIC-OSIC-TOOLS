@@ -737,6 +737,10 @@ def main():
     # two necks of 0.4 um in the same row of pixels: each carries half of the 1.4 mA, in the mesh up to 6 % more
     check_case("neck_two", plates(left, (20.1, 4.3, 20.34, 4.7), (20.1, 4.91, 20.34, 5.31), right), ONE_LOAD % "1.4", 0,
                "pass", "solve", 0.7 / 0.8, tol=0.06)
+    # two necks of 0.2 um (flat 0.6 mA) that end on the pixel line along the right plate: each is a section of its own
+    # with half of the 1 mA, not both together one of 0.4 um (0.8 mA)
+    check_case("neck_side", plates((0, 0, 20.26, 10), (20.26, 4.4, 20.5, 4.6), (20.26, 5.4, 20.5, 5.6),
+                                   (20.5, 0, 40, 10)), ONE_LOAD % "1.0", 0, "pass", "solve", 0.5 / 0.6)
     # there and back through the same pixels: both necks of 0.2 um (flat 0.6 mA) carry the whole 0.9 mA
     check_case("neck_back", plates((0, 0, 20.1, 5.1), (20.1, 4.9, 20.34, 5.1), (20.34, 0, 30, 15),
                                    (20.1, 5.31, 20.34, 5.51), (0, 5.31, 20.1, 15), load=(1, 10)), ONE_LOAD % "0.9", 1,
