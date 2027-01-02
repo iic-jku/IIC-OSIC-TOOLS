@@ -25,6 +25,8 @@
 # emitter length given as el (as xschem does) and as le. VACASK rejected el.
 # Symbols that xschem netlists are an antenna diode in breakdown, a MOS with
 # body=GND and lvsres, whose values or names the converters lost.
+# The cell libraries of both PDKs have to load with the settings of the image,
+# which named only those of ihp-sg13g2.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -130,6 +132,29 @@ EOF
         grep -A3 -E "error|not found|redefinition" menu.log | head -6
         FAILED=1
     fi
+
+    # The standard and IO cell libraries load with the settings of the image
+    # (/headless/.vacaskrc.toml), so without the file of the PDK.
+    for library in stdcell io; do
+        cat > cells.sim << EOF
+${pdk#ihp-}_$library.inc
+
+include "$COMMON"
+include "${pdk#ihp-}_$library.inc"
+
+model v vsource
+v1 (a 0) v dc=1
+
+control
+  analysis op1 op
+endc
+EOF
+        if ! HOME=/headless vacask --no-output cells.sim > cells.log 2>&1; then
+            echo "[ERROR] $pdk: ${pdk#ihp-}_$library.inc does not load in VACASK with the settings of the image:"
+            grep -A3 -E "error|not found|redefinition" cells.log | head -6
+            FAILED=1
+        fi
+    done
 
     # 3. The n-type MOS capacitor has the same capacitance in VACASK and ngspice.
     cat > moscap.spice << EOF

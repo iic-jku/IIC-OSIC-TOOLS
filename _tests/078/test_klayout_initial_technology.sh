@@ -6,6 +6,8 @@
 # Test that a new layout in the KLayout GUI gets the technology of the active
 # PDK, so that the PDK's PCell libraries appear in the Instance dialog. The
 # image's klayoutrc names sg13g2, which no other PDK registers.
+# The klayoutrc also sets the keys F9 to F12 for the DRC and LVS menu entries of
+# both IHP PDKs, which have a menu of their own each.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -54,11 +56,19 @@ for entry in sky130A:sky130A gf180mcuD:gf180mcu ihp-sg13g2:sg13g2 ihp-sg13cmos5l
         # keeps the crash message in $LOG, from this subshell.
         KLAYOUT_HOME=$home OUT=$out timeout -s KILL 90 klayout -e -rm "$DIR/new_layout_technology.py" || true
     ) >> "$LOG" 2>&1
-    got=$(cat "$out" 2> /dev/null)
+    got=$(sed -n 1p "$out" 2> /dev/null)
     if [ "$got" = "$want" ]; then
         echo "[INFO] $pdk: new layout has technology <$got>." >> "$LOG"
     else
         echo "[ERROR] $pdk: new layout has technology <$got>, expected <$want>." >> "$LOG"
+        ERROR=1
+    fi
+    [[ $pdk = ihp-* ]] || continue
+    keys=$(sed -n 2p "$out" 2> /dev/null)
+    if [ "$keys" = "F9 F10 F11 F12" ]; then
+        echo "[INFO] $pdk: DRC, DRC options, LVS and LVS options have the keys <$keys>." >> "$LOG"
+    else
+        echo "[ERROR] $pdk: DRC, DRC options, LVS and LVS options have the keys <$keys>, expected <F9 F10 F11 F12>." >> "$LOG"
         ERROR=1
     fi
 done

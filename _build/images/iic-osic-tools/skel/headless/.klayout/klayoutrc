@@ -94,5 +94,9 @@ sg13g2_menu.macro_in_menu_sg13g2_drc:F9;
 sg13g2_menu.macro_in_menu_sg13g2_drc_options:F10;
 sg13g2_menu.macro_in_menu_sg13g2_lvs:F11;
 sg13g2_menu.macro_in_menu_sg13g2_lvs_options:F12;
+sg13cmos5l_menu.macro_in_menu_sg13cmos5l_drc:F9;
+sg13cmos5l_menu.macro_in_menu_sg13cmos5l_drc_options:F10;
+sg13cmos5l_menu.macro_in_menu_sg13cmos5l_lvs:F11;
+sg13cmos5l_menu.macro_in_menu_sg13cmos5l_lvs_options:F12;
  </key-bindings>
 </config>

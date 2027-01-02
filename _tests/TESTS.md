@@ -89,7 +89,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 033      | FPGA place-and-route flows (an iCE40, ECP5, GateMate and Gowin blinky through synthesis, place-and-route and bitstream packing) |
 | 034      | KLayout GUI DRC/LVS run directory patch of both IHP PDKs (resolved against the layout file, `%top_cell%` placeholder)           |
 | 035      | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) PEX bench (Magic, kpex 2.5D) with all PDKs  |
-| 036      | VACASK model conversion of both IHP PDKs (corner sections and xschem symbol load, MOSCAP/MoM/svaricap/Schottky/HBT and three xschem symbols against ngspice) |
+| 036      | VACASK model conversion of both IHP PDKs (corner sections, xschem symbol and cell libraries load, MOSCAP/MoM/svaricap/Schottky/HBT and three xschem symbols against ngspice) |
 | 037      | VACASK `absdelay` (OSDI 0.5 compiler and shipped models, compiler found without `$TOOLS/bin` on `PATH`, ideal line delay)       |
 | 038      | KLayout cell libraries of both IHP PDKs (standard cells, IO cells, SRAM and EZ130 8T registered for the Instance dialog)        |
 | 039      | PyOPUS with ngspice (performance evaluator, cost report, threaded PySide6 plotter, GUI import)                                  |
@@ -130,7 +130,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 075      | `vacask` loads the OpenMP build of OpenBLAS and runs a transient with one thread, called from `PATH`, by its own path and with an empty environment, and a harmonic balance with one thread by default and two with `-b 2`, counted from `/proc` during the run |
 | 076      | EZ130 8T standard cells in `ihp-sg13g2` and `ihp-sg13cmos5l`: views present and links intact, each PDK with only the technology LEF of its own metal stack, OpenROAD reads technology LEF, cell LEF and Liberty |
 | 077      | TR-1um: `sak-pdk TR-1um`, an xschem inverter testbench of the PDK symbols netlisted and simulated with ngspice, KLayout DRC and LVS of standard cells, with a failing LVS against a netlist with a wrong device width and a DRC that has to report `M1.W1` for a narrow M1 strip, and `sak-drc.sh` and `sak-lvs.sh` (Magic refused, KLayout with `-k` on a netlist and a schematic, JSON results) |
-| 078      | KLayout initial technology of all PDKs: a new layout in the GUI gets the technology of the active PDK |
+| 078      | KLayout initial technology of all PDKs: a new layout in the GUI gets the technology of the active PDK. The DRC and LVS menu entries of both IHP PDKs have the keys F9 to F12 |
 | 079      | `nwell.6` of the installed `sky130A_mr.drc`: the repair of `install_ciel.sh` is in place, and a real violation is reported in a plain cell and not in the excluded IO cell |
 | 080      | `sak-verilog2sym.py` writes the xschem symbols of a netlist and of RTL, rejects changed symbols and unsupported ports, and the RTL symbol connects every bit to its port in `ngspice` with Icarus Verilog and Verilator |
 | 081      | `sak-check-pex-ports.py` reports the ports that an extraction left unconnected and passes unused pins and ports that are open on purpose |

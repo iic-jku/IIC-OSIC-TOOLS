@@ -109,10 +109,12 @@ done | xargs -P "$JOBS" -L1 sh -c 'cd cases/$0 || exit 1
 
 # --- SAK takes the verdict from the report with -W and -J, which must not accept the empty macro
 for options in "-W" "-J A,B"; do
+    run=sak${options%% *}
     # shellcheck disable=SC2086
-    (cd cases/nangate45 && PDK=nangate45 PDKPATH=$PDKPATH STD_CELL_LIBRARY=$LIB sak-lvs.sh -k $options -s macro.cdl -l macro.gds -c BLOCK) \
-        > sak_macro.log 2>&1 && fail "sak-lvs.sh $options accepts an empty macro, see sak_macro.log"
-    grep -q "RAM has no devices" -r sak_macro.log cases/nangate45 || fail "sak-lvs.sh $options did not run the deck, see sak_macro.log"
+    PDK=nangate45 PDKPATH=$PDKPATH STD_CELL_LIBRARY=$LIB sak-lvs.sh -k $options -w "$WORKDIR/$run" \
+        -s cases/nangate45/macro.cdl -l cases/nangate45/macro.gds -c BLOCK > "$run.log" 2>&1 && fail "sak-lvs.sh $options accepts an empty macro, see $run.log"
+    # Only the KLayout log of this run shows that the deck stopped it, the cases above have the same message.
+    grep -rq --include="*.klayout.lvs.log" "^ERROR : RAM has no devices" "$run" || fail "sak-lvs.sh $options did not run the deck, see $run.log"
 done
 
 # --- SAK with ics55: the same, and the macro as a black box is compared by its pins
