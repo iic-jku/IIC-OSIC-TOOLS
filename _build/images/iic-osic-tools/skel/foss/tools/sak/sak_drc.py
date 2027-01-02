@@ -40,7 +40,7 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, GDS_EXT, IHP, MAG_EXT, NO_MAGIC, Debug, Jobs, JsonResult, Option, Result,
-    cell_of_layout, check_top_cell, count_text, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
+    cell_of_layout, check_cells_defined, check_top_cell, count_text, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
     log_exit_status, magic_command, need_tools, new_dir, option_error, os_errors, parse_options, pdk_environment, pdk_family, read_text,
     remove, remove_matching, result_dir, run_command, tcl_read_gds, write_lines)
 
@@ -369,12 +369,16 @@ class Drc:
             print(f"[INFO] Results are put into <{self.dir}>.")
             if not opts.recommended:
                 print("[INFO] -R leaves out the recommended rules of the KLayout and DaVinci decks.")
+            if opts.engines != {"magic"}:
+                check_cells_defined(self.layout, self.cell, ERR_NO_OUTPUT)
             for engine, start in (("magic", self.start_magic), ("klayout", self.start_klayout),
                                   ("gdscheck", self.start_gdscheck), ("davinci", self.start_davinci)):
                 if engine in opts.engines:
                     start()
             self.jobs.wait()
         finally:
+            # an engine that could not start, or a signal before wait(), leaves the others running
+            self.jobs.stop()
             if temp:
                 remove(temp)
         print("---")

@@ -39,7 +39,7 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, NO_MAGIC, TEXT, Debug, Jobs, JsonResult, Option, Result,
-    check_top_cell, count_text, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
+    check_cells_defined, check_top_cell, count_text, current_dir, decompress, error, files_below, find_view, glob_match, has_line, magic_command, need_tools, new_dir,
     option_error, os_errors, parse_options, pdk_environment, pdk_family, finish_check, read_text, remove, remove_matching,
     result_dir, run_command, tcl_flatten, tcl_read_gds, write_lines, write_text)
 
@@ -798,6 +798,8 @@ class Lvs:
                 self.debug(f"Decompressing <{self.layout}> to <{temp}>.")
                 self.layout = decompress(self.layout, temp, ERR_NO_RESULT)
             print(f"[INFO] Running LVS of <{self.layout}> vs <{opts.schematic}>.")
+            if opts.klayout:
+                check_cells_defined(self.layout, self.top, ERR_NO_RESULT)
             # both netlists come first, so that a schematic without a netlist stops the run early
             spice = self.spice_netlist() if opts.magic else ""
             cdl = self.cdl_netlist() if opts.klayout else ""

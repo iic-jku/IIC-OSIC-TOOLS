@@ -95,31 +95,106 @@ for pattern in '[z-a]rc_errors' '[c\-e]rc_errors'; do
     check "sak-drc.sh -f $pattern"         3 "$SAK_DIR/sak-drc.sh" -m -f "$pattern" -w glob "$BAD"
 done
 
-# SIGINT to the command alone also ends the KLayout that run_drc.py started
+# a signal to the command alone also ends the tool, here KLayout started by run_drc.py or run_lvs.py, and leaves no temporary file
 mkdir -p slow && cat > slow/klayout <<'EOF'
 #!/bin/sh
 [ "$1" = "-v" ] && { echo "KLayout 0.30.5"; exit 0; }
-echo $$ > "$KLAYOUT_PID"
+# kpex gets a folder for its files
+while [ $# -gt 0 ]; do
+    [ "$1" = "--out-dir" ] && mkdir -p "$2" && touch "$2/file"
+    shift
+done
+echo $$ > "$TOOL_PID"
+# as KLayout in a long operation, which handles a signal only after it
+[ -n "$TOOL_DEAF" ] && trap '' TERM
 exec sleep 120
 EOF
 chmod +x slow/klayout
-export KLAYOUT_PID=$WORKDIR/slow/pid
-# a background command ignores SIGINT, env takes that back
-PATH="$WORKDIR/slow:$PATH" env --default-signal=INT "$SAK_DIR/sak-drc.sh" -k -w slow_out "$GOOD" > out.txt 2>&1 &
-pid=$!
-for _ in $(seq 60); do [ -s "$KLAYOUT_PID" ] && break; sleep 0.5; done
-if [ -s "$KLAYOUT_PID" ]; then
-    kill -INT $pid
-    wait $pid
-    sleep 0.5
-    # a zombie that nobody reaps in a container without an init process has ended as well
-    if grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$(cat "$KLAYOUT_PID")/status" 2> /dev/null; then
-        fail "SIGINT to sak-drc.sh leaves KLayout running"
-        kill "$(cat "$KLAYOUT_PID")"
+cp slow/klayout slow/magic
+cp slow/klayout slow/kpex
+gzip -c "$GOOD" > "slow/$CELL.gds.gz"
+# the line State of a process, a zombie that nobody reaps in a container without an init process has ended as well
+running() {
+    grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$1/status" 2> /dev/null
+}
+# interrupt <signal> <expected exit> <command...>
+interrupt() {
+    local sig=$1 want=$2 pid rc name
+    shift 2
+    name="SIG$sig to $(basename "$1") $2"
+    rm -rf slow_out slow/pid
+    # a background command ignores SIGINT, env takes that back
+    TOOL_PID=$WORKDIR/slow/pid PATH="$WORKDIR/slow:$PATH" env --default-signal=INT "$@" > out.txt 2>&1 &
+    pid=$!
+    for _ in $(seq 60); do [ -s slow/pid ] && break; sleep 0.5; done
+    if [ ! -s slow/pid ]; then
+        fail "$name: the tool did not start"
+        kill $pid
+        return
     fi
+    kill "-$sig" $pid
+    # without the message of bash about the signal
+    wait $pid 2> /dev/null
+    rc=$?
+    [ $rc -eq "$want" ] || fail "$name: exit code $rc, expected $want"
+    sleep 0.5
+    if running "$(cat slow/pid)"; then
+        fail "$name leaves the tool running"
+        kill "$(cat slow/pid)"
+    fi
+    find slow_out -name '*tmp*' | grep -q . && fail "$name leaves $(find slow_out -name '*tmp*' | tr '\n' ' ')"
+}
+GZ=$WORKDIR/slow/$CELL.gds.gz
+for sig in INT:130 TERM:143 HUP:129; do
+    interrupt "${sig%:*}" "${sig#*:}" "$SAK_DIR/sak-drc.sh" -k -w slow_out "$GZ"
+done
+TOOL_DEAF=1 interrupt TERM 143 "$SAK_DIR/sak-drc.sh" -k -w slow_out "$GZ"
+interrupt TERM 143 "$SAK_DIR/sak-lvs.sh" -k -w slow_out -s "$TESTS/023/ihp-sg13g2/$CELL.cdl" -l "$GZ" -c "$CELL"
+interrupt TERM 143 "$SAK_DIR/sak-pex.sh" -m 1 -w slow_out "$GZ"
+interrupt TERM 143 "$SAK_DIR/sak-pex.sh" -k -w slow_out "$GZ"
+interrupt INT 130 "$SAK_DIR/sak-pex.sh" -k -d -w slow_out "$GZ"
+# nohup ignores SIGHUP, so the run goes on until SIGTERM
+rm -rf slow_out slow/pid
+TOOL_PID=$WORKDIR/slow/pid PATH="$WORKDIR/slow:$PATH" nohup "$SAK_DIR/sak-drc.sh" -k -w slow_out "$GZ" > out.txt 2>&1 &
+pid=$!
+for _ in $(seq 60); do [ -s slow/pid ] && break; sleep 0.5; done
+if [ -s slow/pid ]; then
+    kill -HUP $pid
+    sleep 0.5
+    running $pid || fail "SIGHUP ends sak-drc.sh under nohup"
 else
-    fail "sak-drc.sh -k did not start KLayout"
-    kill $pid
+    fail "sak-drc.sh -k under nohup did not start KLayout"
+fi
+kill $pid
+wait $pid 2> /dev/null
+# an engine that cannot start ends the run, and with it the engines started before
+rm -f slow/pid
+cat > no_engine.py <<'EOF'
+import os
+import sys
+import time
+
+import sak_common
+import sak_drc
+
+
+def no_start(_drc):
+    """Fail after Magic has started."""
+    while not os.path.exists(os.environ["TOOL_PID"]):
+        time.sleep(0.1)
+    sak_common.error(sak_drc.ERR_NO_OUTPUT, "no KLayout")
+
+
+sak_drc.Drc.start_klayout = no_start
+try:
+    sak_drc.run(["-b", "-w", "slow_out", sys.argv[1]])
+except sak_common.SakError as exc:
+    sys.exit(exc.code)
+EOF
+check "an engine that cannot start" 7 env TOOL_PID="$WORKDIR/slow/pid" PATH="$WORKDIR/slow:$PATH" PYTHONPATH="$SAK_DIR:$PYTHONPATH" timeout 60 python3 no_engine.py "$GZ"
+if running "$(cat slow/pid)"; then
+    fail "an engine that cannot start leaves Magic running"
+    kill "$(cat slow/pid)"
 fi
 
 # a tool that cannot be executed is a failed run, exit 1 would read as DRC errors

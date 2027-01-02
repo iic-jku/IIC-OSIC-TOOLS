@@ -37,7 +37,7 @@ import time
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, TEXT, Debug, Jobs, JsonResult, Option,
-    cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
+    cell_of_layout, check_cells_defined, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
     parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, result_dir, run_command,
     tcl_flatten, tcl_read_gds, write_lines, write_text)
 
@@ -406,6 +406,7 @@ class Pex:
         remove(self.netlist, self.raw_netlist)
         if self.set.engine == "kpex":
             self._start()
+            check_cells_defined(self.layout, self.cell, ERR_GENERAL)
             self.kpex()
         else:
             # Magic cannot read a gzipped layout (kpex can).
@@ -437,9 +438,13 @@ class Pex:
         print(f"[INFO] Running PEX of <{self.layout}>.")
         print(f"[INFO] Results are put into <{self.dir}>.")
 
-    def _extract(self, command: list[str]) -> int:
-        """Run the extraction tool with its output in the log, with -d also on the terminal."""
-        return self.jobs.run_tee(command, self.log) if self.debug.on else self.jobs.run(command, self.log)
+    def _extract(self, command: list[str], run_dir: str = "") -> int:
+        """Run the extraction tool with its output in the log, with -d also on the terminal. An interrupted run leaves no netlist and no ``run_dir``."""
+        try:
+            return self.jobs.run_tee(command, self.log) if self.debug.on else self.jobs.run(command, self.log)
+        except KeyboardInterrupt:
+            remove(self.raw_netlist, run_dir)
+            raise
 
     def kpex(self) -> None:
         """Extract the PEX netlist with the kpex 2.5D engine."""
@@ -462,7 +467,7 @@ class Pex:
             command += ["--unmapped-devices", "keep"]
             header += " --unmapped-devices keep"
         self.debug(f"Running <{' '.join(command)}>.")
-        status = self._extract(command)
+        status = self._extract(command, run_dir)
         log = read_text(self.log)
 
         kept = f"Its run directory <{run_dir}> is kept for inspection."
