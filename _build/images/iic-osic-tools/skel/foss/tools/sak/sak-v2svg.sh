@@ -1,6 +1,6 @@
 #!/bin/sh
 # ========================================================================
-# Verilog-to-SVG conversion script using Yosys and netlistsvg
+# Schematic drawing script (HDL code, SPICE, CDL and Spectre netlists to SVG)
 #
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl
 # Johannes Kepler University, Department for Integrated Circuits
@@ -18,61 +18,15 @@
 # limitations under the License.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Usage: sak-v2svg.sh <input.v> <output.svg>
-#
-# This script uses Yosys (https://github.com/YosysHQ/yosys) and
-# netlistsvg (https://github.com/nturley/netlistsvg).
+# Runs sak-net2svg.py from the same directory. This is its former name, kept for existing scripts and the alias iic-v2svg.sh.
 # ========================================================================
 
-ERR_NO_PARAM=1
-ERR_CMD_NOT_FOUND=2
-ERR_FILE_NOT_FOUND=3
-
-if [ $# != 2 ]; then
-	echo
-	echo "Verilog-to-SVG conversion script using Yosys and netlistsvg (ICD@JKU)"
-	echo
-	echo "Usage: $0 <input.v> <output.svg>"
-	echo
-	exit $ERR_NO_PARAM
+# The Python of the image, not the first one in PATH: PYTHONPATH holds its standard library, so in a virtual environment with another version even "import re" fails.
+PYTHON=/usr/bin/python3
+if [ ! -x "$PYTHON" ]; then
+	echo "[ERROR] $PYTHON could not be found!"
+	exit 2
 fi
 
-if [ ! -x "$(command -v yosys)" ]; then
-    	echo "[ERROR] Yosys could not be found!"
-    	exit $ERR_CMD_NOT_FOUND
-fi
-
-if [ ! -x "$(command -v netlistsvg)" ]; then
-    	echo "[ERROR] Netlistsvg could not be found!"
-    	exit $ERR_CMD_NOT_FOUND
-fi
-
-if [ ! -f "$1" ]; then
-	echo "[ERROR] File $1 not found!"
-	exit $ERR_FILE_NOT_FOUND
-fi
-
-{
-	echo "read_verilog $1"
-	# opt is optional, makes nicer looking schematic
-	echo "proc; opt"
-	echo "write_json /tmp/$1.tmp"
-} > "/tmp/$1.cmd"
-
-# run conversion (Verilog to JSON via Yosys, JSON to SVG via netlistsvg)
-echo "Start conversion..."
-
-yosys -s "/tmp/$1.cmd" > /dev/null
-
-if [ ! -f "/tmp/$1.cmd" ]; then
-	echo "[ERROR] No yosys output file found, not sure what is going on!"
-	exit $ERR_FILE_NOT_FOUND
-fi
-
-netlistsvg "/tmp/$1.tmp" -o "$2"
-
-# cleanup
-rm -f "/tmp/$1.cmd"
-rm -f "/tmp/$1.tmp"
-
-echo "[DONE] Bye!"
+export SAK_PROG="$0"
+exec "$PYTHON" "$(dirname "$(realpath "$0")")/sak-net2svg.py" "$@"

@@ -16,4 +16,12 @@ export CMAKE_POLICY_VERSION_MINIMUM=3.5
 make -j"$(nproc)"
 make install PREFIX="${TOOLS}/${SURELOG_NAME}"
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${SURELOG_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+# Drop the static libraries, no other tool links them
+find "${TOOLS}/${SURELOG_NAME}" -type f -name "*.a" -delete
+
 echo "${SURELOG_NAME} ${SURELOG_REPO_COMMIT}" > "${TOOLS}/${SURELOG_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

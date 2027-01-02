@@ -36,6 +36,12 @@ update-desktop-database /usr/share/applications
 # Remove Ubuntu user in container to prevent conflicts with designer user
 userdel ubuntu
 
+# Account for the default user of the image. Without it, getpass.getuser() of
+# Python fails in a command that runs without the entrypoint and a login shell.
+# generate_container_user.sh replaces it for other UIDs and home directories.
+groupadd --gid 1000 designers
+useradd --uid 1000 --gid 1000 --no-create-home --home-dir "$HOME" --shell /bin/bash --comment "Default Application User" designer
+
 # Trim the udisks2 GVfs volume monitor, which really is useless inside a
 # container: there is no udisks daemon and no system D-Bus for it to talk to.
 #

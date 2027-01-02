@@ -22,6 +22,10 @@ PDK="ihp-sg13g2"
 PDK_CMOS5L="ihp-sg13cmos5l"
 IHP_REPO_URL="https://github.com/iic-jku/IHP-Open-PDK.git"
 
+# `ciel ls` creates the versions directory of a PDK family when it only lists it, which fails for users (Version.get_all_installed() in ciel/common.py of ciel 3.3.0).
+# Drop this when a newer ciel lists a missing directory as empty.
+mkdir -p "$PDK_ROOT/ciel/ihp-sg13/versions"
+
 echo "[INFO] Installing the IHP PDKs."
 # For now uses branch "dev" to get the latest releases
 git clone --filter=blob:none --branch dev "$IHP_REPO_URL" ihp
@@ -314,12 +318,20 @@ python3 "$PDK_SCRIPT_DIR/fix_sg13g2_vacask_converter.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
 python3 "$PDK_SCRIPT_DIR/fix_vacask_swsoa.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" \
+	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py"
 python3 "$PDK_SCRIPT_DIR/fix_sg13g2_vacask_va.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
 
 OPENVAF_DIR=${TOOLS}/openvaf/bin PYTHONPATH=/tmp/${VACASK_NAME}/python/src \
     python3 -m vacask.sg13g2tovc --openvaf-options --target_cpu generic
 cp /tmp/${VACASK_NAME}/demo/ihp-sg13g2/.vacaskrc.toml "$PDK_ROOT/$PDK/libs.tech/vacask/.vacaskrc.toml"
+
+# VACASK cannot set a parameter whose default depends on another one, which
+# the emitter length el of the HBTs has (el=le*1e6), and xschem writes el.
+echo "[INFO] Making the emitter length of the HBTs settable in VACASK."
+python3 "$PDK_SCRIPT_DIR/fix_vacask_hbt_el.py" \
+	"$PDK_ROOT/$PDK/libs.tech/vacask/models/sg13g2_hbt_mod.lib"
 
 # Every file the converted models include has to exist, or a deck pulling in
 # that section dies on the include even when it uses none of the devices behind
@@ -340,6 +352,7 @@ if [ "$INCLUDE_MISSING" -ne 0 ]; then
 	echo "[ERROR] The VACASK model conversion is incomplete."
 	exit 1
 fi
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" --check "$PDK_ROOT/$PDK"
 
 # Add the diode and MOSCAP corners to the "Add VACASK models symbol" menu
 # entry, which upstream limits to MOSlv, MOShv, HBT, RES and CAP. A local
@@ -353,5 +366,9 @@ rm -rf "${VACASK_NAME}"
 
 # Remove *.orig files created during PDK preparation
 find "$PDK_ROOT/$PDK/libs.tech/xschem" "$PDK_ROOT/$PDK/libs.ref/sg13g2_stdcell/sym" -name "*.orig" -delete
+
+# Remove the reference results of the gnucap model tests (almost 100 MB), the
+# image has no gnucap
+rm -rf "$PDK_ROOT/$PDK/libs.tech/gnucap/tests"
 
 echo "[INFO] IHP SG13G2 PDK installation complete."

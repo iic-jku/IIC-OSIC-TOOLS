@@ -1,6 +1,20 @@
 # SPDX-FileCopyrightText: 2022-2027 Harald Pretl and Georg Zachl
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
+ARG BASE_IMAGE=ubuntu:noble
+
+#######################################################################
+# Compile OR-Tools
+#######################################################################
+# In its own stage on the plain Ubuntu image, since it takes about 25 min
+# (amd64 runner) and would otherwise be compiled again with every change in
+# images/base. Only the two scripts are mounted to keep the cache key small.
+FROM ${BASE_IMAGE} AS or-tools
+ENV DEBIAN_FRONTEND=noninteractive
+RUN --mount=type=bind,source=images/base/scripts/31_install_or-tools.sh,target=/images/base/scripts/31_install_or-tools.sh \
+    --mount=type=bind,source=images/base/scripts/apt_retry.sh,target=/images/base/scripts/apt_retry.sh \
+    bash /images/base/scripts/31_install_or-tools.sh
+
 #######################################################################
 # Setup base image
 #######################################################################
@@ -40,12 +54,15 @@ ENV HOME=/headless \
 # knob OMPI_MCA_btl_vader_single_copy_mechanism; resolute ships OpenMPI 5 (btl_sm).
 ENV OMPI_MCA_btl_sm_single_copy_mechanism=none
 
+COPY --link --from=or-tools /opt/or-tools /opt/or-tools
+
 # Copy base skeleton into image
 COPY images/base/skel /
 
 RUN --mount=type=bind,source=images/base,target=/images/base \
     bash /images/base/scripts/00_base_install.sh && \
     bash /images/base/scripts/01_base_setup.sh && \
+    bash /images/base/scripts/30_install_boost.sh && \
     bash /images/base/scripts/31_install_or-tools.sh && \
     bash /images/base/scripts/32_install_cudd.sh && \
     bash /images/base/scripts/33_install_gtest.sh && \
@@ -69,22 +86,28 @@ RUN --mount=type=bind,source=images/base,target=/images/base \
 # multi-size .ico plus nine apple-touch-icon PNGs, so all of those are replaced too. The
 # three source SVGs are carried along as well: they are what the PNGs and the .ico are
 # rasterized from (see app/images/icons/Makefile upstream), not runtime assets.
-# No --chmod here: it would also apply to the directories and make them non-traversable.
-# The modes are normalized in the RUN below instead -- COPY carries the modes of the build
-# context, so with a umask of 027 on the build host the copied files land unreadable for the
-# container user, and the directories COPY touches on the way (`app`, `app/images`) lose
-# their o+x as well, which takes the whole upstream `app/` tree (ui.js, styles, locale) with
-# them. websockify answers those with a 404, so vnc.html would come up unstyled and never
+# The files carry the modes of the build context, which a umask of 027 on the build host makes
+# unreadable for the container user, so the modes are normalized at the end of the RUN below.
+# websockify answers unreadable files with a 404, so vnc.html would come up unstyled and never
 # connect.
-COPY images/base/branding/novnc/ /usr/share/novnc/
-
 # Rebrand the noVNC browser-tab title. There are three independent sources: the static
 # <title> in each entry page, plus PAGE_TITLE in app/ui.js, which vnc.html's JS uses to
 # rewrite document.title once connected ("<desktop name> - <PAGE_TITLE>"). Patching only
 # the <title> tags would leave "noVNC" in the tab as soon as the session connects.
 # Each substitution is guarded so that an upstream noVNC change fails the build loudly
 # instead of silently shipping the stock branding.
-RUN set -eu; \
+# Rebrand the JupyterLab favicons. Like the noVNC block above this must stay after the RUN above,
+# since jupyter_server is pip-installed there. JupyterLab's page references
+# `static/favicons/favicon.ico` (idle) and `.../favicon-busy-1.ico` (busy), both served out
+# of jupyter_server's package directory. The busy icons keep an inverted tile so the
+# "kernel is working" cue survives the rebrand.
+# The destination is resolved from the installed package rather than hardcoding the Python
+# version, and the build fails if the upstream layout moves.
+#
+# Both are done in one RUN with a bind mount, to get one layer instead of four.
+RUN --mount=type=bind,source=images/base/branding,target=/images/base/branding \
+    set -eu; \
+    cp -r /images/base/branding/novnc/. /usr/share/novnc/; \
     for f in /usr/share/novnc/vnc.html /usr/share/novnc/vnc_lite.html; do \
         grep -q '<title>noVNC</title>' "$f" || \
             { echo "ERROR: <title>noVNC</title> not found in $f - did noVNC change?" >&2; exit 1; }; \
@@ -93,25 +116,19 @@ RUN set -eu; \
     grep -q 'const PAGE_TITLE = "noVNC";' /usr/share/novnc/app/ui.js || \
         { echo "ERROR: PAGE_TITLE not found in app/ui.js - did noVNC change?" >&2; exit 1; }; \
     sed -i 's|const PAGE_TITLE = "noVNC";|const PAGE_TITLE = "IIC-OSIC-TOOLS";|' /usr/share/novnc/app/ui.js; \
-    chmod -R a+rX /usr/share/novnc
-
-# Rebrand the JupyterLab favicons. Like the noVNC block above this must stay after the RUN,
-# since jupyter_server is pip-installed there. JupyterLab's page references
-# `static/favicons/favicon.ico` (idle) and `.../favicon-busy-1.ico` (busy), both served out
-# of jupyter_server's package directory. The busy icons keep an inverted tile so the
-# "kernel is working" cue survives the rebrand.
-# The destination is resolved from the installed package rather than hardcoding the Python
-# version, and the build fails if the upstream layout moves.
-COPY images/base/branding/jupyter/ /usr/share/iic-osic-tools/branding/jupyter/
-RUN set -eu; \
+    chmod -R a+rX /usr/share/novnc; \
+    mkdir -p /usr/share/iic-osic-tools/branding; \
+    cp -r /images/base/branding/jupyter /usr/share/iic-osic-tools/branding/; \
     JUPYTER_STATIC="$(python3 -c 'import jupyter_server, os; print(os.path.join(os.path.dirname(jupyter_server.__file__), "static"))')"; \
     [ -f "$JUPYTER_STATIC/favicons/favicon.ico" ] || \
         { echo "ERROR: $JUPYTER_STATIC/favicons/favicon.ico not found - jupyter_server layout changed?" >&2; exit 1; }; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicon.ico "$JUPYTER_STATIC/favicon.ico"; \
     cp -f /usr/share/iic-osic-tools/branding/jupyter/favicons/*.ico "$JUPYTER_STATIC/favicons/"; \
-    chmod -R a+rX "$JUPYTER_STATIC"
+    chmod -R a+rX "$JUPYTER_STATIC" /usr/share/iic-osic-tools
 
 # Finalize setup/install
 WORKDIR ${DESIGNS}
-ENTRYPOINT ["/dockerstartup/scripts/ui_startup.sh"]
+# ui_startup.sh replaces itself with a given command, which as PID 1 would neither reap orphans nor stop on SIGTERM (issue #623).
+# With -s, tini also adopts orphans where it is not PID 1 (enroot without a PID namespace, docker run --init).
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/dockerstartup/scripts/ui_startup.sh"]
 CMD ["--wait"]

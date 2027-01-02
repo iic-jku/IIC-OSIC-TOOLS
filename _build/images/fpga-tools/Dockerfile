@@ -13,10 +13,10 @@ ARG ICESTORM_REPO_COMMIT="3e2956fe3bb7d216d3e796a3ad5e8e122b7ae1a7"
 ARG PRJTRELLIS_REPO_URL="https://github.com/YosysHQ/prjtrellis.git"
 ARG PRJTRELLIS_REPO_COMMIT="8e1feb3a8f8740962c409f85dc2e90bc2b178306"
 ARG PRJPEPPERCORN_REPO_URL="https://github.com/YosysHQ/prjpeppercorn.git"
-ARG PRJPEPPERCORN_REPO_COMMIT="94b7d3f8b92e49ff820b752d6cb90ad8e426ccc5"
+ARG PRJPEPPERCORN_REPO_COMMIT="c9fbd13c7d671a41285d2cc176842a601611ea3e"
 # Installed from PyPI (package apycula), the git repo lacks the chip databases
 ARG APICULA_REPO_COMMIT="0.36"
 ARG NEXTPNR_REPO_URL="https://github.com/YosysHQ/nextpnr.git"
-ARG NEXTPNR_REPO_COMMIT="5042bfdca21f452aa1dae3df3689ffdd09639081"
+ARG NEXTPNR_REPO_COMMIT="4f840b1d7d5fddc0f15aebb8126e65423e70dfd6"
 RUN --mount=type=bind,source=images/fpga-tools,target=/images/fpga-tools \
     bash /images/fpga-tools/scripts/install.sh

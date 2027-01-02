@@ -34,7 +34,8 @@ export SLOW_LIB_FILES ?= $(ICS55_SCL_DIR)/lib/$(ICS55_SCL)_ss_v1p08_125c_basic_n
                          $(ADDITIONAL_SLOW_LIBS)
 export FAST_LIB_FILES ?= $(ICS55_SCL_DIR)/lib/$(ICS55_SCL)_ff_v1p32_-40c_basic_nldm.lib.gz \
                          $(ADDITIONAL_FAST_LIBS)
-export LIB_FILES ?= $(TYP_LIB_FILES)
+export LIB_FILES ?= $(TYP_LIB_FILES) \
+                    $(filter-out $(TYP_LIB_FILES),$(ADDITIONAL_LIBS))
 
 export GDS_FILES ?= $(ICS55_SCL_DIR)/gds/$(ICS55_SCL)_basic.gds \
                     $(ADDITIONAL_GDS)
@@ -57,6 +58,8 @@ export MIN_BUF_CELL_AND_PORTS = BUFX1$(ICS55_SFX) A Y
 
 export LATCH_MAP_FILE = $(ICS55_PDK_DIR)/libs.tech/librelane/ICsprout55_SC9T_BASIC_$(ICS55_VT)/latch_map.v
 export CLKGATE_MAP_FILE = $(PLATFORM_DIR)/cells_clkgate_$(ICS55_VT).v
+# Without it, the adders of multipliers are built from single gates
+export ADDER_MAP_FILE ?= $(PLATFORM_DIR)/cells_adders_$(ICS55_VT).v
 
 # The load is four times the input capacitance of INVX1
 export ABC_DRIVER_CELL = BUFX4$(ICS55_SFX)
@@ -111,5 +114,7 @@ export KLAYOUT_TECH_FILE = $(ICS55_PDK_DIR)/libs.tech/klayout/tech/ics55.lyt
 export GDS_LAYER_MAP = $(ICS55_PDK_DIR)/libs.tech/klayout/tech/ics55.map
 
 export CDL_FILE ?= $(ICS55_SCL_DIR)/cdl/$(ICS55_SCL)_basic.cdl
-export KLAYOUT_DRC_FILE ?= $(PLATFORM_DIR)/ics55_orfs.drc
-export KLAYOUT_LVS_FILE ?= $(PLATFORM_DIR)/ics55_orfs.lvs
+# With the real path, as both include their deck by a relative path and ics55.drc
+# starts itself again for parallel processes. PLATFORM_DIR can be a link.
+export KLAYOUT_DRC_FILE ?= $(realpath $(PLATFORM_DIR))/ics55_orfs.drc
+export KLAYOUT_LVS_FILE ?= $(realpath $(PLATFORM_DIR))/ics55_orfs.lvs

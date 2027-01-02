@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<technology>
+ <name>nangate45</name>
+ <description>FreePDK45 with the Nangate Open Cell Library (predictive, digital-only)</description>
+ <group/>
+ <dbu>0.0001</dbu>
+ <base-path/>
+ <original-base-path/>
+ <layer-properties_file>nangate45.lyp</layer-properties_file>
+ <add-other-layers>true</add-other-layers>
+ <reader-options>
+  <lefdef>
+   <read-all-layers>true</read-all-layers>
+   <dbu>0.0001</dbu>
+   <produce-net-names>true</produce-net-names>
+   <net-property-name>#1</net-property-name>
+   <produce-pin-names>true</produce-pin-names>
+   <pin-property-name>#1</pin-property-name>
+   <produce-cell-outlines>true</produce-cell-outlines>
+   <cell-outline-layer>OUTLINE (235/0)</cell-outline-layer>
+   <produce-placement-blockages>false</produce-placement-blockages>
+   <produce-regions>false</produce-regions>
+   <produce-via-geometry>true</produce-via-geometry>
+   <produce-pins>true</produce-pins>
+   <produce-lef-pins>true</produce-lef-pins>
+   <produce-obstructions>true</produce-obstructions>
+   <produce-blockages>true</produce-blockages>
+   <produce-routing>true</produce-routing>
+   <produce-special-routing>true</produce-special-routing>
+   <produce-labels>true</produce-labels>
+   <map-file>nangate45.map</map-file>
+   <lef-files>../../techlef/NangateOpenCellLibrary.tech.lef</lef-files>
+   <macro-resolution-mode>default</macro-resolution-mode>
+  </lefdef>
+ </reader-options>
+ <connectivity>
+  <connection>1/0-9/0,10/0,11/0</connection>
+  <connection>9/0,10/0,11/0</connection>
+  <connection>11/0,12/0,13/0</connection>
+  <connection>13/0,14/0,15/0</connection>
+  <connection>15/0,16/0,17/0</connection>
+  <connection>17/0,18/0,19/0</connection>
+  <connection>19/0,20/0,21/0</connection>
+  <connection>21/0,22/0,23/0</connection>
+  <connection>23/0,24/0,25/0</connection>
+  <connection>25/0,26/0,27/0</connection>
+  <connection>27/0,28/0,29/0</connection>
+ </connectivity>
+</technology>

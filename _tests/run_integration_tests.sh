@@ -36,9 +36,60 @@ else
     KEEP_PASSED=0
 fi
 
-if [ $# -ne 1 ]; then
+# IIC_TEST_SHARD=<i>/<n> runs only the i-th of n shards of the test list, so a
+# run can be split over n machines. Every test is in exactly one shard.
+if [ -n "${IIC_TEST_SHARD:-}" ]; then
+    if [[ ! "$IIC_TEST_SHARD" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || \
+        [ "${IIC_TEST_SHARD%/*}" -gt "${IIC_TEST_SHARD#*/}" ]; then
+        echo "${RED}[ERROR] IIC_TEST_SHARD must be <i>/<n> with 1 <= i <= n (e.g.: 1/2), not <${IIC_TEST_SHARD}>!${NC}"
+        exit 1
+    fi
+fi
+
+if [ $# -ne 1 ] && [ "${IIC_TEST_LIST:-0}" != 1 ]; then
     echo "${RED}[ERROR] Please specify the full image tag to test! (e.g.: hpretl/iic-osic-tools:latest)${NC}"
     exit 1
+fi
+
+# The current directory is bind-mounted at $WORKDIR in the container, so the
+# test list can be assembled here and the paths just re-based.
+WORKDIR=/foss/designs
+ALL_TESTS=$(find . -type f -name "test*.sh" -not -path "*/runs/*" -not -path "./.git/*" | LC_ALL=C sort)
+
+# GNU parallel starts the jobs in input order, so the wall clock of a run is set
+# by the longest test that happens to start last. Start the longest test first
+# and let the quick ones fill the pool as slots free up. The runtimes come from
+# runtimes.tsv, which can also split a test into parts: "<path>+<i>of<n>" is one
+# of them (GNU parallel quotes most other separators in the joblog). A test without a row counts 60 s.
+# With IIC_TEST_SHARD, each test goes to the shard with the least work so far.
+# All shards compute the same assignment and print their own part of it.
+TEST_LIST=$(
+    printf '%s\n' "$ALL_TESTS" | awk -v table="$(dirname "${BASH_SOURCE[0]}")/runtimes.tsv" '
+        BEGIN { while ((getline line < table) > 0) if (line !~ /^#/) { split(line, f, "\t"); secs[f[1]] = f[2]; parts[f[1]] = f[3] } }
+        NF { k = split($0, p, "/"); nr = p[k-1]
+             s = (nr in secs) ? secs[nr] : 60
+             m = (parts[nr] > 1) ? parts[nr] : 1
+             for (i = 1; i <= m; i++) printf "%d\t%s%s\n", s / m, $0, (m > 1) ? "+" i "of" m : "" }' \
+        | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 \
+        | awk -F'\t' -v workdir="$WORKDIR" -v shard="${IIC_TEST_SHARD:-1/1}" '
+            BEGIN { split(shard, f, "/") }
+            { best = 1
+              for (j = 2; j <= f[2]; j++) if (work[j] < work[best]) best = j
+              work[best] += $1
+              if (best == f[1]) { sub(/^\./, workdir, $2); print $2 } }'
+)
+if [ -z "$TEST_LIST" ]; then
+    echo "${RED}[ERROR] No tests found in $PWD!${NC}"
+    exit 1
+fi
+
+# IIC_TEST_LIST=1 prints the jobs of this run in their order and runs nothing.
+if [ "${IIC_TEST_LIST:-0}" = 1 ]; then
+    printf '%s\n' "$TEST_LIST"
+    exit 0
+fi
+if [ -n "${IIC_TEST_SHARD:-}" ]; then
+    echo "[INFO] IIC_TEST_SHARD=${IIC_TEST_SHARD}, running $(printf '%s\n' "$TEST_LIST" | grep -c .) jobs."
 fi
 
 # Select the container engine (Podman or Docker), can be overridden by setting
@@ -95,7 +146,6 @@ RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
 export RAND
 CONTAINER_NAME=iic-osic-tools_test${RAND}
 CMD=_run_tests_${RAND}.sh
-WORKDIR=/foss/designs
 
 # Logs, work dirs and cloned repos of a full run add up to several GB. The
 # source tree is bind-mounted into the container, so writing them there would
@@ -105,64 +155,6 @@ RUNDIR=/tmp/iic-osic-tools-tests
 HOST_RUNDIR=${IIC_TEST_RUNDIR:-$RUNDIR}
 mkdir -p "$HOST_RUNDIR"
 
-# GNU parallel starts the jobs in input order, so the wall clock of the whole
-# run is set by the longest test that happens to start last. Feed it the known
-# long runners first (longest-processing-time-first scheduling) and let the
-# quick tests fill the pool as slots free up. This is a hint, not a contract:
-# tests missing from the list simply run afterwards in directory order, so an
-# outdated entry costs some wall clock but never breaks the run.
-#
-# Order taken from a full run of hpretl/iic-osic-tools:next on 9 cores (the
-# per-test runtimes of every run are in the joblog, see below):
-#
-#   28: 4356 s   26: 1465 s   24:  932 s   20:  756 s   21:  555 s
-#   01:  382 s   10:  377 s   07:  366 s   18:  305 s   22:  286 s
-#   19:  270 s   04:  269 s   15:  188 s   ... rest below 150 s
-#
-# Test 28 alone defines the wall clock of the whole suite, so it must start
-# first. Note these are runtimes *under full contention*; standalone they are
-# considerably shorter (21: 108 s, 27: 78 s).
-# Test 31 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# ihp-sg13cmos5l, so it is queued right next to it.
-# Test 32 runs the same kind of template regression as 20, on the
-# ihp-sg13cmos5l sibling of that template, so it is queued right next to it.
-# Test 35 runs the PEX benches of four PDKs, so it is queued after 31.
-# Test 47 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# gf180mcuD. Standalone its `make regression` takes about twice as long as that
-# of 26 (21 min against 10 min on 8 cores; not measured under contention), so
-# it is queued before 26.
-# Test 48 does the same per-cell DRC/LVS/PEX work as 26, on the cells of
-# sky130A. Standalone its `make regression` takes about twice as long as that
-# of 26 (18 min against 10 min on 8 cores; not measured under contention), so
-# it is queued before 26.
-# Test 49 runs the checks of the VLSI design course in their short regression mode, three LibreLane flows among them, while the full mode with seven flows runs in the course's own CI.
-# On 64 cores the short mode took 958 s against 2025 s for the full one, which had run longer than 28 in the nightly, so 49 stays right after 28 until a nightly measures the short mode.
-# Test 53 runs the LibreLane flow of 04 with the 3.3V standard cells, so it is queued right after it.
-# Test 59 (LibreLane, DRC and LVS with ics55) took 3.3 min standalone, so it is queued after 53.
-# Test 83 (ORFS, LVS and DRC with ics55) took 3.6 min standalone, so it is queued after 59.
-# Test 23 takes about 3 min standalone (not measured under contention), so it
-# is queued last.
-SLOW_TESTS="28 49 47 48 26 31 35 24 20 32 21 01 10 07 18 22 19 04 53 59 83 62 15 23"
-
-# The current directory is bind-mounted at $WORKDIR in the container, so the
-# test list can be assembled here and the paths just re-based. Matching the
-# entries of SLOW_TESTS on "/<number>/" keeps this independent of whether the
-# script is called from _tests or from the repository root.
-ALL_TESTS=$(find . -type f -name "test*.sh" -not -path "*/runs/*" -not -path "./.git/*" | sort)
-TEST_LIST=$(
-    {
-        for t in $SLOW_TESTS; do
-            printf '%s\n' "$ALL_TESTS" | grep "/${t}/[^/]*\$"
-        done
-        printf '%s\n' "$ALL_TESTS"
-    } 2> /dev/null | awk -v workdir="$WORKDIR" '!seen[$0]++ { sub(/^\./, workdir); print }'
-)
-
-if [ -z "$TEST_LIST" ]; then
-    echo "${RED}[ERROR] No tests found in $PWD!${NC}"
-    exit 1
-fi
-
 # Check if newer image is available and pull if needed. Set IIC_TEST_NO_PULL=1
 # when testing a locally built image: the pull would replace it with the one
 # from the registry that carries the same tag.
@@ -171,6 +163,11 @@ if [ "${IIC_TEST_NO_PULL:-0}" = 1 ]; then
 else
     ${CONTAINER_ENGINE} pull --quiet "$FULL_TAG" > /dev/null
 fi
+
+# Test 098 compares the environment preset in the image with the one of a login
+# shell. The tests run below the entrypoint, which has already changed it.
+mkdir -p "$HOST_RUNDIR/$RAND"
+${CONTAINER_ENGINE} image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$FULL_TAG" > "$HOST_RUNDIR/$RAND/image.env"
 
 # Create the test runner script
 cat <<EOL > "$CMD"
@@ -196,26 +193,32 @@ fi
 # green; the remaining [INFO] lines (startup banners, skipped tests) stay plain.
 #
 # --joblog records start time, runtime and exit status of every test, which is
-# what the per-test timings at the end of the run (and the SLOW_TESTS order in
-# run_integration_tests.sh) are based on. The progress line on the host reads
+# what the per-test timings at the end of the run (and runtimes.tsv) are based on. The progress line on the host reads
 # it as well.
 RUN=$RUNDIR/$RAND
 JOBLOG=\$RUN/joblog.tsv
 mkdir -p "\$RUN/logs"
 
-# Every test logs to logs/<NN>_<test>.log, which the progress line on the host
+# Every test logs to logs/<NNN>_<test>.log, which the progress line on the host
 # also uses to tell which tests are running. Without the progress line the
-# output goes to stdout as well. A test writes only below \$RUN/<NN> (one test
-# per directory), so a passing test is cleaned up by removing that dir.
+# output goes to stdout as well. A test writes only below \$RUN/<NNN> (one test
+# per directory), so a passing test is cleaned up by removing that dir. A part of
+# a test ("<path>+<i>of<n>") writes below \$RUN/<NNN>_<i>of<n>.
 run_one() {
     set -o pipefail
-    local nn log rc
-    nn=\$(basename "\$(dirname "\$1")")
-    log=\$RUN/logs/\${nn}_\$(basename "\$1" .sh).log
+    local test=\${1%+*} part="" nn log rc
+    nn=\$(basename "\$(dirname "\$test")")
+    log=\$RUN/logs/\${nn}_\$(basename "\$test" .sh).log
+    if [ "\$test" != "\$1" ]; then
+        part=\${1##*+}
+        log=\${log%.log}+\$part.log
+        nn=\${nn}_\$part
+        export IIC_TEST_PART=\$part
+    fi
     if [ ${PROGRESS} -eq 1 ]; then
-        "\$1" > "\$log" 2>&1
+        "\$test" > "\$log" 2>&1
     else
-        "\$1" 2>&1 | tee "\$log"
+        "\$test" 2>&1 | tee "\$log"
     fi
     rc=\$?
     if [ \$rc -eq 0 ] && [ ${KEEP_PASSED} -ne 1 ]; then
@@ -236,12 +239,12 @@ TESTS
 RESULT=\$?
 rmdir "\$RUN/logs" 2> /dev/null
 
-# Runtime of the five slowest tests, so the SLOW_TESTS order can be kept honest
-# (the full table is in \$JOBLOG).
+# Runtimes of all tests over 60 s, to keep runtimes.tsv up to date (the full
+# table is in \$JOBLOG).
 if [ -s "\$JOBLOG" ]; then
     echo "[INFO] Slowest tests of this run (see \$JOBLOG for all of them):"
-    tail -n +2 "\$JOBLOG" | sort -t\$'\t' -k4,4 -rn | head -5 \\
-        | awk -F'\t' '{ n = split(\$NF, p, "/"); printf "[INFO]   %6.0f s  %s/%s\n", \$4, p[n-1], p[n] }'
+    tail -n +2 "\$JOBLOG" | sort -t\$'\t' -k4,4 -rn \\
+        | awk -F'\t' '\$4 > 60 { n = split(\$NF, p, "/"); printf "[INFO]   %6.0f s  %s/%s\n", \$4, p[n-1], p[n] }'
 fi
 
 if [ \$RESULT -ne 0 ]; then
@@ -259,8 +262,8 @@ EOL
 chmod +x "$CMD"
 
 run_container() {
-    # ACD_JOBS sizes the inner simulation pool of test 21; empty means "use the
-    # test's default" (see _tests/21/test_analog_circuit_design.sh).
+    # ACD_JOBS sizes the inner simulation pool of test 021; empty means "use the
+    # test's default" (see _tests/021/test_analog_circuit_design.sh).
     # shellcheck disable=SC2086
     ${CONTAINER_ENGINE} run -i --rm --name "$CONTAINER_NAME" --user "$(id -u):$(id -g)" -e DISPLAY= -e RAND="$RAND" \
         -e ACD_JOBS="${ACD_JOBS:-}" $ENGINE_EXTRA_PARAMS \
@@ -285,7 +288,7 @@ progress_update() {
     if [ "$n" -gt "$REPORTED" ]; then
         head -n $((n + 1)) "$HOST_RUN/joblog.tsv" | tail -n +$((REPORTED + 2)) \
             | awk -F'\t' '$7 != 0 || $8 != 0 {
-                  k = split($NF, p, "/"); name = p[k]; sub(/\.sh$/, "", name)
+                  k = split($NF, p, "/"); name = p[k]; sub(/\.sh/, "", name)
                   why = ($8 != 0) ? "signal " $8 : "exit " $7
                   printf "%s/%s\t%s_%s.log\t%s, %.0f s\n", p[k-1], p[k], p[k-1], name, why, $4 }' \
             | while IFS=$'\t' read -r test log why; do
@@ -299,7 +302,7 @@ progress_update() {
     running=$(
         {
             head -n $((n + 1)) "$HOST_RUN/joblog.tsv" 2> /dev/null \
-                | awk -F'\t' 'NR > 1 { k = split($NF, p, "/"); sub(/\.sh$/, "", p[k]); print "D " p[k-1] "_" p[k] }'
+                | awk -F'\t' 'NR > 1 { k = split($NF, p, "/"); sub(/\.sh/, "", p[k]); print "D " p[k-1] "_" p[k] }'
             # shellcheck disable=SC2012  # log names are generated, plain ASCII
             ls "$HOST_RUN/logs" 2> /dev/null | sed -e 's/\.log$//' -e 's/^/L /'
         } | awk '$1 == "D" { done[$2] = 1; next } !($2 in done) { split($2, q, "_"); printf "%s ", q[1] }'

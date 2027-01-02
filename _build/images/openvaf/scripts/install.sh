@@ -28,11 +28,6 @@ git clone --filter=blob:none --no-checkout "${OPENVAF_REPO_URL}" "${OPENVAF_NAME
 cd "${OPENVAF_NAME}" || exit 1
 git checkout "${OPENVAF_REPO_COMMIT}"
 
-# Rust 1.101 rejects the import of transmute from std::intrinsics (https://github.com/rust-lang/rust/issues/163160).
-# Drop this once the pinned OpenVAF commit imports it from std::mem.
-sed -i 's/^use std::intrinsics::transmute;$/use std::mem::transmute;/' \
-    openvaf/basedb/src/lib.rs openvaf/hir/src/db.rs openvaf/mir_interpret/src/data.rs
-
 cargo update
 cargo build --release --features llvm18 --bin openvaf-r -j$(nproc)
 
@@ -42,3 +37,6 @@ cp target/release/openvaf-r "${TOOLS}/${OPENVAF_NAME}/bin"
 ln -s "${TOOLS}/${OPENVAF_NAME}/bin/openvaf-r" "${TOOLS}/${OPENVAF_NAME}/bin/openvaf"
 
 echo "${OPENVAF_NAME} ${OPENVAF_REPO_COMMIT}" > "${TOOLS}/${OPENVAF_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

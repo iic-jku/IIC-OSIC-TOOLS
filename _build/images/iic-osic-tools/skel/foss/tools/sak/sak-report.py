@@ -29,9 +29,9 @@ Supported report formats, detected from the content and not from the name:
 
   - ``lyrdb``: KLayout report database (XML with a ``report-database`` root,
     also the sky130 ``.xml`` reports)
-  - ``magic``: the text report written by ``sak-drc.sh`` for Magic
+  - ``magic``: the text report written by ``sak-drc.py`` for Magic
   - ``lvsdb``: KLayout LVS database (``#%lvsdb-klayout``)
-  - ``netgen``: the Netgen LVS report (``*.lvs.out``) written by ``sak-lvs.sh``
+  - ``netgen``: the Netgen LVS report (``*.lvs.out``) written by ``sak-lvs.py``
 
 One call summarizes DRC reports or LVS reports, not both.
 
@@ -76,10 +76,10 @@ except ImportError:
 
 DASHES = re.compile(r"^-{10,}\s*$")
 MARKER = re.compile(r"^\s*(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+)um\s+(-?[\d.]+)um\s*$")
-# sak-drc.sh writes "[INFO] COUNT: n", the Magic reports of LibreLane may write "[INFO]: COUNT: n"
+# sak-drc.py writes "[INFO] COUNT: n", the Magic reports of LibreLane may write "[INFO]: COUNT: n"
 COUNT = re.compile(r"^\[INFO\]:? COUNT:\s*(\d+)\s*$")
 NETGEN_COUNT = re.compile(r"^Number of (devices|nets):\s*(\d+)[^|]*\|Number of \1:\s*(\d+)")
-# a report whose leaf cells are all black boxes (sak-lvs.sh -B) starts with the pins of one, without a "Circuit 1 cell" line
+# a report whose leaf cells are all black boxes (sak-lvs.py --black-box) starts with the pins of one, without a "Circuit 1 cell" line
 NETGEN_HEAD = re.compile(r"^(Contents of circuit 1:|Circuit 1 cell |Subcircuit summary:|Subcircuit pins:)", re.M)
 NETGEN_PROPERTY = ("Property errors were found.", "The following cells had property errors:")
 GENERATOR = re.compile(r"<generator>\s*(gdscheck|davinci)\s*</generator>")
@@ -285,7 +285,7 @@ def read_netgen(path: str) -> dict:
             lines = f.read().splitlines()
     except OSError as exc:
         raise sak_json.InputError(f"cannot read {path}: {exc.strerror}") from exc
-    # same verdict as sak-lvs.sh: only this exact line passes, property errors fail
+    # same verdict as sak-lvs.py: only this exact line passes, property errors fail
     finals = [ln for ln in lines if ln.startswith("Final result:")]
     if not finals:
         raise sak_json.InputError(f"{path}: no 'Final result:' line, the LVS run did not finish")
@@ -301,7 +301,7 @@ def read_netgen(path: str) -> dict:
             schem[m.group(1)] = int(m.group(3))
         elif line.startswith("Circuit 1:") and "|Circuit 2:" in line:
             top = line[len("Circuit 1:"):line.index("|")].strip()
-    # circuit 1 is the layout, circuit 2 the schematic (see the netgen call in sak-lvs.sh)
+    # circuit 1 is the layout, circuit 2 the schematic (see the netgen call in sak-lvs.py)
     return {"kind": "lvs", "format": "netgen", "top_cell": top, "match": match,
             "layout": layout, "schematic": schem, "property_errors": property_errors,
             "unmatched_available": False, "unmatched": {"nets": [], "devices": [], "pins": []}}

@@ -24,7 +24,9 @@ ARG TOOL_IMAGE_KEPLER_FORMAL="registry.iic.jku.at:5000/iic-osic-tools:tool-keple
 ARG TOOL_IMAGE_KLAYOUT="registry.iic.jku.at:5000/iic-osic-tools:tool-klayout-latest"
 ARG TOOL_IMAGE_KQCIRCUITS="registry.iic.jku.at:5000/iic-osic-tools:tool-kqcircuits-latest"
 ARG TOOL_IMAGE_MAGIC="registry.iic.jku.at:5000/iic-osic-tools:tool-magic-latest"
+ARG TOOL_IMAGE_MOM25D="registry.iic.jku.at:5000/iic-osic-tools:tool-mom25d-latest"
 ARG TOOL_IMAGE_NETGEN="registry.iic.jku.at:5000/iic-osic-tools:tool-netgen-latest"
+ARG TOOL_IMAGE_NETLISTSVG="registry.iic.jku.at:5000/iic-osic-tools:tool-netlistsvg-latest"
 ARG TOOL_IMAGE_NGSPICE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspice-latest"
 ARG TOOL_IMAGE_NGSPYCE="registry.iic.jku.at:5000/iic-osic-tools:tool-ngspyce-latest"
 ARG TOOL_IMAGE_NVC="registry.iic.jku.at:5000/iic-osic-tools:tool-nvc-latest"
@@ -79,7 +81,9 @@ FROM ${TOOL_IMAGE_KEPLER_FORMAL} AS kepler-formal
 FROM ${TOOL_IMAGE_KLAYOUT} AS klayout
 FROM ${TOOL_IMAGE_KQCIRCUITS} AS kqcircuits
 FROM ${TOOL_IMAGE_MAGIC} AS magic
+FROM ${TOOL_IMAGE_MOM25D} AS mom25d
 FROM ${TOOL_IMAGE_NETGEN} AS netgen
+FROM ${TOOL_IMAGE_NETLISTSVG} AS netlistsvg
 FROM ${TOOL_IMAGE_NGSPICE} AS ngspice
 FROM ${TOOL_IMAGE_NGSPYCE} AS ngspyce
 FROM ${TOOL_IMAGE_NVC} AS nvc
@@ -117,6 +121,40 @@ FROM ${TOOL_IMAGE_XYCE} AS xyce
 FROM ${TOOL_IMAGE_YOSYS} AS yosys
 
 #######################################################################
+# Collect the small tools (below 5 MB compressed each)
+#######################################################################
+# They reach the final image as one layer instead of one each. A change in one
+# of them costs users a download of about 40 MB. A larger tool gets its own COPY
+# in the final stage, so that it is downloaded only when it changes.
+FROM scratch AS small-tools
+ARG TOOLS=/foss/tools
+COPY --link --from=checkrtl-yosys-plugin        ${TOOLS}/checkrtl-yosys-plugin   ${TOOLS}/checkrtl-yosys-plugin/
+COPY --link --from=covered                      ${TOOLS}/covered                 ${TOOLS}/covered/
+COPY --link --from=cvc_rv                       ${TOOLS}/cvc_rv                  ${TOOLS}/cvc_rv/
+COPY --link --from=gaw3-xschem                  ${TOOLS}/gaw3-xschem             ${TOOLS}/gaw3-xschem/
+COPY --link --from=gds3d                        ${TOOLS}/gds3d                   ${TOOLS}/gds3d/
+COPY --link --from=ghdl-yosys-plugin            ${TOOLS}/ghdl-yosys-plugin       ${TOOLS}/ghdl-yosys-plugin/
+COPY --link --from=gtkwave                      ${TOOLS}/gtkwave                 ${TOOLS}/gtkwave/
+COPY --link --from=irsim                        ${TOOLS}/irsim                   ${TOOLS}/irsim/
+COPY --link --from=kqcircuits                   ${TOOLS}/kqcircuits              ${TOOLS}/kqcircuits/
+COPY --link --from=magic                        ${TOOLS}/magic                   ${TOOLS}/magic/
+COPY --link --from=mom25d                       ${TOOLS}/mom25d                  ${TOOLS}/mom25d/
+COPY --link --from=netgen                       ${TOOLS}/netgen                  ${TOOLS}/netgen/
+COPY --link --from=netlistsvg                   ${TOOLS}/netlistsvg              ${TOOLS}/netlistsvg/
+COPY --link --from=ngspyce                      ${TOOLS}/ngspyce                 ${TOOLS}/ngspyce/
+COPY --link --from=opencdc                      ${TOOLS}/opencdc                 ${TOOLS}/opencdc/
+COPY --link --from=openvaf                      ${TOOLS}/openvaf                 ${TOOLS}/openvaf/
+COPY --link --from=osic-multitool               ${TOOLS}/osic-multitool          ${TOOLS}/osic-multitool/
+COPY --link --from=padring                      ${TOOLS}/padring                 ${TOOLS}/padring/
+COPY --link --from=qflow                        ${TOOLS}/qflow                   ${TOOLS}/qflow/
+COPY --link --from=rftoolkit                    ${TOOLS}/rftoolkit               ${TOOLS}/rftoolkit/
+COPY --link --from=slang-yosys-plugin           ${TOOLS}/slang-yosys-plugin      ${TOOLS}/slang-yosys-plugin/
+COPY --link --from=spicebind                    ${TOOLS}/spicebind               ${TOOLS}/spicebind/
+COPY --link --from=svck                         ${TOOLS}/svck                    ${TOOLS}/svck/
+COPY --link --from=veryl                        ${TOOLS}/veryl                   ${TOOLS}/veryl/
+COPY --link --from=xcircuit                     ${TOOLS}/xcircuit                ${TOOLS}/xcircuit/
+
+#######################################################################
 # Final output container
 #######################################################################
 FROM ${BASE_IMAGE} AS iic-osic-tools
@@ -124,74 +162,55 @@ ARG CONTAINER_TAG=unknown
 ENV IIC_OSIC_TOOLS_VERSION=${CONTAINER_TAG}
 
 # Copy all layers into the final container
-COPY --link --from=checkrtl-yosys-plugin        ${TOOLS}/checkrtl-yosys-plugin  ${TOOLS}/checkrtl-yosys-plugin/
-COPY --link --from=covered                      ${TOOLS}/covered                ${TOOLS}/covered/
-COPY --link --from=cvc_rv                       ${TOOLS}/cvc_rv                 ${TOOLS}/cvc_rv/
+COPY --link --from=small-tools                  ${TOOLS}/                       ${TOOLS}/
 COPY --link --from=davinci                      ${TOOLS}/davinci                ${TOOLS}/davinci/
 COPY --link --from=door                         ${TOOLS}/door                   ${TOOLS}/door/
 COPY --link --from=fpga                         ${TOOLS}/fpga                   ${TOOLS}/fpga/
-COPY --link --from=gaw3-xschem                  ${TOOLS}/gaw3-xschem            ${TOOLS}/gaw3-xschem/
-COPY --link --from=gds3d                        ${TOOLS}/gds3d                  ${TOOLS}/gds3d/
-# Only copy the GDS3D techfile additions, not the whole PDK tree the gds3d
-# stage inherits from open_pdks (which is copied below and would be duplicated)
-COPY --link --from=gds3d                        ${PDK_ROOT}/sky130A/libs.tech/gds3d/ ${PDK_ROOT}/sky130A/libs.tech/gds3d/
 COPY --link --from=ghdl                         ${TOOLS}/ghdl                   ${TOOLS}/ghdl/
-COPY --link --from=ghdl-yosys-plugin            ${TOOLS}/ghdl-yosys-plugin/     ${TOOLS}/ghdl-yosys-plugin/
-COPY --link --from=gtkwave                      ${TOOLS}/gtkwave                ${TOOLS}/gtkwave/
-COPY --link --from=irsim                        ${TOOLS}/irsim                  ${TOOLS}/irsim/
 COPY --link --from=iverilog                     ${TOOLS}/iverilog               ${TOOLS}/iverilog/
 COPY --link --from=kactus2                      ${TOOLS}/kactus2                ${TOOLS}/kactus2/
 COPY --link --from=kepler-formal                ${TOOLS}/kepler-formal          ${TOOLS}/kepler-formal/
 COPY --link --from=klayout                      ${TOOLS}/klayout                ${TOOLS}/klayout/
-COPY --link --from=kqcircuits                   ${TOOLS}/kqcircuits             ${TOOLS}/kqcircuits/
-COPY --link --from=magic                        ${TOOLS}/magic                  ${TOOLS}/magic/
-COPY --link --from=netgen                       ${TOOLS}/netgen                 ${TOOLS}/netgen/
 COPY --link --from=ngspice                      ${TOOLS}/ngspice                ${TOOLS}/ngspice/
-COPY --link --from=ngspyce                      ${TOOLS}/ngspyce                ${TOOLS}/ngspyce/
 COPY --link --from=nvc                          ${TOOLS}/nvc                    ${TOOLS}/nvc/
-COPY --link --from=opencdc                      ${TOOLS}/opencdc                ${TOOLS}/opencdc/
 COPY --link --from=openems                      ${TOOLS}/openems               ${TOOLS}/openems/
 COPY --link --from=open_pdks                    ${PDK_ROOT}/                    ${PDK_ROOT}/
 COPY --link --from=openroad                     ${TOOLS}/openroad               ${TOOLS}/openroad/
 COPY --link --from=openroad-librelane           ${TOOLS}/openroad-librelane     ${TOOLS}/openroad-librelane/
-COPY --link --from=openvaf                      ${TOOLS}/openvaf                ${TOOLS}/openvaf/
-COPY --link --from=osic-multitool               ${TOOLS}/osic-multitool         ${TOOLS}/osic-multitool/
-COPY --link --from=padring                      ${TOOLS}/padring                ${TOOLS}/padring/
 COPY --link --from=palace                       ${TOOLS}/palace                 ${TOOLS}/palace/
 COPY --link --from=pulp-tools                   ${TOOLS}/pulp                   ${TOOLS}/pulp/
-COPY --link --from=qflow                        ${TOOLS}/qflow                  ${TOOLS}/qflow/
 COPY --link --from=qucs-s                       ${TOOLS}/qucs-s                 ${TOOLS}/qucs-s/
-COPY --link --from=rftoolkit                    ${TOOLS}/rftoolkit              ${TOOLS}/rftoolkit/
 COPY --link --from=riscv-gnu-toolchain          ${TOOLS}/riscv-gnu-toolchain    ${TOOLS}/riscv-gnu-toolchain/
 COPY --link --from=sby-solvers                  ${TOOLS}/sby-solvers            ${TOOLS}/sby-solvers/
 COPY --link --from=slang                        ${TOOLS}/slang                  ${TOOLS}/slang/
-COPY --link --from=slang-yosys-plugin           ${TOOLS}/slang-yosys-plugin     ${TOOLS}/slang-yosys-plugin/
-COPY --link --from=spicebind                    ${TOOLS}/spicebind              ${TOOLS}/spicebind/
 COPY --link --from=spike                        ${TOOLS}/spike                  ${TOOLS}/spike/
 COPY --link --from=surelog                      ${TOOLS}/surelog                ${TOOLS}/surelog/
 COPY --link --from=surfer                       ${TOOLS}/surfer                 ${TOOLS}/surfer/
-COPY --link --from=svck                         ${TOOLS}/svck                   ${TOOLS}/svck/
 COPY --link --from=uv                           ${TOOLS}/uv                     ${TOOLS}/uv/
 COPY --link --from=vacask                       ${TOOLS}/vacask                 ${TOOLS}/vacask/
 COPY --link --from=verible                      ${TOOLS}/verible                ${TOOLS}/verible/
 COPY --link --from=verilator                    ${TOOLS}/verilator              ${TOOLS}/verilator/
-COPY --link --from=veryl                        ${TOOLS}/veryl                  ${TOOLS}/veryl/
-COPY --link --from=xcircuit                     ${TOOLS}/xcircuit               ${TOOLS}/xcircuit/
 COPY --link --from=xezim                        ${TOOLS}/xezim                  ${TOOLS}/xezim/
 COPY --link --from=xschem                       ${TOOLS}/xschem                 ${TOOLS}/xschem/
 COPY --link --from=xyce                         ${TOOLS}/xyce                   ${TOOLS}/xyce/
 COPY --link --from=yosys                        ${TOOLS}/yosys                  ${TOOLS}/yosys/
 
-# Copy tool version file
-COPY tool_metadata.yml /
-
-# Copy EDA skeleton into image. It carries the MIME types and desktop entries
+# Copy the tool version file and the EDA skeleton into the image. The skeleton carries the MIME types and desktop entries
 # for the EDA formats, so both databases are rebuilt in the RUN below -- the
 # base image compiled them before this skeleton existed, which left the EDA
 # globs out of mime.cache entirely (a .sch resolved as text/plain).
-COPY images/iic-osic-tools/skel /
+# COPY keeps the modes of the build context. With a umask of 027 on the build host
+# /usr/share/pixmaps was closed to users, with the icons of all packages in it, so the
+# RUN below opens it again.
+COPY tool_metadata.yml images/iic-osic-tools/skel /
 
-# Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons
+# Install EDA packages from Python, NPM, and GEM; install examples; install KLayout add-ons;
+# put the GDS3D techfile into the PDK (sky130A is a symlink, so a COPY --link cannot);
+# write the versions of the installed Python packages next to the tool version file (in a
+# login shell, since some packages are found only through the PYTHONPATH of the profile script);
+# fill ccache for the first Verilator build (before the chmod of /headless, which opens it to users);
+# compile the Python files of the PDKs and the SAK, as users cannot write bytecode there (a file
+# of a PDK that does not compile gives only a warning)
 #RUN git clone --depth=1 https://github.com/iic-jku/SKY130_SAR-ADC1.git ${EXAMPLES}/SKY130_SAR-ADC1 && \
 #    git clone --depth=1 https://github.com/iic-jku/SKY130_PLL1.git ${EXAMPLES}/SKY130_PLL1 && \
 #    git clone --depth=1 https://github.com/mabrains/Analog_blocks.git ${EXAMPLES}/SKY130_ANALOG-BLOCKS
@@ -199,21 +218,45 @@ RUN bash /headless/scripts/install_eda.sh && \
     git clone --depth=1 https://github.com/mole99/ota-5t.git ${EXAMPLES}/cace/ota-5t && \
     git clone --depth=1 https://github.com/iic-jku/analog-circuit-design ${EXAMPLES}/analog-course && \
     find ${EXAMPLES} -type d -name .git -prune -exec rm -rf {} + && \
+    install -D -m 644 ${TOOLS}/gds3d/share/sky130.txt ${PDK_ROOT}/sky130A/libs.tech/gds3d/gds3d_tech.txt && \
     bash /headless/scripts/install_klayout.sh && \
     bash /headless/scripts/install_links.sh && \
-    chmod 755 /tool_metadata.yml && \
+    IIC_OSIC_TOOLS_QUIET=1 bash -l /headless/scripts/warm_ccache.sh && \
+    IIC_OSIC_TOOLS_QUIET=1 bash -lc 'python3 -m pip list --format=freeze --disable-pip-version-check' > /tool_metadata_python.txt && \
+    chmod 644 /tool_metadata.yml /tool_metadata_python.txt && \
     chmod -R 777 /headless && \
     find /headless -type f -not -name "*.sh" -exec chmod 666 {} \; && \
     chmod -R 777 /headless/.local/share/veryl && \
     find /usr/share -type f -name "*.desktop" -exec chmod 644 {} \; && \
     find /usr/share -type f -name "iic*" -exec chmod 644 {} \; && \
     chmod 644 /usr/share/applications/mimeapps.list && \
+    chmod -R a+rX /usr/share/pixmaps && \
     update-mime-database /usr/share/mime && \
     update-desktop-database /usr/share/applications && \
     chmod -R 755 /foss/examples && \
     find /foss/examples -type f -not -name "*.sh" -exec chmod 644 {} \; && \
+    { python3 -m compileall -q -j 0 ${PDK_ROOT} ${TOOLS}/sak || echo "[WARNING] Some Python files of the PDKs or the SAK do not compile."; } && \
     chmod -R 755 /foss/tools/sak
-    
+
+# Environment of a command started without a login shell (docker exec, a CI step,
+# another entrypoint). These are the values that the profile script
+# (images/base/skel/etc/profile.d/iic-osic-tools-setup.sh) sets for the default PDK,
+# keep the two in sync (_tests/098 compares them). The order of PYTHONPATH matters:
+# with the tools first, "import klayout" finds another module. Left out is what depends
+# on the user, HOME or the architecture. This stays below the RUN steps, the build
+# does not need it.
+ENV PATH=${TOOLS}/bin:${TOOLS}/sak:${PATH}:${TOOLS}/kactus2:${TOOLS}/klayout:${TOOLS}/osic-multitool \
+    LD_LIBRARY_PATH=${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib \
+    PYTHONPATH=/usr/lib/python312.zip:/usr/lib/python3.12:/usr/lib/python3.12/lib-dynload:/usr/local/lib/python3.12/dist-packages:${TOOLS}/kqcircuits/site:/usr/lib/python3/dist-packages:${TOOLS}/davinci/local/lib/python3.12/dist-packages:${TOOLS}/fpga/local/lib/python3.12/dist-packages:${TOOLS}/ngspyce/local/lib/python3.12/dist-packages:${TOOLS}/openems/local/lib/python3.12/dist-packages:${TOOLS}/yosys/share/yosys/python3:${TOOLS}/klayout/pymod:${TOOLS}/vacask/lib/vacask/python:${TOOLS}/sak:${TOOLS}/xezim/share/cocotb \
+    SAK=${TOOLS}/sak \
+    UVM_HOME=${TOOLS}/verilator/share/uvm \
+    _LLN_OVERRIDE_OPENROAD=${TOOLS}/openroad-librelane/bin/openroad \
+    PDK=ihp-sg13g2 \
+    PDKPATH=${PDK_ROOT}/ihp-sg13g2 \
+    STD_CELL_LIBRARY=sg13g2_stdcell \
+    SPICE_USERINIT_DIR=${PDK_ROOT}/ihp-sg13g2/libs.tech/ngspice \
+    KLAYOUT_PATH=/headless/.klayout:${PDK_ROOT}/ihp-sg13g2/libs.tech/klayout:${PDK_ROOT}/ihp-sg13g2/libs.tech/klayout/tech
+
 # Metadata labels
 LABEL org.opencontainers.image.authors="Harald Pretl <harald.pretl@jku.at>; Georg Zachl <georg.zachl@jku.at>; Simon Dorrer <simon.dorrer@jku.at>" \
       org.opencontainers.image.url="https://github.com/iic-jku/iic-osic-tools" \

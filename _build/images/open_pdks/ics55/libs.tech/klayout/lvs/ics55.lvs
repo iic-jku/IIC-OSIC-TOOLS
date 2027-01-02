@@ -13,7 +13,8 @@
 # Not covered: resistors, diodes, BJTs, varactors, MoM capacitors, SRAM, ULVT
 # and the 2.5 V devices of the v2 IO library (nm2p5_lp, nmod3p3_lp and their
 # p-type twins). Their gates are left unextracted, so a design using them fails
-# LVS rather than passing silently. IO pads have to be black boxes.
+# LVS rather than passing silently. The IO cells have to be black boxes, their
+# vendor GDS has no diffusion and no poly.
 #
 # MOS devices are compared as three-terminal devices. The vendor CDLs tie the
 # bulk of every cell to VNW/VPW, while the cell layouts have no well or
@@ -23,7 +24,12 @@
 # Usage:
 #   klayout -b -r ics55.lvs -rd input=<gds> -rd schematic=<cdl/spice> \
 #     [-rd topcell=<name>] [-rd report=<lvsdb>] [-rd target_netlist=<cir>] \
-#     [-rd run_mode=deep|flat]
+#     [-rd run_mode=deep|flat] [-rd blackbox_cells="RE1 RE2 ..."]
+#
+# The content of the cells whose whole name matches one of the regular
+# expressions of blackbox_cells is not compared, only the connections of their
+# pins. The IO cells need this, see README.md for the expression. It has to match
+# no cell of the design, whose errors would be hidden.
 
 def ics55_opt(name, default = nil)
   v = eval("defined?($#{name}) ? $#{name} : nil")
@@ -42,6 +48,7 @@ topcell = ics55_opt("topcell")
 report_file = File.expand_path(ics55_opt("report", File.basename(input_file, ".*") + ".lvsdb"))
 target_file = File.expand_path(ics55_opt("target_netlist", File.basename(input_file, ".*") + "_extracted.cir"))
 run_mode = ics55_opt("run_mode", "deep")
+blackboxes = ics55_opt("blackbox_cells", "").split.map { |re| Regexp.new("\\A(?:#{re})\\z") }
 
 if topcell
   source(input_file, topcell)
@@ -73,12 +80,14 @@ class ICS55SpiceReaderDelegate < RBA::NetlistSpiceReaderDelegate
     device.connect_terminal("G", nets[1])
     device.connect_terminal("S", nets[2])
     # W and L arrive in m, the MOS device classes take um
-    device.set_parameter("W", (params["W"] || 0.0) * 1e6)
+    m = params["M"] || 1.0
+    raise "#{name}: invalid multiplier M=#{m}" unless m > 0
+    device.set_parameter("W", (params["W"] || 0.0) * m * 1e6)
     device.set_parameter("L", (params["L"] || 0.0) * 1e6)
-    device.set_parameter("AS", (params["AS"] || 0.0) * 1e12)
-    device.set_parameter("AD", (params["AD"] || 0.0) * 1e12)
-    device.set_parameter("PS", (params["PS"] || 0.0) * 1e6)
-    device.set_parameter("PD", (params["PD"] || 0.0) * 1e6)
+    device.set_parameter("AS", (params["AS"] || 0.0) * m * 1e12)
+    device.set_parameter("AD", (params["AD"] || 0.0) * m * 1e12)
+    device.set_parameter("PS", (params["PS"] || 0.0) * m * 1e6)
+    device.set_parameter("PD", (params["PD"] || 0.0) * m * 1e6)
     true
   end
 end
@@ -226,44 +235,95 @@ connect(aps, aps_lbl)
 # ---------------------------------------------------------------------------
 # Netlist preparation and compare
 # ---------------------------------------------------------------------------
-# Rails split inside a cell (e.g. VDD on both ends) are joined at the parent.
+# A block has to connect its rails itself. In a single cell they may be apart
+# (e.g. VDD on both ends), the next level joins them. A cell has no subcircuits
+# and a name like INVX1_9TSVT, everything else is a block.
+# Rails of a block that only have the same name stop the run with an error.
+top_circuit = schematic.circuit_by_name(topcell || source.cell_name)
+is_cell = top_circuit && top_circuit.each_subcircuit.none? && top_circuit.name =~ /_9T[SHL]VT\z/
+top_level(true) unless is_cell
+
 connect_implicit("VDD")
 connect_implicit("VSS")
 
 # Split gates: the layout often builds a series stack of width W as two
-# stacks of W/2 in parallel, each with its own middle node, where the CDL has
+# stacks of W/2 in parallel, each with its own middle nodes, where the CDL has
 # one stack. combine_devices only merges devices on the same nets, so the
 # middle nodes are joined first (what Calibre's LVS REDUCE SPLIT GATES does).
-# A candidate is a net without pins that connects the source/drain of exactly
-# two MOS devices. Candidates join when their devices agree in class, L and
-# gate net, and in the far ends that are not candidates themselves. Both
-# netlists get the same reduction.
+# A middle node is a net without pins that connects the source/drain of exactly
+# two MOS devices of the same type. Stacks join only when they are the same from
+# end to end: the nets at both ends, and class, L and gate net of every device
+# in this order.
+# Joining their middle nodes then opens no new path. The stacks may have different
+# widths, but the widths along a stack have to be in the same proportion, within 1 %
+# as in the compare. Otherwise two stacks with a narrow device at different places
+# would look like two even ones. Only the PMOS pair of TBUFX6 and TBUFX8 is not in
+# proportion, so exactly these widths are allowed. Both netlists get the same
+# reduction.
+ICS55_UNEVEN = [[0.36, 0.59], [0.59, 0.59]]
+
+def ics55_stacks(circuit)
+  # The nets of a netlist read from a file all have the cluster ID 0.
+  id = lambda { |net| [net.cluster_id, net.expanded_name] }
+  middle = {}
+  circuit.each_net do |net|
+    next if net.pin_count > 0 || net.subcircuit_pin_count > 0 || net.terminal_count != 2
+    refs = []
+    net.each_terminal { |t| refs << [t.device, t.terminal_id] }
+    next unless refs.all? { |d, tid| d.device_class.is_a?(RBA::DeviceClassMOS3Transistor) && tid != 1 }
+    a, b = refs.map { |d, _| d }
+    middle[id.call(net)] = [net, refs] if a.id != b.id && a.device_class.name == b.device_class.name
+  end
+  seen = {}
+  # From a middle node through this device to the end of the stack
+  walk = lambda do |device, terminal|
+    devices, nets = [], []
+    loop do
+      devices << device
+      far = device.net_for_terminal(terminal == 0 ? 2 : 0)
+      return nil if far.nil?
+      return [devices, nets, far] unless middle.key?(id.call(far))
+      return nil if seen[id.call(far)] # a ring
+      seen[id.call(far)] = true
+      nets << far
+      device, terminal = middle[id.call(far)][1].find { |d, _| d.id != device.id }
+    end
+  end
+  stacks = []
+  middle.each do |key, (net, refs)|
+    next if seen[key]
+    seen[key] = true
+    a, b = refs.map { |d, tid| walk.call(d, tid) }
+    next if a.nil? || b.nil?
+    devices, nets = a[0].reverse + b[0], a[1].reverse + [net] + b[1]
+    gates = devices.map { |d| [d.device_class.name, d.parameter("L").round(4), id.call(d.net_for_terminal(1))] }
+    one_way = [id.call(a[2]), gates, id.call(b[2])].inspect
+    other_way = [id.call(b[2]), gates.reverse, id.call(a[2])].inspect
+    widths = devices.map { |d| d.parameter("W") }
+    stacks << (one_way <= other_way ? [one_way, nets, widths] : [other_way, nets.reverse, widths.reverse])
+  end
+  stacks
+end
+
+def ics55_proportional?(a, b)
+  return true if [a, b].map { |w| w.map { |x| x.round(3) }.sort }.sort == ICS55_UNEVEN
+  a.zip(b).all? { |x, y| (x * b.sum - y * a.sum).abs <= 0.01 * y * a.sum }
+end
+
 def ics55_reduce_split_gates(nl)
   nl.each_circuit do |circuit|
     circuit.combine_devices
     loop do
-      cand = {}
-      circuit.each_net do |net|
-        next if net.pin_count > 0 || net.subcircuit_pin_count > 0 || net.terminal_count != 2
-        refs = []
-        net.each_terminal { |t| refs << [t.device, t.terminal_id] }
-        next unless refs.all? { |d, tid| d.device_class.is_a?(RBA::DeviceClassMOS3Transistor) && tid != 1 }
-        cand[net.cluster_id] = [net, refs]
-      end
-      groups = {}
-      cand.each_value do |net, refs|
-        key = refs.map do |d, tid|
-          far = d.net_for_terminal(tid == 0 ? 2 : 0)
-          far_key = (far.nil? || cand.key?(far.cluster_id)) ? "*" : far.cluster_id
-          [d.device_class.name, d.parameter("L").round(4), d.net_for_terminal(1).cluster_id, far_key].join("/")
-        end.sort.join("|")
-        (groups[key] ||= []) << net
-      end
       joined = false
-      groups.each_value do |nets|
-        next if nets.size < 2
-        nets[1..-1].each { |n| circuit.join_nets(nets[0], n) }
-        joined = true
+      ics55_stacks(circuit).group_by { |s| s[0] }.each_value do |same|
+        until same.empty?
+          _, nets, widths = same.shift
+          alike, same = same.partition { |s| ics55_proportional?(widths, s[2]) }
+          alike.each do |_, other_nets|
+            nets.zip(other_nets).each { |n, o| circuit.join_nets(n, o) }
+            joined = true
+          end
+        end
       end
       break unless joined
       circuit.combine_devices
@@ -271,6 +331,51 @@ def ics55_reduce_split_gates(nl)
   end
 end
 
+# The compare pairs the pins of two empty circuits in any order when the names
+# differ. So the pins of a black box are compared by name. The extracted cell has
+# no pin for a port that the layout leaves open, which has to be open in the
+# schematic as well.
+def ics55_same_pins?(layout, reference)
+  found = layout.each_pin.map { |pin| pin.name.upcase }
+  ports = reference.each_pin.map { |pin| [pin.name.upcase, pin.id] }.to_h
+  used = ports.reject do |_, id|
+    reference.each_ref.all? do |ref|
+      net = ref.net_for_pin(id)
+      net.nil? || net.terminal_count + net.subcircuit_pin_count + net.pin_count < 2
+    end
+  end
+  wrong = found.select { |name| !ports.key?(name) || found.count(name) > 1 }.uniq
+  missing = used.keys - found
+  return true if wrong.empty? && missing.empty?
+  puts "ERROR : The pins of the black box #{reference.name} differ, wrong in the layout: #{wrong.inspect}, missing: #{missing.inspect}"
+  false
+end
+
+# The black boxes keep their pins, and a match needs the same ones on both sides.
+# A cell without pins in the schematic (a corner or a filler) is no black box, it
+# drops out of the schematic and its metal counts for the level above.
+names = schematic.each_circuit.select { |c| c.pin_count > 0 && blackboxes.any? { |re| c.name =~ re } }.map(&:name)
+wrong_boxes = []
+names.each do |name|
+  raise "ics55.lvs: the top cell #{name} cannot be a black box" if name == (topcell || source.cell_name)
+  # Blanking a cell also deletes the cells that only it uses.
+  boxes = [netlist, schematic].map { |nl| nl.circuit_by_name(name) }
+  next if boxes.any?(&:nil?)
+  puts "Black box: #{name}"
+  wrong_boxes << name unless ics55_same_pins?(*boxes)
+  boxes.each(&:blank)
+end
+
+# Circuits without devices drop out below, and with them the check of their
+# connections. This is intended for the IO pads, other cells need a look.
+schematic.each_circuit do |c|
+  next if c.each_device.any? || c.each_subcircuit.any? || c.each_ref.none? || c.dont_purge
+  puts "WARNING : #{c.name} has no devices in the schematic, its connections are not checked"
+end
+
+# A rail or an output with two terminals is no middle node. The pins show it, which
+# the extracted top cell gets only now.
+netlist.make_top_level_pins
 ics55_reduce_split_gates(netlist)
 ics55_reduce_split_gates(schematic)
 
@@ -290,7 +395,18 @@ end
 
 align
 
-if compare
+# Another name makes the compare fail, so that the report shows the mismatch too.
+# This comes after align, which dissolves circuits without a counterpart.
+wrong_boxes.each { |name| netlist.circuit_by_name(name).name = "#{name}_WRONG_PINS" }
+
+match = compare
+# The compare finds a match also when two ports are swapped.
+if match && netlist.top_circuit && !flag_missing_ports
+  puts "ERROR : The ports of the layout have other names than in the schematic"
+  match = false
+end
+
+if match
   puts "Congratulations! Netlists match."
 else
   puts "ERROR : Netlists don't match"

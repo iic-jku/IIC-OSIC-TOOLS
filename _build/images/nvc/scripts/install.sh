@@ -15,4 +15,7 @@ mkdir build && cd build
 make -j"$(nproc)"
 make install
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${NVC_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+
 echo "${NVC_NAME} ${NVC_REPO_COMMIT}" > "${TOOLS}/${NVC_NAME}/SOURCES"

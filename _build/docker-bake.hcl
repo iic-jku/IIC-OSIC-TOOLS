@@ -364,6 +364,20 @@ target "magic" {
   cache-to   = cache_to("magic")
 }
 
+target "mom25d" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/mom25d/Dockerfile"
+  tags       = [img("tool-mom25d-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("mom25d")
+  cache-to   = cache_to("mom25d")
+}
+
 target "netgen" {
   inherits   = ["base-tool"]
   dockerfile = "images/netgen/Dockerfile"
@@ -376,6 +390,20 @@ target "netgen" {
   }
   cache-from = tool_cache_from("netgen")
   cache-to   = cache_to("netgen")
+}
+
+target "netlistsvg" {
+  inherits   = ["base-tool"]
+  dockerfile = "images/netlistsvg/Dockerfile"
+  tags       = [img("tool-netlistsvg-latest")]
+  contexts = {
+    "ctx-base-dev"  = basedep("base-dev")
+  }
+  args = {
+    BASE_IMAGE_BUILD = "ctx-base-dev"
+  }
+  cache-from = tool_cache_from("netlistsvg")
+  cache-to   = cache_to("netlistsvg")
 }
 
 target "ngspyce" {
@@ -779,10 +807,10 @@ target "gds3d" {
   dockerfile = "images/gds3d/Dockerfile"
   tags       = [img("tool-gds3d-latest")]
   contexts = {
-    "ctx-open_pdks"  = tooldep("open_pdks")
+    "ctx-base-dev"  = basedep("base-dev")
   }
   args = {
-    TOOL_IMAGE_OPEN_PDKS = "ctx-open_pdks"
+    BASE_IMAGE_BUILD = "ctx-base-dev"
   }
   cache-from = tool_cache_from("gds3d")
   cache-to   = cache_to("gds3d")
@@ -955,7 +983,9 @@ target "image-full" {
     "ctx-klayout"              = tooldep("klayout")
     "ctx-kqcircuits"           = tooldep("kqcircuits")
     "ctx-magic"                = tooldep("magic")
+    "ctx-mom25d"               = tooldep("mom25d")
     "ctx-netgen"               = tooldep("netgen")
+    "ctx-netlistsvg"           = tooldep("netlistsvg")
     "ctx-ngspice"              = tooldep("ngspice")
     "ctx-ngspyce"              = tooldep("ngspyce")
     "ctx-nvc"                  = tooldep("nvc")
@@ -1012,7 +1042,9 @@ target "image-full" {
     TOOL_IMAGE_KLAYOUT             = "ctx-klayout"
     TOOL_IMAGE_KQCIRCUITS          = "ctx-kqcircuits"
     TOOL_IMAGE_MAGIC               = "ctx-magic"
+    TOOL_IMAGE_MOM25D              = "ctx-mom25d"
     TOOL_IMAGE_NETGEN              = "ctx-netgen"
+    TOOL_IMAGE_NETLISTSVG          = "ctx-netlistsvg"
     TOOL_IMAGE_NGSPICE             = "ctx-ngspice"
     TOOL_IMAGE_NGSPYCE             = "ctx-ngspyce"
     TOOL_IMAGE_NVC                 = "ctx-nvc"
@@ -1086,7 +1118,9 @@ group "tools" {
     "klayout",
     "kqcircuits",
     "magic",
+    "mom25d",
     "netgen",
+    "netlistsvg",
     "ngspice",
     "ngspyce",
     "nvc",
@@ -1138,6 +1172,7 @@ group "tools-level-1" {
     "door",
     "fpga",
     "gaw3-xschem",
+    "gds3d",
     "ghdl",
     "gtkwave",
     "irsim",
@@ -1147,7 +1182,9 @@ group "tools-level-1" {
     "klayout",
     "kqcircuits",
     "magic",
+    "mom25d",
     "netgen",
+    "netlistsvg",
     "ngspyce",
     "nvc",
     "openems",
@@ -1184,7 +1221,7 @@ group "tools-level-2" {
 }
 
 group "tools-level-3" {
-  targets = ["gds3d", "ngspice"]
+  targets = ["ngspice"]
 }
 
 group "tools-level-4" {

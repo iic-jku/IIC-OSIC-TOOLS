@@ -10,11 +10,19 @@
 # passwd entry with /bin/sh for the container UID), and a syntax error aborts
 # `sh -l`, which PyOPUS spawns to read the environment (pyopus/misc/env.py).
 
+# True if directory $2 is in the list $1. The image presets PATH and PYTHONPATH.
+_path_has() {
+    case ":$1:" in
+        *":$2:"*) return 0 ;;
+    esac
+    return 1
+}
+
 _path_add_tool() {
     local tool_name=$1
     local d
     for d in "$TOOLS/$tool_name" ; do
-        if [ -d "${d}" ]; then
+        if [ -d "${d}" ] && ! _path_has "$PATH" "${d%/}"; then
             export PATH=$PATH:${d%/}
         fi
     done
@@ -24,7 +32,7 @@ _path_add_tool_custom() {
     local custom_path=$1
     local d
     for d in "$TOOLS/$custom_path/" ; do
-        if [ -d "${d}" ]; then
+        if [ -d "${d}" ] && ! _path_has "$PATH" "${d%/}"; then
             export PATH=$PATH:${d%/}
         fi
     done
@@ -35,9 +43,15 @@ _path_add_tool_python() {
     local d
     for d in "$TOOLS/$tool_name"/local/lib/python3*/dist-packages ; do
         if [ -d "${d}" ]; then
-            export PYTHONPATH=$PYTHONPATH:${d}
+            _pythonpath_add "${d}"
         fi
     done
+}
+
+_pythonpath_add() {
+    if ! _path_has "$PYTHONPATH" "$1"; then
+        export PYTHONPATH=$PYTHONPATH:$1
+    fi
 }
 
 _add_resolution() {
@@ -58,6 +72,15 @@ _add_resolution() {
 }
 
 if [ -z "${FOSS_INIT_DONE+x}" ]; then
+    # For commands started without a shell, the image presets the values of this
+    # script for the default PDK (ENV in _build/images/iic-osic-tools/Dockerfile,
+    # keep the two in sync, _tests/098 compares them). Drop the presets that depend
+    # on the PDK, or they would stay after `-e PDK=<other>` or `-e PDK_ROOT=<dir>`.
+    [ "${PDKPATH}" = "/foss/pdks/ihp-sg13g2" ] && unset PDKPATH
+    [ "${STD_CELL_LIBRARY}" = "sg13g2_stdcell" ] && unset STD_CELL_LIBRARY
+    [ "${SPICE_USERINIT_DIR}" = "/foss/pdks/ihp-sg13g2/libs.tech/ngspice" ] && unset SPICE_USERINIT_DIR
+    [ "${KLAYOUT_PATH}" = "/headless/.klayout:/foss/pdks/ihp-sg13g2/libs.tech/klayout:/foss/pdks/ihp-sg13g2/libs.tech/klayout/tech" ] && unset KLAYOUT_PATH
+
     _path_add_tool          "kactus2"
     _path_add_tool          "klayout"
     _path_add_tool_custom   "osic-multitool"
@@ -65,7 +88,12 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     export SAK=$TOOLS/sak
     # /usr/local/sbin is already part of the image's default PATH, so do not
     # prepend it again here (it would show up twice).
-    export PATH=$TOOLS/bin:$SAK:$PATH
+    # The tools have to come first. Distrobox puts the PATH of the host in front of
+    # the one of the image, and /usr/local/bin/librelane would hide the wrapper.
+    case "$PATH" in
+        "$TOOLS/bin:$SAK:"*) ;;
+        *) export PATH=$TOOLS/bin:$SAK:$PATH ;;
+    esac
 
     # Seed PYTHONPATH with the interpreter's default paths so the tool-specific
     # entries appended below extend (rather than shadow) the system modules.
@@ -74,13 +102,13 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     _path_add_tool_python "fpga"
     _path_add_tool_python "ngspyce"
     _path_add_tool_python "openems"
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/yosys/share/yosys/python3
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/klayout/pymod
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/vacask/lib/vacask/python
+    _pythonpath_add "$TOOLS/yosys/share/yosys/python3"
+    _pythonpath_add "$TOOLS/klayout/pymod"
+    _pythonpath_add "$TOOLS/vacask/lib/vacask/python"
     # the SAK modules (import sak_drc)
-    export PYTHONPATH=$PYTHONPATH:$SAK
+    _pythonpath_add "$SAK"
     # cocotb runner backend of xezim (import xezim_runner)
-    export PYTHONPATH=$PYTHONPATH:$TOOLS/xezim/share/cocotb
+    _pythonpath_add "$TOOLS/xezim/share/cocotb"
 
     # Add local directories in $HOME so the user can upgrade PIP packages.
     PYTHON_VERSION=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
@@ -91,7 +119,6 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     # shellcheck disable=SC2086
     LD_LIBRARY_PATH="${TOOLS}/klayout:${TOOLS}/ngspice/lib:${TOOLS}/iverilog/lib:${TOOLS}/openems/lib:${TOOLS}/kactus2:${TOOLS}/gtkwave/lib/$(uname -m)-linux-gnu:${TOOLS}/kepler-formal/lib:${TOOLS}/door/lib" && export LD_LIBRARY_PATH
     export EDITOR="gedit"
-    export PYTHONPYCACHEPREFIX="/tmp/pycache"
     # KLayout writes its settings there. The packages of the image stay available through KLAYOUT_PATH if /headless is read-only.
     export KLAYOUT_HOME="/headless/.klayout"
     if [ ! -w "$KLAYOUT_HOME" ] && [ -w "$HOME" ]; then
@@ -99,6 +126,40 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     fi
     export SHELL=/bin/bash
     export UVM_HOME="${TOOLS}/verilator/share/uvm"
+
+    # With a CPU quota (docker run --cpus), OpenMP and OpenBLAS still start one
+    # thread per visible CPU, which is much slower than one per CPU of the quota.
+    # Reads the limit of cgroup v2, or of v1, and changes nothing without one.
+    _iic_math_threads() {
+        local q='' period='' dir threads cpus
+        if [ -r /sys/fs/cgroup/cpu.max ]; then
+            IFS=' ' read -r q period 2>/dev/null < /sys/fs/cgroup/cpu.max || return 0
+        else
+            for dir in /sys/fs/cgroup/cpu /sys/fs/cgroup/cpu,cpuacct /sys/fs/cgroup/cpuacct,cpu; do
+                [ -r "$dir/cpu.cfs_quota_us" ] && [ -r "$dir/cpu.cfs_period_us" ] || continue
+                read -r q 2>/dev/null < "$dir/cpu.cfs_quota_us" || return 0
+                read -r period 2>/dev/null < "$dir/cpu.cfs_period_us" || return 0
+                break
+            done
+        fi
+        case "$q" in ''|0*|*[!0-9]*) return 0 ;; esac
+        case "$period" in ''|0*|*[!0-9]*) return 0 ;; esac
+        # Rounded up. nproc obeys OMP_NUM_THREADS, so ask it without.
+        threads=$(( (q - 1) / period + 1 ))
+        cpus=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc) || return 0
+        if [ "$threads" -gt 0 ] && [ "$threads" -lt "$cpus" ]; then
+            export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$threads}"
+            export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-$threads}"
+        fi
+    }
+    _iic_math_threads
+    unset -f _iic_math_threads
+
+    # A Linux VM on an Apple M4 can report sve2 without sve. LLVM then emits SVE instructions for numba code, which stops with "Illegal instruction" (kernel bug, fixed in Linux 6.12.14 and 6.14 by commit 064737920bdb, but older VMs stay in use).
+    case " $(grep -m 1 '^Features' /proc/cpuinfo 2>/dev/null | tr '\t' ' ') " in
+        *" sve "*) ;;
+        *" sve2 "*) export NUMBA_CPU_NAME="${NUMBA_CPU_NAME:-generic}" ;;
+    esac
 
     # LibreLane's Odb steps run `openroad -python`, which only the CMake build
     # openroad-librelane supports. The librelane wrapper in $TOOLS/bin puts it
@@ -143,6 +204,7 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
             ics55)                STD_CELL_LIBRARY="ICsprout55_SC9T_BASIC_SVT" ;;
             asap7)                STD_CELL_LIBRARY="asap7sc7p5t" ;;
             TR-1um)               STD_CELL_LIBRARY="tr1um_os_sc_11t" ;;
+            nangate45)            STD_CELL_LIBRARY="NangateOpenCellLibrary" ;;
             *)
                 [ -z "${IIC_OSIC_TOOLS_QUIET}" ] && \
                     echo "[WARN] No standard cell library known for PDK '$PDK', leaving STD_CELL_LIBRARY unset."
@@ -155,8 +217,8 @@ if [ -z "${FOSS_INIT_DONE+x}" ]; then
     case "$PDK" in
         gf180mcuC) export GF_PDK_OPTION="${GF_PDK_OPTION:-C}" ;;
         gf180mcuD) export GF_PDK_OPTION="${GF_PDK_OPTION:-D}" ;;
-        # digital-only PDK without SPICE models
-        ics55) unset SPICE_USERINIT_DIR ;;
+        # digital-only PDKs without SPICE models
+        ics55|nangate45) unset SPICE_USERINIT_DIR ;;
     esac
 
     # This gets rid of the DBUS warning

@@ -133,7 +133,7 @@ What one run does:
    openroad builds with Bazel and keeps the Bazel disk cache in a BuildKit cache mount (`images/openroad/Dockerfile`), so a rebuild after a bump only compiles what changed. A local builder keeps that mount between builds. A runner starts with an empty builder, so the job loads the mount from the image `bazel-disk-cache-openroad` in the GHCR package of its architecture before the build and saves it there afterwards (`_build/tools/bazel_disk_cache.sh`, saved only when the Bazel step ran). The registry build cache cannot carry it, cache mounts are never exported. `install.sh` removes entries that no build used for 7 days. Without this, arm64 compiles all of OpenROAD every night, as the public OpenROAD remote cache only holds amd64 results.
 
 3. Publishes both `image-full` images as the multi-arch tag `ghcr.io/iic-jku/iic-osic-tools:nightly`.
-4. Runs `_tests/run_integration_tests.sh` on that tag on both architectures.
+4. Runs `_tests/run_integration_tests.sh` on that tag on both architectures, split into two jobs per architecture with `IIC_TEST_SHARD` (see `_tests/TESTS.md`).
 5. Reports. A failure opens the issue labelled `nightly-failure`, or comments on the open one, and turns the nightly PR into a draft. A green night with bumps opens or refreshes the PR `nightly` -> `next_release` and closes the failure issue. The workflow never merges.
 
 The workflow file has to be on `main`, because GitHub runs scheduled and dispatched workflows from the default branch. It checks out `next_release` itself, so the helpers it calls come from there.
@@ -188,7 +188,7 @@ Furthermore, the following variables can be set:
 
 #### Entrypoint script
 
-The entry point for this container is the [ui_startup.sh](https://github.com/iic-jku/iic-osic-tools/blob/main/_build/images/base/skel/dockerstartup/scripts/ui_startup.sh) script. It controls which kind of UI (Xvnc or connecting to local X11 server) is used. The control logic for the automatic mode is simple. If the environment variable `DISPLAY` is set, an existing X11 server is assumed, and the startup script runs an XFCE4 terminal. If the `DISPLAY` is not set, it starts Xvnc and the noVNC web interface. This behavior can be overwritten with command-line arguments.
+The container starts `tini` as init process, which reaps orphaned processes and forwards stop signals. It runs the [ui_startup.sh](https://github.com/iic-jku/iic-osic-tools/blob/main/_build/images/base/skel/dockerstartup/scripts/ui_startup.sh) script, which controls which kind of UI (Xvnc or connecting to local X11 server) is used. The control logic for the automatic mode is simple. If the environment variable `DISPLAY` is set, an existing X11 server is assumed, and the startup script runs an XFCE4 terminal. If the `DISPLAY` is not set, it starts Xvnc and the noVNC web interface. This behavior can be overwritten with command-line arguments.
 
 The following command-line arguments are supported:
 

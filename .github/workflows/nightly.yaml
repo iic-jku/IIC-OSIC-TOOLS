@@ -268,12 +268,16 @@ jobs:
   test:
     needs: [bump, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && !inputs.skip_tests }}
-    name: test (${{ matrix.arch }})
+    name: test (${{ matrix.arch }}, ${{ matrix.shard }}/2)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 350
     strategy:
       fail-fast: false
+      # Two jobs per architecture, balanced with _tests/runtimes.tsv. A third
+      # one gains nothing, test 020 alone takes as long as a job.
       matrix:
+        arch: [amd64, arm64]
+        shard: [1, 2]
         include:
           - arch: amd64
             runner: ubuntu-24.04
@@ -301,6 +305,7 @@ jobs:
         env:
           CONTAINER_ENGINE: docker
           IIC_TEST_PROGRESS: "0"
+          IIC_TEST_SHARD: ${{ matrix.shard }}/2
           IIC_TEST_RUNDIR: ${{ steps.disk.outputs.scratch }}/iic-tests
         run: |
           ./run_integration_tests.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/iic-osic-tools:nightly" 2>&1 \
@@ -310,13 +315,14 @@ jobs:
         if: failure()
         env:
           ARCH: ${{ matrix.arch }}
+          SHARD: ${{ matrix.shard }}
           RUNDIR: ${{ steps.disk.outputs.scratch }}/iic-tests
         run: |
           out="$RUNNER_TEMP/failure"
           mkdir -p "$out"
           run=$(find "$RUNDIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)
           {
-            echo "#### Regression tests failed on ${ARCH}"
+            echo "#### Regression tests failed on ${ARCH} (job ${SHARD}/2)"
             echo
             if [ -n "$run" ] && [ -s "$run/joblog.tsv" ]; then
               # joblog columns: Seq Host Starttime JobRuntime Send Receive Exitval Signal Command
@@ -329,7 +335,7 @@ jobs:
                 echo "\`$(basename "$log")\`:"
                 echo '```'
                 # every line but [INFO]: the [ERROR] line and what a test prints before it,
-                # e.g. the [REGRESSION] SUMMARY line of tests 26, 31, 47 and 48
+                # e.g. the [REGRESSION] SUMMARY line of tests 026, 031, 047 and 048
                 grep -v '^\[INFO\]' "$log" | tail -n 15 || tail -n 10 "$log"
                 echo '```'
               done
@@ -340,14 +346,14 @@ jobs:
               tail -n 40 "$RUNNER_TEMP/test-output.log" 2>/dev/null
               echo '```'
             fi
-          } > "$out/failure-test-${ARCH}.md"
-          cat "$out/failure-test-${ARCH}.md" >> "$GITHUB_STEP_SUMMARY"
+          } > "$out/failure-test-${ARCH}-${SHARD}.md"
+          cat "$out/failure-test-${ARCH}-${SHARD}.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload failure summary and logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: failure-test-${{ matrix.arch }}
+          name: failure-test-${{ matrix.arch }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/failure/
           retention-days: 14
 

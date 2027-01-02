@@ -7,11 +7,16 @@
 ARG BASE_IMAGE_BUILD="registry.iic.jku.at:5000/iic-osic-tools:base-dev"
 FROM ${BASE_IMAGE_BUILD} AS openroad
 ARG OPENROAD_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD.git"
-ARG OPENROAD_REPO_COMMIT="d489482d849b92cdf49fc4412016364fb5065f08"
+ARG OPENROAD_REPO_COMMIT="bd1adac9b4f2a1b59c93aa7f7daff7a5e02e35d3"
 ARG OPENROAD_NAME="openroad"
 # The Bazel disk cache lives in a cache mount, outside the image layers, so a
 # rebuild after a bump only compiles what changed. The nightly workflow carries
 # the mount from one run to the next (tools/bazel_disk_cache.sh).
-RUN --mount=type=bind,source=images/openroad,target=/images/openroad \
+RUN --mount=type=bind,source=images/openroad/scripts/install.sh,target=/images/openroad/scripts/install.sh \
     --mount=type=cache,id=bazel-disk-cache-openroad,target=/bazel-disk-cache,sharing=shared \
     bash /images/openroad/scripts/install.sh
+# After the build of OpenROAD, so a bump of the flow scripts does not repeat it
+ARG OPENROAD_FLOW_SCRIPTS_REPO_URL="https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git"
+ARG OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="81d3e8f335dfeac866a6e60726a3b3be13dd0e12"
+RUN --mount=type=bind,source=images/openroad/scripts/install_orfs.sh,target=/images/openroad/scripts/install_orfs.sh \
+    bash /images/openroad/scripts/install_orfs.sh

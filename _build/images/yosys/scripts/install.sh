@@ -63,8 +63,14 @@ autoconf
 make -j"$(nproc)"
 make install
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${YOSYS_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+
 echo "${YOSYS_NAME} ${YOSYS_REPO_COMMIT}" > "${TOOLS}/${YOSYS_NAME}/SOURCES"
 echo "${YOSYS_EQY_NAME} ${YOSYS_EQY_REPO_COMMIT}" >> "${TOOLS}/${YOSYS_NAME}/SOURCES"
 echo "${YOSYS_SBY_NAME} ${YOSYS_SBY_REPO_COMMIT}" >> "${TOOLS}/${YOSYS_NAME}/SOURCES"
 echo "${YOSYS_MCY_NAME} ${YOSYS_MCY_REPO_COMMIT}" >> "${TOOLS}/${YOSYS_NAME}/SOURCES"
 echo "${YICES2_NAME} ${YICES2_EFFECTIVE_REPO_COMMIT}" >> "${TOOLS}/${YOSYS_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

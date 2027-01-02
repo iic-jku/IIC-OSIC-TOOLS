@@ -56,3 +56,6 @@ mkdir -p "${TOOLS}/${PALACE_NAME}/bin" "${TOOLS}/${PALACE_NAME}/lib"
 install -m 755 /images/palace/scripts/run_palace   "${TOOLS}/${PALACE_NAME}/bin/run_palace"
 install -m 755 /images/palace/scripts/combine_snp  "${TOOLS}/${PALACE_NAME}/bin/combine_snp"
 install -m 644 /images/palace/scripts/combine_extend_snp.py "${TOOLS}/${PALACE_NAME}/lib/combine_extend_snp.py"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

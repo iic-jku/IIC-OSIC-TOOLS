@@ -58,10 +58,6 @@ bazelisk run "${BAZEL_ARGS[@]}" //:install -- "${TOOLS}/${OPENROAD_NAME}"
 # CMake build did (used as OPENSTA_EXE by ORFS)
 install -m 755 bazel-bin/openroad/sta/opensta "${TOOLS}/${OPENROAD_NAME}/bin/sta"
 
-# Get ORFS GitHub hash that works with this OR version
-ORFS_COMMIT=$(git ls-remote https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git HEAD | cut -f 1)
-echo "$ORFS_COMMIT" > "${TOOLS}/${OPENROAD_NAME}/ORFS_COMMIT"
-
 # Drop the Bazel output base and caches (many GB), they are build-time only
 bazelisk shutdown
 # Bazel sets the mtime of a disk cache entry when it writes or hits it, so
@@ -73,5 +69,11 @@ if [ -d "$DISK_CACHE" ]; then
     echo "[INFO] Bazel disk cache: $(du -sh "$DISK_CACHE" | cut -f1)"
 fi
 rm -rf "${HOME}/.cache/bazel" "${HOME}/.cache/bazel-disk-cache" "${HOME}/.cache/bazel-repository-cache" "${HOME}/.cache/bazelisk"
+# The .bazelrc of OpenROAD puts the repository cache (5 GB) below ~, which Bazel
+# expands to the home in /etc/passwd and not to $HOME
+rm -rf /root/.cache/bazel-repository-cache /root/.cache/bazel-disk-cache
 
 echo "${OPENROAD_NAME} ${OPENROAD_REPO_COMMIT}" > "${TOOLS}/${OPENROAD_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

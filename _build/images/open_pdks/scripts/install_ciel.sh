@@ -52,7 +52,7 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
 
 	# sky130A_mr.drc (from mpw_precheck): the deep-mode enclosing of nwell.6 between dnwell and the nwell holes
 	# of select()ed layout copies reports edges that do not exist on some layouts, such as an nwell.6 in the
-	# excluded IO cell sky130_fd_io__gpiov2_amux. Flat holes give the correct result, see _tests/79. Drop when
+	# excluded IO cell sky130_fd_io__gpiov2_amux. Flat holes give the correct result, see _tests/079. Drop when
 	# open_pdks installs the deck of fossi-foundation/mpw_precheck#4.
 	SKY130A_MR_DRC="$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
 	if grep -q "nwell_interact.holes.flatten" "$SKY130A_MR_DRC"; then
@@ -60,7 +60,7 @@ if [ -d "$PDK_ROOT/sky130A" ]; then
 	elif grep -q "dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)" "$SKY130A_MR_DRC"; then
 		sed -i "s/dnwell.enclosing(nwell_interact.holes, 1.03, euclidian)/dnwell.enclosing(nwell_interact.holes.flatten, 1.03, euclidian)/" "$SKY130A_MR_DRC"
 	else
-		echo "[WARNING] sky130A_mr.drc: the nwell.6 line to repair was not found, check _tests/79"
+		echo "[WARNING] sky130A_mr.drc: the nwell.6 line to repair was not found, check _tests/079"
 	fi
 
 	# Patch the pcells for compatibility with gdsfactory >= 8.x / kfactory >= 1.x
@@ -246,7 +246,7 @@ if [ -d "$PDK_ROOT/gf180mcuD" ]; then
 
     # Give universal write access to the macro directory, necessary for saving options
     # and creating the run directory.
-    chmod -R 777 "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/macros"
+    chmod -R a+rwX "$PDK_ROOT/gf180mcuD/libs.tech/klayout/tech/macros"
 fi
 
 echo "[INFO] GF180 PDK installation complete."

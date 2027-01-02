@@ -30,14 +30,14 @@ A PDK is installed in the `open_pdks` image (`_build/images/open_pdks/`) into `$
 - `skel/foss/tools/sak/sak-pdk-script.sh`: the PDK in the selection logic, its default `STD_CELL_LIBRARY`, and `SPICE_USERINIT_DIR` (unset it when the PDK has no ngspice init file).
 - `_build/images/base/skel/etc/profile.d/iic-osic-tools-setup.sh`: the same defaults for a container started with this PDK.
 - `sak_drc.py`, `sak_lvs.py` (and `sak_pex.py` if supported) and `PDK_FAMILIES` in `sak_common.py`: the engines the PDK has decks for. An engine without a deck refuses with a clear message (as Magic for `ics55` and `TR-1um`). `sak_tech.py` and `sak-render.py` where they hold per-PDK data.
-- KLayout: the technology (`.lyt`) under `libs.tech/klayout/tech`, whose name a new layout picks up (test 78), PCell and cell libraries.
+- KLayout: the technology (`.lyt`) under `libs.tech/klayout/tech`, whose name a new layout picks up (test 078), PCell and cell libraries.
 - xschem: `xschemrc` and symbols. Simulators: model includes for ngspice, and VACASK or Xyce where supported.
 - LibreLane: a `config.tcl` per standard-cell library, and an example design if it helps users start.
 
 ## 4. Test
 
-- A new test in the next free `_tests/NN/` per `AGENTS.md`: `sak-pdk <pdk>`, a schematic netlisted and simulated, DRC and LVS of standard cells with a passing and a deliberately failing case, and each `sak-*` path the PDK supports, including the refusals. Add its row to `_tests/TESTS.md`, and add it to `SLOW_TESTS` if it runs long.
-- Extend the tests that loop over all PDKs (e.g. test 78, the KLayout technology of each PDK).
+- A new test in the next free `_tests/NNN/` per `AGENTS.md`: `sak-pdk <pdk>`, a schematic netlisted and simulated, DRC and LVS of standard cells with a passing and a deliberately failing case, and each `sak-*` path the PDK supports, including the refusals. Add its row to `_tests/TESTS.md`, and add it to `_tests/runtimes.tsv` if it runs longer than 60 s.
+- Extend the tests that loop over all PDKs (e.g. test 078, the KLayout technology of each PDK).
 - Try the install script without an image build first: as root in the nightly image, export the Dockerfile's ARGs, point `PDK_ROOT` at a scratch directory, run the script, then run the new test as the normal user. Say that this is not the image build `AGENTS.md` asks for.
 
 ## 5. Document

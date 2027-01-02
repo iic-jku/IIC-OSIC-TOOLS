@@ -41,7 +41,7 @@ ICS55_PDK_REPO_URL="${ICS55_PDK_REPO_URL:-https://github.com/openecos-projects/i
 ICS55_PDK_REPO_COMMIT="${ICS55_PDK_REPO_COMMIT:-525ac37736bc43223259d853e20314f5bf60fe33}"
 ICS55_PDK_ASSET_TAG="${ICS55_PDK_ASSET_TAG:-v2-2026.10.28}"
 ICS55_OPENPDK_REPO_URL="${ICS55_OPENPDK_REPO_URL:-https://github.com/ckdur/icsprout55-openpdk.git}"
-ICS55_OPENPDK_REPO_COMMIT="${ICS55_OPENPDK_REPO_COMMIT:-d8581c2ee916be131ab5535126c98002a7fe877b}"
+ICS55_OPENPDK_REPO_COMMIT="${ICS55_OPENPDK_REPO_COMMIT:-dcc274b944bbfef7066f7980a82a2875f9c8e03b}"
 
 VTS="SVT HVT LVT"
 IO_LIB="ICsprout_55LLULP1225_IO_0901"
@@ -152,6 +152,29 @@ for vt in $VTS; do
 		echo "[ERROR] The antenna diode of $lib has no antenna cell class."
 		exit 1
 	fi
+	# Filler and tap cells are CLASS CORE as well. OpenROAD then counts them as
+	# logic, reports a utilization of 100 % once the fillers are placed and
+	# writes them into the netlist.
+	sed -i -E -e "/^MACRO G?FILL(CAP)?[0-9]+_9T$vt\$/,/^END /s/^  CLASS CORE ;/  CLASS CORE SPACER ;/" \
+		-e "/^MACRO TAP(VNPW)?X1_9T$vt\$/,/^END /s/^  CLASS CORE ;/  CLASS CORE WELLTAP ;/" \
+		"$dst/lef/ICsprout55_9T${vt}_basic.lef"
+	if ! awk '$1 == "MACRO" { class = "" }
+		$1 == "CLASS" { class = class $2 $3 $4 }
+		$1 == "END" && $2 ~ /^G?FILL/ { fill++; bad += class != "CORESPACER;" }
+		$1 == "END" && $2 ~ /^TAP/ { tap++; bad += class != "COREWELLTAP;" }
+		END { exit bad || !fill || !tap }' "$dst/lef/ICsprout55_9T${vt}_basic.lef"; then
+		echo "[ERROR] The filler and tap cells of $lib have no cell class of their own."
+		exit 1
+	fi
+	# In the vendor LEF, the pins M1 and M2 of the Booth encoders BENCX* have the
+	# names MET1 and MET2, unlike in all other views.
+	sed -i -E "/^MACRO BENCX/,/^END BENCX/s/^(  (PIN|END)) MET([12])\$/\1 M\3/" "$dst/lef/ICsprout55_9T${vt}_basic.lef"
+	if [ "$(grep -c -E "^  PIN M[12]\$" "$dst/lef/ICsprout55_9T${vt}_basic.lef")" -lt 8 ] || grep -q "^  PIN MET" "$dst/lef/ICsprout55_9T${vt}_basic.lef"; then
+		echo "[ERROR] The LEF pins of the BENCX cells of $lib are not as expected."
+		exit 1
+	fi
+	# Dense line ends inside the cells, which the router cannot see (MET1_S_5)
+	python3 "$PDK_SCRIPT_DIR/ics55_line_ends.py" "$dst/lef/ICsprout55_9T${vt}_basic.lef"
 done
 
 echo "[INFO] Installing $IO_LIB."
@@ -162,17 +185,55 @@ for view in cdl cell_list gds lef verilog; do
 done
 cp "$SRC"/IP/IO/liberty/*.lib "$IO_DST/lib/"
 # The vendor pad models use switch primitives (rnmos), which the Verilator lint
-# of LibreLane rejects. LibreLane gets a port-only copy instead.
-python3 - "$IO_DST/verilog/IC055L_GPIO3P3V_CDG.v" "$IO_DST/verilog/IC055L_GPIO3P3V_CDG_bb.v" <<'EOF'
+# of LibreLane rejects, and have no supply pins. LibreLane gets a port-only copy
+# with the supplies of the LEF instead.
+python3 - "$IO_DST/verilog/IC055L_GPIO3P3V_CDG.v" "$IO_DST/lef/IC055L_GPIO3P3V_CDG_6M.lef" "$IO_DST/cdl/IC055L_GPIO3P3V_CDG.cdl" "$IO_DST/verilog/IC055L_GPIO3P3V_CDG_bb.v" <<'EOF'
 import re, sys
-src = open(sys.argv[1]).read()
+src, lef, cdl = (open(name).read() for name in sys.argv[1:4])
+cdl_ports = {line.split()[1]: line.split()[2:] for line in re.sub(r"\n\+", " ", cdl).splitlines() if line.upper().startswith(".SUBCKT")}
+supplies = {}
+for macro, body in re.findall(r"^\s*MACRO\s+(\S+)\s*$(.*?)^\s*END\s+\1\s*$", lef, re.M | re.S):
+    pins = re.findall(r"^\s+PIN\s+(\S+)\s*$(.*?)^\s+END\s+\1\s*$", body, re.M | re.S)
+    supplies[macro] = [pin for pin, text in pins if re.search(r"\bUSE\s+(POWER|GROUND)\b", text)]
 out = ["// Port-only (blackbox) models of " + sys.argv[1].rsplit("/", 1)[-1] + ", written by install_ics55.sh\n"]
-for m in re.finditer(r"^\s*module\s+(\w+)\s*(\([^;]*\))?\s*;(.*?)^\s*endmodule", src, re.M | re.S):
+for m in re.finditer(r"^\s*module\s+(\w+)\s*(?:\(([^;]*)\))?\s*;(.*?)^\s*endmodule", src, re.M | re.S):
+    ports = (m.group(2) or "").replace(",", " ").split()
     decls = re.findall(r"^\s*((?:input|output|inout)\b[^;]*;)", m.group(3), re.M)
-    out.append("(* blackbox *)\nmodule %s%s;\n" % (m.group(1), m.group(2) or "()"))
+    extra = [pin for pin in supplies[m.group(1)] if pin not in ports]
+    if sorted(ports + extra) != sorted(cdl_ports[m.group(1)]):
+        sys.exit(f"[ERROR] The ports of {m.group(1)} differ between Verilog with LEF ({ports + extra}) and CDL ({cdl_ports[m.group(1)]}).")
+    # The comma belongs to the supplies, a supply cell can have no other port.
+    out.append("(* blackbox *)\nmodule %s(\n  %s\n" % (m.group(1), ", ".join(ports)))
+    out.append("`ifdef USE_POWER_PINS\n  %s %s\n`endif\n);\n" % ("," if ports else "", ", ".join(extra)) if extra else ");\n")
     out += ["  %s\n" % " ".join(d.split()) for d in decls]
+    out.append("`ifdef USE_POWER_PINS\n  inout %s;\n`endif\n" % ", ".join(extra) if extra else "")
     out.append("endmodule\n\n")
-open(sys.argv[2], "w").write("".join(out))
+open(sys.argv[4], "w").write("".join(out))
+EOF
+
+# place_bondpad of OpenROAD takes a cell of the class COVER with a pin. In the
+# vendor LEF the bond pads are of the class PAD and have only obstructions. The
+# metal becomes the pin PAD. The pads of the oscillator cells (two pads in one
+# cell) stay as they are.
+python3 - "$IO_DST/lef/IC055L_PAD_1P6M_5IM_T4M2.lef" <<'EOF'
+import re, sys
+lef = open(sys.argv[1]).read()
+converted = []
+def pin(match):
+    if "_OSC_" in match.group(1):
+        return match.group(0)
+    head, shapes = re.fullmatch(r"(.*?)^  OBS\n(.*?)^  END\n", match.group(2), re.M | re.S).groups()
+    head, changed = re.subn(r"\bCLASS\s+PAD\s*;", "CLASS COVER ;", head)
+    if changed != 1:
+        sys.exit(f"[ERROR] {match.group(1)} is not of the class PAD.")
+    converted.append(match.group(1))
+    port = "    PORT\n" + re.sub(r"^", "  ", shapes, flags=re.M).rstrip(" ") + "    END\n"
+    return "MACRO %s\n%s  PIN PAD\n    DIRECTION INOUT ;\n    USE SIGNAL ;\n%s  END PAD\n" % (match.group(1), head, port)
+lef = re.sub(r"^MACRO (\S+)\n(.*?)(?=^END \1\s*$)", pin, lef, flags=re.M | re.S)
+# The configuration of LibreLane uses this one.
+if converted.count("PAD_P50_DUP_LINE_B") != 1:
+    sys.exit("[ERROR] The bond pad PAD_P50_DUP_LINE_B is not in the vendor LEF.")
+open(sys.argv[1], "w").write(lef)
 EOF
 
 # Compress the Liberty files (about 0.6 GB uncompressed), -9 as in
@@ -186,6 +247,41 @@ find "$PDK_DIR/libs.ref" -name "*.lib" -type f -exec gzip -9 -f {} +
 echo "[INFO] Installing the KLayout, LibreLane and OpenROAD collateral."
 mkdir -p "$PDK_DIR/libs.tech/techlef" "$PDK_DIR/libs.tech/klayout/tech"
 cp "$SRC"/prtech/techLEF/*.lef "$PDK_DIR/libs.tech/techlef/"
+# The vendor tech LEF has one minimum spacing per layer. Without the rules of
+# the DRC deck added here, the router and the power grid violate them:
+# - V*_S_3 (0.13 between vias with parallel overlap) and V*_S_2 (0.13 in via
+#   arrays)
+# - MET1_S_5 (0.11) and M*_S_5 (0.12), dense line ends
+# - MET1_S_2, M*_S_2 (0.15) and MET1_S_3, M*_S_3 (0.5), wide metal. The rules
+#   apply from a width and a parallel run length of 0.42 and 1.5 on, a LEF
+#   table applies above its values, so these are 1 nm (the grid) lower. The
+#   table replaces the minimum spacing, LEF does not allow both.
+python3 - "$PDK_DIR"/libs.tech/techlef/*.lef <<'EOF'
+import re, sys
+
+def rules(layer):
+    if layer.startswith("VIA"):
+        return "0.11", ["SPACING 0.11 ;", "SPACING 0.13 PARALLELOVERLAP ;", "SPACING 0.13 ADJACENTCUTS 3 WITHIN 0.14 ;"]
+    s, e = ("0.09", "0.11") if layer == "MET1" else ("0.1", "0.12")
+    return s, [f"SPACING {e} ENDOFLINE {e} WITHIN 0 PARALLELEDGE {e} WITHIN {e} ;",
+               "SPACINGTABLE PARALLELRUNLENGTH 0 0.419 1.499",
+               f"  WIDTH 0 {s} {s} {s}",
+               f"  WIDTH 0.419 {s} 0.15 0.15",
+               f"  WIDTH 1.499 {s} 0.15 0.5 ;"]
+
+for name in sys.argv[1:]:
+    text = open(name).read()
+    for layer in ["VIA1", "VIA2", "VIA3", "VIA4", "MET1", "MET2", "MET3", "MET4", "MET5"]:
+        spacing, new_rules = rules(layer)
+        block = re.search(rf"^LAYER {layer}\n.*?^END {layer}$", text, re.S | re.M)
+        line = f"  SPACING {spacing} ;\n"
+        # Exactly the one rule, so a new vendor file with more rules stops here
+        if not block or block.group().count("SPACING") != 1 or line not in block.group():
+            sys.exit(f"[ERROR] {name}: LAYER {layer} does not have SPACING {spacing} as its only spacing rule.")
+        new = block.group().replace(line, "".join(f"  {r}\n" for r in new_rules))
+        text = text[:block.start()] + new + text[block.end():]
+    open(name, "w").write(text)
+EOF
 cp "$SRC/techfile/icsprout55.layermap" "$PDK_DIR/libs.tech/"
 cp -r "$PDK_FILES_DIR/libs.tech/." "$PDK_DIR/libs.tech/"
 cp "$PDK_FILES_DIR/README.md" "$PDK_DIR/README.md"
@@ -194,6 +290,11 @@ cp "$PORT_TECH/ics55.map" "$PORT_TECH/ics55.lyp" "$PDK_DIR/libs.tech/klayout/tec
 cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/klayout/tech/LICENSE.icsprout55-openpdk"
 mkdir -p "$PDK_DIR/libs.tech/klayout/drc"
 cp "$PORT_TECH/ics55.drc" "$PORT_TECH/ics55_antenna.drc" "$PDK_DIR/libs.tech/klayout/drc/"
+# With jobs=<n>, the main deck merges the reports of its processes without the
+# references of the cells, so KLayout cannot show the markers of a subcell in
+# the top cell, and does not hand edge_merge to the processes. The antenna deck
+# loses 10 of its 28 rules with jobs=<n>, so it ignores the option.
+patch --no-backup-if-mismatch -d "$PDK_DIR/libs.tech/klayout/drc" -p1 < "$PDK_SCRIPT_DIR/../patches/ics55-drc-jobs.patch"
 cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/klayout/drc/LICENSE"
 mkdir -p "$PDK_DIR/libs.tech/openrcx"
 cp "$WORK_DIR"/icsprout55-openpdk/icsprout55/libs.tech/librelane/rcx/*.rules "$PDK_DIR/libs.tech/openrcx/"
@@ -206,15 +307,16 @@ for vt in HVT LVT; do
 	for f in "$LL"/ICsprout55_SC9T_BASIC_SVT/*.v "$LL"/ICsprout55_SC9T_BASIC_SVT/*.cells; do
 		sed "s/_9TSVT\b/_9T$vt/g" "$f" > "$LL/ICsprout55_SC9T_BASIC_$vt/$(basename "$f")"
 	done
-	sed "s/_9TSVT\b/_9T$vt/g" "$PDK_DIR/libs.tech/orfs/ics55/cells_clkgate_SVT.v" \
-		> "$PDK_DIR/libs.tech/orfs/ics55/cells_clkgate_$vt.v"
+	for f in "$PDK_DIR"/libs.tech/orfs/ics55/cells_*_SVT.v; do
+		sed "s/_9TSVT\b/_9T$vt/g" "$f" > "${f%_SVT.v}_$vt.v"
+	done
 done
 
 cp "$SRC/LICENSE" "$PDK_DIR/LICENSE"
 {
 	echo "ICS55 open PDK v2 (digital-only), installed by IIC-OSIC-TOOLS"
 	echo "icsprout55-pdk $ICS55_PDK_REPO_URL $ICS55_PDK_REPO_COMMIT (release assets $ICS55_PDK_ASSET_TAG)"
-	echo "icsprout55-openpdk $ICS55_OPENPDK_REPO_URL $ICS55_OPENPDK_REPO_COMMIT"
+	echo "icsprout55-openpdk $ICS55_OPENPDK_REPO_URL $ICS55_OPENPDK_REPO_COMMIT (KLayout DRC decks changed, see their headers)"
 } > "$PDK_DIR/SOURCES"
 
 chmod -R u+w,a+rX "$PDK_DIR"

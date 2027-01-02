@@ -61,6 +61,7 @@ sak-pdk ihp-sg13cmos5l             # IHP 130nm CMOS
 sak-pdk ics55                      # ICsprout 55nm, digital-only
 sak-pdk TR-1um                     # Tokai Rika 1um CMOS (OpenSUSI)
 sak-pdk asap7                      # ASAP7 7nm FinFET, predictive (not manufacturable)
+sak-pdk nangate45                  # FreePDK45 with Nangate cells, digital-only, predictive (not manufacturable)
 ```
 
 The script sets: `PDK`, `PDKPATH`, `STD_CELL_LIBRARY`, `SPICE_USERINIT_DIR`, `KLAYOUT_PATH`
@@ -89,12 +90,12 @@ Scripts in repository root (`.sh` for Linux/macOS, `.bat` for Windows):
 
 Run tests inside container with `_tests/run_integration_tests.sh` or individually:
 ```bash
-cd _tests/01 && ./test_librelane_sky130a.sh
+cd _tests/001 && ./test_librelane_sky130a.sh
 ```
 
 Tests verify: LibreLane RTL2GDS flows, DRC/LVS, SPICE simulation, RISC-V toolchain, Python packages, etc.
 
-**Test naming**: `_tests/NN/test_<description>_<pdk>.sh` where NN is test number (see `_tests/TESTS.md`)
+**Test naming**: `_tests/NNN/test_<description>_<pdk>.sh` where NNN is the three-digit test number (see `_tests/TESTS.md`)
 
 ### Key Tool Commands
 
@@ -141,10 +142,10 @@ Each tool's `_build/images/<tool>/scripts/install.sh`:
 
 - **Start script customization**: Set shell variables before running (e.g., `DESIGNS=/my/path ./start_vnc.sh`)
 - **Version tagging**: Images tagged as `YYYY.MM` and `latest` (see `_build/build-all.sh`)
-- **SAK scripts**: shell and Python utilities in `$TOOLS/sak/` (Swiss Army Knife), e.g., `sak-pdk-script.sh`, `sak-pex.sh`
-- **SAK commands with JSON output**: for scripts and assistants, each takes `--json` (one JSON object on stdout, messages on stderr). Exit codes of `sak-report.py`, `sak-gds-info.py`, `sak-run-summary.py`, `sak-job.py` and `sak-current-density.py`: 0 clean, 1 findings, 2 input missing or stale, 3 usage, and 4 from `sak-job.py` while a job runs. `sak-via-redundancy.py` reports with 0, and with 1 only under `--strict`. `sak-drc.sh`, `sak-lvs.sh` and `sak-render.py` keep their own exit codes, read the `status` field of the JSON object. Every error object has `error` (text) and `exit_code`.
-  - `sak-drc.sh`, `sak-lvs.sh` and `sak-pex.sh` start `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`. From Python use `import sak_drc` (`sak_lvs`, `sak_pex`) and `run([...])` with the arguments of the command.
-  - `sak-drc.sh --json` and `sak-lvs.sh --json`: run DRC or LVS and print the result. Use `sak-report.py --json <report>...` for existing reports (add `--newer-than <layout>` to refuse a stale one).
+- **SAK scripts**: shell and Python utilities in `$TOOLS/sak/` (Swiss Army Knife), e.g., `sak-pdk-script.sh`, `sak-pex.py`
+- **SAK commands with JSON output**: for scripts and assistants, each takes `--json` (one JSON object on stdout, messages on stderr). Exit codes of `sak-report.py`, `sak-gds-info.py`, `sak-run-summary.py`, `sak-job.py` and `sak-current-density.py`: 0 clean, 1 findings, 2 input missing or stale, 3 usage, and 4 from `sak-job.py` while a job runs. `sak-via-redundancy.py` reports with 0, and with 1 only under `--strict`. `sak-drc.py`, `sak-lvs.py` and `sak-render.py` keep their own exit codes, read the `status` field of the JSON object. Every error object has `error` (text) and `exit_code`.
+  - `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` start `sak-drc.py`, `sak-lvs.py` and `sak-pex.py`. From Python use `import sak_drc` (`sak_lvs`, `sak_pex`) and `run([...])` with the arguments of the command.
+  - `sak-drc.py --json` and `sak-lvs.py --json`: run DRC or LVS and print the result. Use `sak-report.py --json <report>...` for existing reports (add `--newer-than <layout>` to refuse a stale one).
   - `sak-gds-info.py`: use it before writing a layout query script, to get layers, bounding box, cell tree and labels instead of guessing them.
   - `sak-run-summary.py`: use it after a LibreLane run for timing (with violation counts per corner), checks, area and step run times.
   - `sak-job.py`: use it for anything that runs longer than a minute (`start`, then `wait` or `status`, `tail` for the log, `cancel`). `status` is `ok` (done), `running`, `failed` (failed or cancelled) or `error` (lost or unknown ID), `state` holds the exact state.

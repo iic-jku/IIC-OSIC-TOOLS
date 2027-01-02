@@ -1,0 +1,57 @@
+--- a/ics55.drc
++++ b/ics55.drc
+@@ -6,6 +6,9 @@
+ # Calibre SVRF deck ICsprout_CalDRC_expanded.svrf
+ # Do not edit by hand: edit the translator/runtime and regenerate.
+ #
++# CHANGED by IIC-OSIC-TOOLS: with -rd jobs=N, the merged report keeps the cell references, so
++# KLayout can show the markers of a subcell in the top cell, and the processes get edge_merge.
++#
+ # DELIBERATE DEVIATION FROM CALIBRE (default): -rd density_edge=skip does not check the
+ # windows of the windowed density rules (DENSITY ... WINDOW: *_D_1 / *_D_2 windows, *_D_3
+ # gradients) that overlap the seal ring (SRINGBLK 354;13 / 354;12); without SRINGBLK nothing
+@@ -106,7 +109,7 @@
+ $sv_overrides["OPEN_RECOMMENDED_ON"] = $OPEN_RECOMMENDED_ON.to_s if defined?($OPEN_RECOMMENDED_ON) && $OPEN_RECOMMENDED_ON
+ $sv_overrides["POLY_EFUSE_CHECK"] = $POLY_EFUSE_CHECK.to_s if defined?($POLY_EFUSE_CHECK) && $POLY_EFUSE_CHECK
+ # options handed to the child processes of -rd jobs=N
+-$sv_fwd_vars = %w[input topcell flat densityRules chip_level density_edge blackbox_cells calibre_snap sv_verbose_flag strict break_points release release_check mem_log trim ALLOW_V01 CHIPEDGE_CHECK CONNECT_ALL_RESISTOR DEFINE_PAD_BY_TEXT DENSITY_RULES DUP_CHECK ESD_CHECK IO LATCH_UP_CHECK LU_3_CHECK METAL_SLOT_CHECK MOM_CHECK OPEN_RECOMMENDED_ON POLY_EFUSE_CHECK]
++$sv_fwd_vars = %w[input topcell flat edge_merge densityRules chip_level density_edge blackbox_cells calibre_snap sv_verbose_flag strict break_points release release_check mem_log trim ALLOW_V01 CHIPEDGE_CHECK CONNECT_ALL_RESISTOR DEFINE_PAD_BY_TEXT DENSITY_RULES DUP_CHECK ESD_CHECK IO LATCH_UP_CHECK LU_3_CHECK METAL_SLOT_CHECK MOM_CHECK OPEN_RECOMMENDED_ON POLY_EFUSE_CHECK]
+ if $densityRules && $densityRules.to_s.downcase == "false"
+   $sv_overrides["DENSITY_RULES"] = "NO"
+ end
+@@ -4169,6 +4172,14 @@
+       cells[k] ||= rdb.create_cell(cc.name, cc.variant)
+       cmap[cc.rdb_id] = cells[k].rdb_id
+     end
++    c.each_cell do |cc|
++      to = cells[[cc.name, cc.variant]]
++      cc.each_reference do |r|
++        parent = cmap[r.parent_cell_id]
++        next if to.each_reference.any? { |o| o.parent_cell_id == parent && o.trans == r.trans }
++        to.add_reference(RBA::RdbReference::new(r.trans, parent))
++      end
++    end
+     kmap = {}
+     c.each_category do |cat|
+       unless cats[cat.name]
+--- a/ics55_antenna.drc
++++ b/ics55_antenna.drc
+@@ -6,6 +6,9 @@
+ # Calibre SVRF deck ICsprout_CalANT_expanded.svrf
+ # Do not edit by hand: edit the translator/runtime and regenerate.
+ #
++# CHANGED by IIC-OSIC-TOOLS: ignores -rd jobs=N, as with several processes 10 of the 28 rules
++# fail (cyclic definition of AC1) and are not checked. One process takes a few seconds.
++#
+ # DELIBERATE DEVIATION FROM CALIBRE (default): -rd density_edge=skip does not check the
+ # windows of the windowed density rules (DENSITY ... WINDOW: *_D_1 / *_D_2 windows, *_D_3
+ # gradients) that overlap the seal ring (SRINGBLK 354;13 / 354;12); without SRINGBLK nothing
+@@ -24,7 +27,7 @@
+ # -rd jobs=N: the parent splits the selected rules into N groups and runs each in its own
+ # KLayout process (-rd rules_file=...), then merges their reports (sv_run_jobs). The parent
+ # reads no layout.
+-$sv_jobs = ($jobs || "1").to_i
++$sv_jobs = 1
+ $sv_parent = $sv_jobs > 1 && !$rules_file
+ $sv_deck = File.expand_path(__FILE__)
+ 

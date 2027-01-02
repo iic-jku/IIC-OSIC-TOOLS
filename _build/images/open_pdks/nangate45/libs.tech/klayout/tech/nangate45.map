@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026-2027 Harald Pretl
+# Johannes Kepler University, Department for Integrated Circuits
+# SPDX-License-Identifier: Apache-2.0
+#
+# DEF to GDS layer map of nangate45, with the layer numbers of the cell GDS.
+# Pins and labels are on the metal layer itself, as in the cells.
+#
+# layer          object                      GDS layer  datatype
+metal1          NET,SPNET,PIN,LEFPIN,VIA,FILL 11         0
+NAME            metal1/PIN                  11         0
+via1            NET,SPNET,PIN,LEFPIN,VIA    12         0
+metal2          NET,SPNET,PIN,LEFPIN,VIA,FILL 13         0
+NAME            metal2/PIN                  13         0
+via2            NET,SPNET,PIN,LEFPIN,VIA    14         0
+metal3          NET,SPNET,PIN,LEFPIN,VIA,FILL 15         0
+NAME            metal3/PIN                  15         0
+via3            NET,SPNET,PIN,LEFPIN,VIA    16         0
+metal4          NET,SPNET,PIN,LEFPIN,VIA,FILL 17         0
+NAME            metal4/PIN                  17         0
+via4            NET,SPNET,PIN,LEFPIN,VIA    18         0
+metal5          NET,SPNET,PIN,LEFPIN,VIA,FILL 19         0
+NAME            metal5/PIN                  19         0
+via5            NET,SPNET,PIN,LEFPIN,VIA    20         0
+metal6          NET,SPNET,PIN,LEFPIN,VIA,FILL 21         0
+NAME            metal6/PIN                  21         0
+via6            NET,SPNET,PIN,LEFPIN,VIA    22         0
+metal7          NET,SPNET,PIN,LEFPIN,VIA,FILL 23         0
+NAME            metal7/PIN                  23         0
+via7            NET,SPNET,PIN,LEFPIN,VIA    24         0
+metal8          NET,SPNET,PIN,LEFPIN,VIA,FILL 25         0
+NAME            metal8/PIN                  25         0
+via8            NET,SPNET,PIN,LEFPIN,VIA    26         0
+metal9          NET,SPNET,PIN,LEFPIN,VIA,FILL 27         0
+NAME            metal9/PIN                  27         0
+via9            NET,SPNET,PIN,LEFPIN,VIA    28         0
+metal10         NET,SPNET,PIN,LEFPIN,VIA,FILL 29         0
+NAME            metal10/PIN                 29         0
+DIEAREA         ALL                         235        0

@@ -3,9 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Runs ics55.drc with the arguments of "make drc" in OpenROAD-flow-scripts. The
-# full-chip rules are off.
+# full-chip rules are off. The rules are split over NUM_CORES processes, at most
+# 8 as each needs about 0.4 GB of memory.
 $input = $in_gds
 $report = $report_file
+$jobs = ENV["NUM_CORES"].to_i.clamp(1, 8).to_s
+$threads = $jobs
 $DENSITY_RULES = "NO"
 $CHIPEDGE_CHECK = "NO"
 $chip_level = "off"

@@ -62,4 +62,7 @@ cmake --build build -j "$(nproc)" --target install
 cd /tmp || exit 1
 rm -rf "${OPENROAD_LIBRELANE_NAME}" spdlog swig
 
+# libOpenSTA.a (90 MB) is only needed to link other programs
+find "${TOOLS}/${OPENROAD_LIBRELANE_NAME}" -type f -name "*.a" -delete
+
 echo "${OPENROAD_LIBRELANE_NAME} ${OPENROAD_LIBRELANE_REPO_COMMIT}" > "${TOOLS}/${OPENROAD_LIBRELANE_NAME}/SOURCES"

@@ -115,7 +115,7 @@ A subagent's verdict is a lead. Re-check every REMOVABLE item against the upstre
 ## 5. Apply and report
 
 - Remove only REMOVABLE items; each removal is its own commit, and the matching
-  regression test (e.g. `_tests/27`, `_tests/34`) must still guard the behaviour.
+  regression test (e.g. `_tests/027`, `_tests/034`) must still guard the behaviour.
   A removal is not verified until an image build and the affected tests pass —
   say so rather than implying it.
 - Update KNOWN_ISSUES text alongside any removal that it describes.

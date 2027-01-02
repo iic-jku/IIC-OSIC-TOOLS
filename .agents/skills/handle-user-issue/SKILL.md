@@ -41,7 +41,7 @@ Note the image tag, the host (OS, architecture, Docker or Podman, rootless or no
 
 - Feature branch from `origin/next_release` with `--no-track`, as `AGENTS.md` describes.
 - A fix in one start script usually belongs in all four `.sh` scripts and, where Windows behaves the same, in the `.bat` twins.
-- Add a regression test that fails without the fix when the bug can be tested in a container (`_tests/NN/`, see `AGENTS.md`, Testing).
+- Add a regression test that fails without the fix when the bug can be tested in a container (`_tests/NNN/`, see `AGENTS.md`, Testing).
 - Add a `RELEASE_NOTES.md` line under the newest section when users will notice the fix.
 - Commit and PR text: short, says why, no mention of AI or agents, no `Co-Authored-By` trailer. PR against `next_release`, squash merge after the maintainer's yes.
 

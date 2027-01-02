@@ -453,7 +453,7 @@ by a wrong `OMPI_MCA_*` name, BLAS swapped to the reference implementation). Als
 `docker image inspect --format '{{.Size}}'` old vs new: a large jump usually means a pip package
 that was a wheel on 3.12 and is now a source build dragging headers in.
 
-`_tests/27/check_pcells.py` pins exact PCell counts — if it fails, confirm whether the PDKs
+`_tests/027/check_pcells.py` pins exact PCell counts — if it fails, confirm whether the PDKs
 legitimately changed (they track the IHP `dev` branch tip, see `KNOWN_ISSUES.md:166-178`) before
 treating it as an upgrade regression.
 

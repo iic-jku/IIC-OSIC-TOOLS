@@ -19,4 +19,10 @@ CXX="clang++ --gcc-install-dir=${GCC_INSTALL_DIR}" ./configure  --with-llvm-conf
 make -j"$(nproc)"
 make install
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${GHDL_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+# ghdl-yosys-plugin links the shared libghdl (lib/ghdl/libgrt.a stays, ghdl
+# links it into every elaborated design)
+rm -f "${TOOLS}/${GHDL_NAME}/lib/libghdl.a" "${TOOLS}/${GHDL_NAME}/lib/libghdl.link"
+
 echo "${GHDL_NAME} ${GHDL_REPO_COMMIT}" > "${TOOLS}/${GHDL_NAME}/SOURCES"

@@ -27,8 +27,8 @@ IIC_TEST_NO_PULL=1 ./run_integration_tests.sh <registry>/iic-osic-tools:<tag>   
 A single test is a standalone bash script. In a container of the image with the repo mounted at `/foss/designs`:
 
 ```bash
-bash _tests/05/test_ngspice_sg13g2.sh
-DEBUG=1 bash _tests/24/test_sak_drc.sh
+bash _tests/005/test_ngspice_pdks.sh
+DEBUG=1 bash _tests/024/test_sak_drc.sh
 ```
 
 - Use a fresh `docker run ... -s <script>` or `podman run` of the image. A long-running interactive container may hold an older image or hand edits, and some tests fail with a plain `docker exec` into it.
@@ -43,16 +43,16 @@ DEBUG=1 bash _tests/24/test_sak_drc.sh
 
   | Tests | Repo |
   |---|---|
-  | 23, 25, 26, 31, 35, 47, 48 | `iic-jku/open-pdks-regression-tests` (`KNOWN_FAILS`, an `UNEXPECTED PASS` means an upstream fix) |
-  | 20 / 32 | `iic-jku/ihp-sg13g2-ams-chip-template` / `iic-jku/ihp-sg13cmos5l-ams-chip-template` |
-  | 21 | `iic-jku/analog-circuit-design` |
-  | 22 | `iic-jku/SG13CMOS_SPARX` |
-  | 28 | `iic-jku/TinyWhisper` |
-  | 49 | `iic-jku/vlsi-design` |
-  | 09 | `pulp-platform/croc` |
+  | 023, 025, 026, 031, 035, 047, 048 | `iic-jku/open-pdks-regression-tests` (`KNOWN_FAILS`, an `UNEXPECTED PASS` means an upstream fix) |
+  | 020 / 032 | `iic-jku/ihp-sg13g2-ams-chip-template` / `iic-jku/ihp-sg13cmos5l-ams-chip-template` |
+  | 021 | `iic-jku/analog-circuit-design` |
+  | 022 | `iic-jku/SG13CMOS_SPARX` |
+  | 028 | `iic-jku/TinyWhisper` |
+  | 049 | `iic-jku/vlsi-design` |
+  | 009 | `pulp-platform/croc` |
 
   Check the test script for the branch it clones. A fix in such a repo is a PR there. It reaches the next run without a change here, and nothing in this repo should be bent to pass a test whose expectation is stale.
-- Some tests pin inventories or counts (PCell counts of test 27, cell lists of test 38). An upstream addition makes them fail on purpose: review the change, then update the expectation.
+- Some tests pin inventories or counts (PCell counts of test 027, cell lists of test 038). An upstream addition makes them fail on purpose: review the change, then update the expectation.
 
 ## 4. Check a newly built image for a change
 
@@ -65,7 +65,7 @@ When the maintainer reports a new `next` or registry build with a change in it:
 
 ## 5. Slow or noisy tests
 
-- Find long runners in `joblog.tsv` and keep `SLOW_TESTS` in the runner roughly ordered by runtime. A long runner listed late sets the wall clock of the whole run.
+- Find long runners in `joblog.tsv` and keep `_tests/runtimes.tsv` up to date with the amd64 nightly. The runner orders the tests and balances the shards with it. A long runner that starts late sets the wall clock of the whole run.
 - A hang is a bug: run the test alone with `DEBUG=1`, time its steps, and fix the hang in the test or in the repo it clones.
 - Tests print extra output only with `DEBUG=1` and write only below their run dir. A test that writes elsewhere (home directory, the mounted source tree) is a bug.
 - Delete old run dirs by hand, and never commit an `_run_tests_<id>.sh` left by an aborted run.

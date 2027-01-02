@@ -18,14 +18,8 @@ make -C linux -j"$(nproc)"
 mkdir -p "${TOOLS}/${GDS3D_NAME}/bin"
 cp linux/GDS3D "${TOOLS}/${GDS3D_NAME}/bin"
 
-if [ -d "$PDK_ROOT/sky130A" ]; then
-    mkdir -p "$PDK_ROOT/sky130A/libs.tech/gds3d"
-    cp techfiles/sky130.txt "$PDK_ROOT/sky130A/libs.tech/gds3d/gds3d_tech.txt"
-fi
-
-if [ -d "$PDK_ROOT/sky130B" ]; then
-    mkdir -p "$PDK_ROOT/sky130B/libs.tech/gds3d"
-    cp techfiles/sky130.txt "$PDK_ROOT/sky130B/libs.tech/gds3d/gds3d_tech.txt"
-fi
+# The final image copies the techfile into the PDK, where sak/gds3d.sh expects it
+mkdir -p "${TOOLS}/${GDS3D_NAME}/share"
+cp techfiles/sky130.txt "${TOOLS}/${GDS3D_NAME}/share"
 
 echo "${GDS3D_NAME} ${GDS3D_REPO_COMMIT}" > "${TOOLS}/${GDS3D_NAME}/SOURCES"

@@ -127,7 +127,7 @@ fi
 # writes .vacaskrc.toml and patches the xschem symbols and xschemrc.
 # Needs VACASK >= b9ca96e, which keeps the conversion of the models CMOS5L
 # symlinks from SG13G2 inside the CMOS5L tree and makes cap_cmomi's feed
-# default a literal, so it stays overridable (regression test 29).
+# default a literal, so it stays overridable (regression test 029).
 #
 # The converter names the devices it handles in two hardcoded lists, while the
 # PDK is installed unpinned and grows devices between VACASK releases, so the
@@ -183,6 +183,8 @@ python3 "$PDK_SCRIPT_DIR/fix_cmos5l_vacask_converter.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13cmos5ltovc.py" "$PDK_ROOT/$PDK"
 python3 "$PDK_SCRIPT_DIR/fix_vacask_swsoa.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13cmos5ltovc.py" "$PDK_ROOT/$PDK"
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" \
+	"/tmp/${VACASK_NAME}/python/src/vacask/sg13cmos5ltovc.py"
 
 OPENVAF_DIR=${TOOLS}/openvaf/bin PYTHONPATH=/tmp/${VACASK_NAME}/python/src \
     PDK_ROOT="$PDK_ROOT" PDK="$PDK" \
@@ -211,6 +213,7 @@ if [ "$INCLUDE_MISSING" -ne 0 ]; then
 	echo "[ERROR] The VACASK model conversion is incomplete."
 	exit 1
 fi
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" --check "$PDK_ROOT/$PDK"
 
 # Add the diode, PNP and MOSCAP corners to the "Add VACASK models symbol" menu
 # entry. The corner list upstream ships covers MOSlv, MOShv, RES and CAP only,

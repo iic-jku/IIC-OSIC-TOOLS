@@ -1,0 +1,14 @@
+// Gilbert cell
+simulator lang=spectre
+subckt gilbert (rfp rfn lop lon ifp ifn vb vdd gnd)
+RL1 (vdd ifp) resistor r=500
+RL2 (vdd ifn) resistor r=500
+Q3 (ifp lop e1) npn13
+Q4 (ifn lon e1) npn13
+Q5 (ifp lon e2) npn13
+Q6 (ifn lop e2) npn13
+Q1 (e1 rfp t) npn13
+Q2 (e2 rfn t) npn13
+M0 (t vb gnd gnd) nmos w=20u \
+    l=0.5u
+ends gilbert

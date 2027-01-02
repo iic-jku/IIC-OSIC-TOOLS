@@ -24,9 +24,19 @@ runs:
         df -h / /mnt 2>/dev/null || df -h /
         # Not used by any job of the nightly workflow (setup-python is only
         # used by jobs that do not call this action)
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+        # The deletion takes 1 to 3 min and the runners start with 85 GB free
+        # or more, so it runs in the background while the job goes on. The
+        # directories are moved away first, so that nothing a later step puts
+        # at the old path is deleted.
+        trash=/.free-disk-space
+        sudo mkdir -p "$trash"
+        for dir in /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
           /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift /opt/az \
-          /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft
+          /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft; do
+          [ -e "$dir" ] || continue
+          sudo mv "$dir" "$trash/$(echo "$dir" | tr / _)"
+        done
+        sudo nohup rm -rf "$trash" > /dev/null 2>&1 < /dev/null &
         docker system prune --all --force > /dev/null
 
     - name: Move the Docker data root to the larger disk
@@ -62,5 +72,5 @@ runs:
         sudo mkdir -p "$dir"
         sudo chown "$(id -u):$(id -g)" "$dir"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
-        echo "[INFO] Free disk space after cleanup:"
+        echo "[INFO] Free disk space (the cleanup still runs in the background):"
         df -h / /mnt 2>/dev/null || df -h /

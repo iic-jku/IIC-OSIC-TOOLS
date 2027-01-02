@@ -53,11 +53,23 @@ pip3 install $PIP_FLAGS --ignore-installed \
 	blinker \
 	PyJWT
 
+# The openEMS examples of the IHP PDKs import gds2openEMS. --no-deps, because it
+# requires openEMS and CSXCAD, which come from ${TOOLS}/openems (openEMS on PyPI is
+# only a placeholder that fails to build). Its other requirements come with the
+# packages below. It has to stay before setupEM: both install a stackupEditor
+# command, the last one wins, and the one of setupEM (for Palace) is kept.
+pip3 install $PIP_FLAGS --no-deps gds2openEMS==0.12.0
+
 # amaranth deliberately without [builtin-yosys]: that extra pulls in the
 # WASM-based amaranth-yosys + wasmtime (~75 MB); amaranth uses the native
 # yosys from PATH instead
 #
 # pyopus has a PyPI wheel for x86_64 only, pip builds it from source on arm64.
+#
+# ezdxf and numba are for mom25d, installed below. numba 0.68.1 needs numpy
+# below 2.6, which base/scripts/70_install_from_pip.sh holds, so numba is held
+# with it. Drop once a numba supports numpy 2.6, together with that hold.
+# version-hold: numba
 pip3 install $PIP_FLAGS \
 	"amaranth==0.5.10" \
 	cace==2.13.0 \
@@ -68,6 +80,7 @@ pip3 install $PIP_FLAGS \
 	cocotbext-ams==0.1.0 \
 	cocotbext-axi==0.1.28 \
 	edalize==0.6.8 \
+	ezdxf==1.4.5 \
 	fusesoc==2.4.7 \
 	gds2palace==0.18.0 \
 	gdsfactory==9.51.0 \
@@ -81,7 +94,8 @@ pip3 install $PIP_FLAGS \
 	klayout-vector-file-export-cli==0.5 \
 	lctime==0.0.26 \
 	librelane==3.1.1 \
-	najaeda==0.8.13 \
+	najaeda==0.8.16 \
+	numba==0.68.1 \
 	prep-ic==0.2.4 \
 	pygmid==1.2.12 \
 	pyopus==0.17.2 \
@@ -129,6 +143,44 @@ rm -rf "$PYOPUS_TMP"
 # The source checkout includes simulation and mask scripts omitted from the PyPI wheel.
 # Register it at its final path without replacing shared dependencies, including APT's gmsh.
 pip3 install $PIP_FLAGS --no-deps -e "${TOOLS}/kqcircuits/klayout_package/python"
+
+# Keep the editable metadata and kqc entry point. Replace the startup import
+# with a path that exposes only kqcircuits, leaving scripts and drc private.
+python3 - "${TOOLS}/kqcircuits" <<'PY'
+import base64
+import csv
+import hashlib
+import sys
+import sysconfig
+from pathlib import Path
+
+root = Path(sys.argv[1])
+site = root / "site"
+package = root / "klayout_package/python/kqcircuits"
+lib = Path(sysconfig.get_path("purelib"))
+record, = lib.glob("kqcircuits-*.dist-info/RECORD")
+with record.open(newline="") as stream:
+    rows = list(csv.reader(stream))
+entry, = (row for row in rows if row[0].startswith("__editable__.kqcircuits-") and row[0].endswith(".pth"))
+pth = lib / entry[0]
+if not package.is_dir() or "__editable___kqcircuits_" not in pth.read_text():
+    sys.exit("Unexpected KQCircuits editable install layout")
+site.mkdir()
+(site / "kqcircuits").symlink_to(package)
+data = f"{site}\n".encode()
+pth.write_bytes(data)
+# The finder stays installed but is no longer imported. Keep pip's file list valid.
+digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+entry[1:] = ["sha256=" + digest, str(len(data))]
+with record.open("w", newline="") as stream:
+    csv.writer(stream, lineterminator="\n").writerows(rows)
+PY
+
+# mom25d is not on PyPI: install the checkout of its tool image. pip builds it
+# in the source tree, so remove what that leaves there. Its extra tri is left
+# out: it names triangle (see the check below), and mom25d has its own mesher.
+pip3 install $PIP_FLAGS "${TOOLS}/mom25d/Engine[chip,dxf,odb,vf]"
+rm -rf "${TOOLS}/mom25d/Engine/build" "${TOOLS}/mom25d/Engine/mom25d.egg-info"
 
 # librelane's Toolbox.get_lib_voltage() is the only Liberty reader in the flow
 # that opens the file with a plain open(), so with the PDKs' LIB pointing at
@@ -183,7 +235,7 @@ python3 -m py_compile "${LIBRELANE_SITE}/librelane/steps/pyosys.py"
 # Since 6.12 the .pyi stubs of the removed modules (Qt3D*, QtWebEngine*, ...) are
 # shared by the meta-package and the removed wheels only, so the uninstall deletes
 # them too. Reinstall the meta-package as well, or its RECORD lists files that are
-# gone (test 03 checks).
+# gone (test 003 checks).
 echo "[INFO] Removing unused PySide6-Addons, -WebEngine and -Pdf"
 # Pin the reinstall to the version already resolved above, so it cannot pull a
 # newer PySide6-Essentials that mismatches the installed shiboken6.
@@ -245,6 +297,12 @@ python3 -m venv --system-site-packages /foss/tools/vlsirtools
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir --ignore-requires-python \
 	git+https://github.com/dan-fritchman/Hdl21
 /foss/tools/vlsirtools/bin/pip install --no-cache-dir "protobuf>=6"
+
+# triangle may not be used in commercial products without its author's permission, so it must not come in as a dependency, e.g. of a newer mom25d.
+if find /usr/local/lib/python3*/dist-packages /foss/tools/charlib/lib /foss/tools/vlsirtools/lib -iname "triangle-*.dist-info" | grep .; then
+	echo "[ERROR] The Python package triangle is installed, its license does not allow shipping it"
+	exit 1
+fi
 
 # Setup Qucs-S for IHP SG13G2
 echo "[INFO] Setting up Qucs-S for IHP SG13G2"

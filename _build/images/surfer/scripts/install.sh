@@ -46,3 +46,6 @@ touch "${TOOLS}/${SURFER_NAME}/lib/noglx/libGL.so.1" \
       "${TOOLS}/${SURFER_NAME}/lib/noglx/libGL.so"
 
 echo "${SURFER_NAME} ${SURFER_REPO_COMMIT}" > "${TOOLS}/${SURFER_NAME}/SOURCES"
+
+# The build tree would stay in the image layer (several hundred MB or more)
+cd / && rm -rf /tmp/*

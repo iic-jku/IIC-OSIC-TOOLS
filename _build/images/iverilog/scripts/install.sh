@@ -16,4 +16,7 @@ chmod +x autoconf.sh
 make -j"$(nproc)"
 make install
 
+# Drop the debug and local symbols, the dynamic ones stay for plugins
+find "${TOOLS}/${IVERILOG_NAME}" -type f \( -executable -o -name "*.so*" \) -exec strip --strip-unneeded {} \;
+
 echo "${IVERILOG_NAME} ${IVERILOG_REPO_COMMIT}" > "${TOOLS}/${IVERILOG_NAME}/SOURCES"
