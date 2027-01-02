@@ -844,7 +844,7 @@ To update the image, run `enroot remove <container>` (`enroot list` shows the na
 
 Mode `jupyter` needs an image from `2027.01` on, and stops with an error otherwise, because an older image would open JupyterLab to the whole network without a password. Mode `vnc` works with older images, but prints a warning, because its ports are then open to the network.
 
-These variables change the defaults. `DRY_RUN`, `DESIGNS`, `DOCKER_REGISTRY`, `DOCKER_USER`, `DOCKER_IMAGE`, `DOCKER_TAG`, `XKB_KEYBOARD_LAYOUT` and `XKB_KEYBOARD_VARIANT` work as in [4.2.1](#421-variables-for-vnc).
+These variables change the defaults. `DRY_RUN`, `DESIGNS`, `DOCKER_REGISTRY`, `DOCKER_USER`, `DOCKER_IMAGE`, `DOCKER_TAG`, `XKB_KEYBOARD_LAYOUT` and `XKB_KEYBOARD_VARIANT` work as in [4.2.1](#421-variables-for-vnc), but a folder given with `DESIGNS` has to exist.
 
 - `CONTAINER_NAME` (default e.g. `hpretl+iic-osic-tools+latest`) name of the enroot container.
 - `ENROOT_IMAGE` (unset by default) path of a squashfs image to start without unpacking, e.g. one that all users of a cluster share. Create it with `enroot import -o iic-osic-tools.sqsh docker://hpretl/iic-osic-tools:latest`. Starting it needs `squashfuse`, and `fuse-overlayfs` on older enroot versions.

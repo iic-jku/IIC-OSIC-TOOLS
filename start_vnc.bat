@@ -27,9 +27,9 @@ IF DEFINED DRY_RUN (
 	SET ECHO_IF_DRY_RUN=ECHO $
 )
 
-IF NOT DEFINED DESIGNS SET DESIGNS=%DEFAULT_DESIGNS%
+IF DEFINED DESIGNS SET "DESIGNS=%DESIGNS:"=%"
+IF NOT DEFINED DESIGNS SET "DESIGNS=%DEFAULT_DESIGNS%"
 :: a relative path starts here: Docker takes a name without a slash as a volume, which is empty
-SET "DESIGNS=%DESIGNS:"=%"
 IF NOT "%DESIGNS:~0,1%"=="/" FOR %%I IN ("%DESIGNS%") DO SET "DESIGNS=%%~fI"
 :: a backslash at the end would escape the quote behind it
 IF "%DESIGNS:~-1%"=="\" SET "DESIGNS=%DESIGNS:~0,-1%/"

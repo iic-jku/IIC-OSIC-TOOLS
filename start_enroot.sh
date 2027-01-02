@@ -90,8 +90,8 @@ if [ -z ${DESIGNS+z} ]; then
 	[ -d "$DESIGNS" ] || run mkdir -p "$DESIGNS"
 fi
 # a relative path starts here, as in the other start scripts, and the shell leaves a quoted ~ as it is
-[[ "$DESIGNS" == "~/"* ]] && DESIGNS="$HOME/${DESIGNS:2}"
-if [[ -n "$DESIGNS" && "$DESIGNS" != /* ]]; then
+[[ "$DESIGNS" == "~" || "$DESIGNS" == "~/"* ]] && DESIGNS="$HOME${DESIGNS:1}"
+if [[ -n "$DESIGNS" && "$DESIGNS" != [/~]* ]]; then
 	DESIGNS="$PWD/$DESIGNS"
 fi
 

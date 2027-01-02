@@ -33,10 +33,12 @@ for mode in vnc x shell jupyter; do
         fail "start_$mode.sh does not print a run command with the image and the design directory: $OUT"
     fi
     # a relative path, which Docker would take as the name of a volume, and a ~ that the shell did not replace
-    for designs in designs "~/designs"; do
+    for designs in designs "~/designs" "~"; do
+        WANT=$TMP/designs
+        [ "$designs" = "~" ] && WANT=$TMP
         OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$designs" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
             "$REPO/start_$mode.sh" 2>&1 < /dev/null)
-        grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- "$TMP/designs:/foss/designs" || fail "start_$mode.sh does not mount DESIGNS=$designs: $OUT"
+        grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- " $WANT:/foss/designs" || fail "start_$mode.sh does not mount DESIGNS=$designs: $OUT"
     done
     # a folder that does not exist yet, which Docker would create as root
     OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS=new/designs XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
