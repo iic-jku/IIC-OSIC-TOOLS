@@ -459,17 +459,18 @@ class Subcircuit:
 def called_subcircuit(card: str, klayout: bool = False) -> str:
     """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it.
 
-    With ``klayout`` it is the one that KLayout takes, for which a $ and a ; within a word start no comment.
+    With ``klayout`` it is the one that KLayout takes, for which a $ and a ; within a word start no comment and a comma is a word.
     """
     card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
     inner = 1
     while inner:
         card, inner = re.subn(r"\([^()]*\)", "0", card)
-    card = re.split(r"\s;|\sparams:" if klayout else r"\s\$|;|\sparams:", card, flags=re.I)[0]
-    operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/+-]+"
-    operator = r"(?:[<>!=]=|[-+*<>?:&|^]|/(?!\s+[A-Za-z_]))+"
-    card = re.sub(rf"[^\s=]+\s*=\s*{operand}(?:\s*{operator}\s*{operand})*", "", card)
-    words = [word for word in re.sub(r"\s*=\s*", "=", card).split()[1:] if "=" not in word and word != "/"]
+    card = re.sub(r"\s*=\s*", "=", re.split(r"\s;|\sparams:" if klayout else r"\s\$|;|\sparams:", card, flags=re.I)[0])
+    comma = "," if klayout else ""
+    operand = rf"(?:[-+!]\s*)*[^\s=<>!&|?:^*/%{comma}+-]+"
+    operator = r"(?:[<>!=]=|&&|\|\||[-+*%<>?:^]|/(?!\s+[A-Za-z_]))+"
+    card = re.sub(rf"[^\s=]+={operand}(?:\s*{operator}\s*{operand})*", "", card)
+    words = [word for word in card.split()[1:] if "=" not in word and word not in ("/", "%")]
     return words[-1] if words else ""
 
 

@@ -95,7 +95,7 @@ printf '.subckt my_dac A Y\n.ends\n' > "$TMP/my_dac.inc"
 # also on an indented continuation line and in front of values with blanks
 netlist "$CDL" defined "Xbias A Y
   + MY_BIAS
-Xdac A Y my_dac w = 2 * 1u l = (1u + 2*(1u + 1u))
+Xdac A Y my_dac w = 2 * 1u m = 5 % 2 l = (1u + 2*(1u + 1u))
 Xlogo my_logo" ".include '$TMP/my_bias.inc'" ".inc my_dac.inc" ".subckt my_logo" ".ends" ".subckt other A" "Xbias A nothing" ".ends"
 lvs 0 "$TMP/defined.cdl" "$GDS" $CELL ""
 
