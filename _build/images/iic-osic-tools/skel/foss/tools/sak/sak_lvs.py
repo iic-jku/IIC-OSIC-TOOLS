@@ -433,6 +433,93 @@ def edit_netlist(src: str, dst: str, black_boxes: list[str], diode_models: list[
     return emptied, swapped, seen
 
 
+class Subcircuit:
+    """A subcircuit of a netlist: the schematic that xschem names in front of it, the subcircuits it calls, and the symbols that xschem did not find, as (instance, symbol)."""
+
+    def __init__(self, name: str, schematic: str = ""):
+        self.name = name
+        self.schematic = schematic
+        self.calls: set[str] = set()
+        self.missing: list[tuple[str, str]] = []
+        self.empty = True
+
+
+def called_subcircuit(card: str) -> str:
+    """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it."""
+    card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
+    inner = 1
+    while inner:
+        card, inner = re.subn(r"\([^()]*\)", "0", card)
+    card = re.sub(r"\s*=\s*", "=", re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0])
+    operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/%+-]+"
+    operator = r"(?:[<>!=]=|&&|\|\||[-+*%<>?:^]|/(?!\s+[A-Za-z_]))+"
+    card = re.sub(rf"[^\s=]+={operand}(?:\s*{operator}\s*{operand})*", "", card)
+    words = [word for word in card.split()[1:] if "=" not in word and word not in ("/", "%")]
+    return words[-1] if words else ""
+
+
+def read_subcircuits(netlist: str) -> dict[str, Subcircuit]:
+    """The subcircuits of ``netlist`` and of the files it includes, by their names in lower case. What is outside of them has the name "".
+
+    Of several subcircuits with one name the first one counts. Netgen takes it too, for a call in front of them, and KLayout refuses them.
+    """
+    outside = Subcircuit("")
+    found = {"": outside}
+    files = set()
+
+    def read(path: str, current: Subcircuit) -> None:
+        if os.path.realpath(path) in files:
+            return
+        files.add(os.path.realpath(path))
+        lines: list[str] = []
+        card = 0
+        for line in read_text(path).replace("\r\n", "\n").split("\n"):
+            # xschem folds a long comment with "*+" and a long card with "+"
+            if line.startswith("*+") and lines and lines[-1].startswith("*"):
+                lines[-1] += " " + line[2:]
+                continue
+            if line.lstrip().startswith("+") and lines:
+                lines[card] += " " + line.lstrip()[1:]
+                continue
+            lines.append(line)
+            if not line.startswith("*"):
+                card = len(lines) - 1
+        schematic = ""
+        for line in map(str.strip, lines):
+            key = line.split()[0].lower() if line else ""
+            if line.startswith("*"):
+                if m := re.match(r"\*\* sch_path: (.+)", line):
+                    schematic = m.group(1)
+                elif m := re.match(r"\*\s+(\S+)\s+-\s+(.+?)\s+IS MISSING !!!!", line):
+                    current.missing.append((m.group(1), m.group(2)))
+            elif key == ".subckt":
+                name = (line.split() + [""])[1]
+                current = Subcircuit(name, schematic)
+                schematic = ""
+                found.setdefault(name.lower(), current)
+            elif key == ".ends":
+                current = outside
+            elif key:
+                current.empty = False
+                if key[0] == "x":
+                    current.calls.add(called_subcircuit(line).lower())
+                elif m := re.match(r"\.(?:include|inc)\s+(?:\"([^\"]+)\"|'([^']+)'|(\S+))", line, flags=re.I):
+                    read(os.path.join(os.path.dirname(path), m.group(1) or m.group(2) or m.group(3)), current)
+
+    read(netlist, outside)
+    return found
+
+
+def below(found: dict[str, Subcircuit], top: str) -> list[Subcircuit]:
+    """The subcircuit ``top`` and all that it calls, or all of ``found`` if ``top`` is none of them."""
+    if top.lower() not in found:
+        return list(found.values())
+    names = [top.lower()]
+    for name in names:
+        names += sorted(call for call in found[name].calls if call in found and call not in names)
+    return [found[name] for name in names]
+
+
 def black_box_list(report: str) -> list[str]:
     """The lines of a Netgen report that name the subcircuits it treated as black boxes."""
     found, inside = [], False
@@ -583,6 +670,9 @@ class Lvs:
             # both netlists come first, so that a schematic without a netlist stops the run early
             spice = self.spice_netlist() if opts.magic else ""
             cdl = self.cdl_netlist() if opts.klayout else ""
+            if opts.schematic_kind != "verilog":
+                for netlist in filter(None, (spice, cdl)):
+                    self.check_netlist(netlist)
             if opts.magic:
                 magic_ok, property_errors = self.magic(spice)
             if opts.klayout:
@@ -671,6 +761,27 @@ class Lvs:
             cells = f"{self.pdk_dir}/libs.ref/asap7sc7p5t/cdl/asap7sc7p5t_28_{flavor}.cdl"
         write_text(target, self._add_std_cells(netlist, cells, ".END"))
         return target
+
+    def check_netlist(self, netlist: str) -> None:
+        """Stop if xschem left a part of the circuit out of ``netlist``. It goes on without a symbol or schematic that it does not find, and the rest can match a layout that misses the same part."""
+        found = read_subcircuits(netlist)
+        cells = below(found, self.top)
+        gaps = [f"The symbol <{symbol}> of the instance <{instance}> in <{cell.name or netlist}> was not found." for cell in cells for instance, symbol in cell.missing]
+        boxes = {box.lower() for box in self.set.black_boxes}
+        empty = [f"The schematic <{cell.schematic}> of <{cell.name}> does not exist, so the subcircuit is empty." for cell in cells
+                 if cell.empty and cell.schematic and not os.path.isfile(cell.schematic) and cell.name.lower() not in boxes]
+        top = found.get(self.top.lower())
+        if top and top.schematic and not os.path.isfile(top.schematic):
+            # a netlist from another place, where the schematics can exist
+            for text in empty:
+                print(f"[WARNING] {text}")
+            empty = []
+        if gaps + empty:
+            # the xschemrc of asap7 and TR-1um does not read the variable
+            variable = "XSCHEM_USER_LIBRARY_PATH"
+            folders = f" and the folders in {variable}" if variable in read_text(f"{self.pdk_dir}/libs.tech/xschem/xschemrc") else ""
+            error(ERR_NO_RESULT, f"xschem left out a part of the circuit in <{netlist}>, so there is no result!", *gaps, *empty,
+                  f"xschem searches the current folder{folders}. An instance that is not part of the circuit needs lvs_ignore=true.")
 
     # Magic+Netgen
     # ------------
