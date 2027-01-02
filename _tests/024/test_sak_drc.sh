@@ -488,6 +488,18 @@ check "sky130: -g reports tap errors"      1 "$SAK" -g -w "$W" "$D/$CELL.gds"
 check "sky130: -g -l precheck"             0 "$SAK" -g -l precheck -w "$W" "$D/$CELL.gds"
 check "sky130: precheck runs its suite"    0 bash -c "grep -q '^Suite: precheck' '$W/$CELL.gdscheck.drc/$CELL.drc.log'"
 check "sky130: -g -l regular"              1 "$SAK" -g -l regular -w "$W" "$D/$CELL.gds"
+# a met1 shape with one edge 1 nm off the grid, and one of zero width: gdscheck has both checks outside of its suites core and main
+python3 - "$W" <<'EOF'
+import sys
+import klayout.db as db
+for name, width in ("offgrid", 1.001), ("zeroarea", 0):
+    layout = db.Layout()
+    layout.create_cell(name).shapes(layout.layer(68, 20)).insert(db.DBox(0, 0, width, 5))
+    layout.write(f"{sys.argv[1]}/{name}.gds")
+EOF
+check "sky130: -g finds an off-grid edge"   1 "$SAK" -g -w "$W" "$W/offgrid.gds"
+check "sky130: -g finds a zero-width shape" 1 "$SAK" -g -w "$W" "$W/zeroarea.gds"
+check "sky130: -g -l regular finds both"    0 bash -c "'$SAK' -g -l regular -w '$W/reg' '$W/offgrid.gds'; '$SAK' -g -l regular -w '$W/reg' '$W/zeroarea.gds'; grep -q '<category>.*m1_OFFGRID' '$W/reg/offgrid.gdscheck.drc/offgrid.lyrdb' && grep -q '<category>.*zero_area_shape' '$W/reg/zeroarea.gdscheck.drc/zeroarea.lyrdb'"
 # sky130A has no read_*_gds.tcl lists: -p warns and Magic reads the layout as it is
 check "sky130: -p without PDK lists"       1 bash -c "'$SAK' -m -p -w '$W/p' '$D/$CELL.gds' > '$W/p.out' 2>&1"
 check "sky130: -p warns about no lists"    0 grep -q 'has no flatglob lists' "$W/p.out"

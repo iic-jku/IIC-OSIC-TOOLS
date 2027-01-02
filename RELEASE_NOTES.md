@@ -42,6 +42,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] various tool and Python package version bumps
 * [Changing] KLayout DRC of both IHP PDKs reports errors it missed before, so a layout that passed can now fail: spaces between two wide lines (`M1.e`, `M1.f`, `Mn.e`, `Mn.f`, `TM2.bR`), TopVia cuts outside their metal (`TV1.c`, `TV1.d`, `TV2.c`, `TV2.d`) and enclosures of zero (`Pas.c`, `MIM.c`, `Padb.c`, `Padc.c`, `Sdiod.b`, `Sdiod.c`)
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
+* [Changing] `sak-drc.py --engine gdscheck` of `sky130A` also checks the manufacturing grid and shapes without area at the levels `macro` and `regular`, as KLayout does (issue #682)
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change
 * [Changing] `kpex` writes a separate 2.5D port for each pin label (including `VNB` and `VPB` of `sky130A`) and orders ports by the schematic with `--schematic`, so check positional subcircuit calls
