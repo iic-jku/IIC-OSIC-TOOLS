@@ -33,8 +33,9 @@ new session, so the job outlives the starting shell and a ``docker exec``. State
 lives in ``<workdir>/.sak-jobs/<id>/``: ``cmd.json`` (argv and the caller's cwd, where the command runs), ``pid`` (of
 the supervisor, which is also the process group ID), ``log`` (stdout and stderr
 of the command), ``lock`` (held by the supervisor for its whole life), ``start``
-(epoch seconds) and, once the job has ended, ``rc``. The process table is never
-searched: ``rc`` and the lock decide the state.
+(epoch seconds) and, once the job has ended, ``rc``. ``rc`` and the lock decide
+the state, also for a job of another container that shares the folder. Only
+``cancel`` reads the process table, for the processes of the job's session.
 
 States: ``running``, ``done`` (rc 0), ``failed`` (rc not 0), ``cancelled`` and
 ``lost`` (no ``rc`` and no supervisor holding the lock). The ``status`` field
@@ -312,44 +313,73 @@ def cmd_tail(args) -> None:
     sys.exit(sak_json.EXIT_OK)
 
 
-def group_alive(pgid: int) -> bool:
+def is_supervisor(pid: int, job_id: str) -> bool:
+    """True if ``pid`` is the supervisor of this job. In another container, the number belongs to another process or to none."""
     try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
+        with open(f"/proc/{pid}/cmdline", "rb") as handle:
+            argv = handle.read().decode(errors="replace").split("\0")[:-1]
+    except OSError:
         return False
-    except PermissionError:
-        return True
-    return True
+    return argv[-2:-1] == [SUPERVISE] and os.path.basename(argv[-1]) == job_id
 
 
-def wait_group_gone(pgid: int, seconds: float) -> bool:
+def session_processes(session: int) -> list[int]:
+    """The living processes of a session. The process group of its leader is not enough: ``timeout`` opens one of its own."""
+    pids = []
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/stat", encoding="utf-8", errors="replace") as handle:
+                # the command name in parentheses may hold spaces and parentheses itself
+                state, _, _, sid = handle.read().rpartition(")")[2].split()[:4]
+        except (OSError, ValueError):
+            continue
+        if int(sid) == session and state not in "ZX":
+            pids.append(int(name))
+    return pids
+
+
+def stop_session(session: int, signum: int, seconds: float) -> bool:
+    """Send ``signum`` once to each process of the session, also to one that starts meanwhile, and wait until all are gone."""
+    signalled: set[int] = set()
     deadline = time.time() + seconds
-    while group_alive(pgid):
+    while pids := session_processes(session):
+        for pid in pids:
+            if pid not in signalled:
+                signalled.add(pid)
+                try:
+                    os.kill(pid, signum)
+                except (ProcessLookupError, PermissionError):
+                    pass
         if time.time() >= deadline:
             return False
         time.sleep(0.1)
     return True
 
 
+def wait_lock_free(job: Job, seconds: float) -> None:
+    deadline = time.time() + seconds
+    while lock_is_held(job.dir) and time.time() < deadline:
+        time.sleep(0.05)
+
+
 def cmd_cancel(args) -> None:
     job = find_job(args)
     if job.state()[0] == "running":
         try:
-            pgid = int(read_text(os.path.join(job.dir, "pid")) or "")
+            pid = int(read_text(os.path.join(job.dir, "pid")) or "")
         except ValueError:
             sak_json.fail(TOOL, f"{job.id} has no readable pid file", args.json, sak_json.EXIT_INPUT)
-        write_atomic(os.path.join(job.dir, "cancel"), "\n")
-        # SIGTERM to the whole group (supervisor and command with its children), SIGKILL after a grace time
-        try:
-            os.killpg(pgid, signal.SIGTERM)
-            if not wait_group_gone(pgid, KILL_GRACE_S):
-                os.killpg(pgid, signal.SIGKILL)
-                wait_group_gone(pgid, KILL_GRACE_S)
-        except ProcessLookupError:
-            pass
-        deadline = time.time() + KILL_GRACE_S
-        while lock_is_held(job.dir) and time.time() < deadline:
-            time.sleep(0.05)
+        if is_supervisor(pid, job.id):
+            write_atomic(os.path.join(job.dir, "cancel"), "\n")
+            # SIGTERM to the whole session (supervisor and command with its children), SIGKILL after a grace time
+            if not stop_session(pid, signal.SIGTERM, KILL_GRACE_S):
+                stop_session(pid, signal.SIGKILL, KILL_GRACE_S)
+        # without the supervisor, either the job has just ended or it runs in another container that shares the folder
+        wait_lock_free(job, KILL_GRACE_S)
+        if job.state()[0] == "running":
+            sak_json.fail(TOOL, f"{job.id} still runs, but not in this container or for another user. Cancel it where it was started.", args.json, sak_json.EXIT_INPUT)
         # the supervisor may have finished on its own just before the signal, its rc then stands
         if read_text(os.path.join(job.dir, "rc")) is None:
             write_atomic(os.path.join(job.dir, "rc"), CANCELLED + "\n")
@@ -368,9 +398,15 @@ def cmd_list(args) -> None:
         ids = []
     jobs = [Job(args.workdir, name) for name in ids]
     jobs.sort(key=lambda job: (job.started() or 0.0, job.id))
-    shown = [job.result(False) for job in sak_json.cap(jobs, args.max)]
+    results = [job.result(False) for job in jobs]
+    # the newest jobs, and every older one that still runs
+    newest = len(results) - args.max if args.max else 0
+    shown = [item for index, item in enumerate(results) if index >= newest or item["state"] == "running"]
     body = {"jobs": shown, "total": len(jobs), "cap": args.max}
-    text = "\n".join(text_of(item) for item in shown) or "no jobs"
+    lines = [text_of(item) for item in shown] or ["no jobs"]
+    if len(shown) < len(results):
+        lines.append(f"{len(results) - len(shown)} older jobs left out, --max 0 lists all")
+    text = "\n".join(lines)
     sak_json.emit(TOOL, "ok", [], body, args.json, text)
     sys.exit(sak_json.EXIT_OK)
 
@@ -406,7 +442,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "tail":
             item.add_argument("-n", "--lines", type=int, default=TAIL_DEFAULT, metavar="N",
                               help=f"number of lines (default: {TAIL_DEFAULT})")
-    listing = sub.add_parser("list", help="all jobs of the folder")
+    listing = sub.add_parser("list", help="newest jobs of the folder (--max) and every older one that still runs")
     listing.set_defaults(func=cmd_list)
     return parser
 

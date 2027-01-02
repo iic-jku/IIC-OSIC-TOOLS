@@ -110,7 +110,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 054      | `sak-report.py` summarizes KLayout and Magic DRC reports and rejects missing, truncated, crashed and stale ones                 |
 | 055      | `sak-report.py` summarizes KLayout and Netgen LVS reports of a matching and a mismatching sky130A inverter, `sak-drc.sh` and `sak-lvs.sh` with a `.sch` schematic and a `.mag` layout, and their `--json` output for clean, violating, mismatching and missing layouts |
 | 056      | `sak-gds-info.py` reports layers, bounding box, cell tree and labels of a layout and rejects missing files and ambiguous top cells |
-| 057      | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children and flags lost jobs      |
+| 057      | `sak-job.py` runs commands detached, waits for them, reads their log, cancels them with their children, flags lost jobs and lists them |
 | 058      | `sak-render.py` keeps its default output, renders a `--bbox` region and reports files, region and scale with `--json`          |
 | 059      | LibreLane with ics55 (counter) with OpenRCX extraction, post-PnR STA and IR drop report, KLayout DRC with `sak-drc -k`, KLayout LVS with `sak-lvs -k` that matches the design and rejects a changed connection |
 | 060      | ASAP7 BSIM-CMG models in ngspice, Xyce and VACASK against the per-fin targets of the ASAP7 paper, xschem testbenches and the VACASK example |

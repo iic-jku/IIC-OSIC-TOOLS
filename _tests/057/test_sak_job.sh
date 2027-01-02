@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Test if sak-job.py starts long commands detached and reports their status, waits for them, shows their log,
-# cancels them including their children, flags a job without supervisor as lost and rejects unknown IDs.
+# cancels them including their children, flags a job without supervisor as lost, rejects unknown IDs and lists the newest and the running ones.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -21,7 +21,7 @@ cd "$WORKDIR" || exit 1
 # a failing test must not leave the sleeping jobs behind
 cleanup() {
     local pidfile pid
-    for pidfile in "$WORKDIR"/.sak-jobs/*/pid; do
+    for pidfile in "$WORKDIR"/.sak-jobs/*/pid "$WORKDIR"/many/.sak-jobs/*/pid; do
         [ -f "$(dirname "$pidfile")/cmd.json" ] || continue
         pid=$(cat "$pidfile" 2> /dev/null)
         [ -n "$pid" ] && kill -KILL -- "-$pid" 2> /dev/null
@@ -172,6 +172,64 @@ check "wait pwd" 0 "d['state']=='done' and d['log_tail']==['$WORKDIR/elsewhere']
 check "start hup" 0 "" start -- python3 -c "import signal; print(signal.getsignal(signal.SIGHUP) == signal.SIG_DFL)"
 ID11=$(id_of)
 check "wait hup" 0 "d['log_tail']==['True']" wait "$ID11" --timeout 30
+
+# 16: cancel reaches a command in a process group of its own, with SIGTERM and with SIGKILL
+check "start groups" 0 "" start -- sh -c 'timeout 300 sleep 299 & timeout 300 sh -c "trap \"\" TERM; sleep 299"'
+ID12=$(id_of)
+SESSION=$(cat "$WORKDIR/.sak-jobs/$ID12/pid")
+sleep 1
+if [ "$(pgrep -c -s "$SESSION")" -lt 6 ]; then
+    echo "[ERROR] the commands under timeout do not run"
+    ERROR=1
+fi
+check "cancel groups" 0 "d['state']=='cancelled'" cancel "$ID12"
+if pgrep -s "$SESSION" > /dev/null; then
+    echo "[ERROR] processes of session $SESSION are still alive after cancel"
+    ERROR=1
+fi
+
+# 17: a job of another container that shares the folder: the lock is held, and its process number belongs to another command here
+FOREIGN="$WORKDIR/.sak-jobs/foreign-20260101-000000-0000"
+mkdir -p "$FOREIGN"
+python3 -c "import fcntl, sys, time; f = open(sys.argv[1], 'w'); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(120)" "$FOREIGN/lock" &
+HOLDER=$!
+setsid sleep 120 &
+OTHER=$!
+sleep 1
+echo $OTHER > "$FOREIGN/pid"
+date +%s > "$FOREIGN/start"
+check "cancel foreign" 2 "d['status']=='error' and d['exit_code']==2 and 'container' in d['error']" cancel foreign-20260101-000000-0000
+check "status foreign" 4 "d['state']=='running'" status foreign-20260101-000000-0000
+if ! kill -0 $OTHER 2> /dev/null; then
+    echo "[ERROR] cancel of a job of another container killed a process of this one"
+    ERROR=1
+fi
+kill $HOLDER $OTHER 2> /dev/null
+
+# 18: list shows the newest jobs and an older one that still runs, and says how many it left out
+mkdir -p "$WORKDIR/many"
+LIST() { sak-job.py -w "$WORKDIR/many" "$@" 2> /dev/null; }
+ID13=$(LIST start -- sleep 300)
+for i in $(seq 10 34); do
+    mkdir "$WORKDIR/many/.sak-jobs/new-$i"
+    echo "41024448$i" > "$WORKDIR/many/.sak-jobs/new-$i/start"
+    echo 0 > "$WORKDIR/many/.sak-jobs/new-$i/rc"
+done
+LIST list > "$WORKDIR/list.txt"
+if [ "$(grep -c ': done' "$WORKDIR/list.txt")" -ne 20 ] || ! grep -q '^new-34: done' "$WORKDIR/list.txt" || ! grep -q "^$ID13: running" "$WORKDIR/list.txt" \
+    || [ "$(tail -n 1 "$WORKDIR/list.txt")" != "5 older jobs left out, --max 0 lists all" ]; then
+    echo "[ERROR] list does not show the newest 20 jobs and the running one"
+    ERROR=1
+fi
+if ! LIST --json list | python3 -c "import json, sys; d = json.load(sys.stdin); assert len(d['jobs']) == 21 and d['total'] == 26" 2> /dev/null; then
+    echo "[ERROR] list --json does not show the newest 20 jobs and the running one"
+    ERROR=1
+fi
+if [ "$(LIST list --max 0 | wc -l)" -ne 26 ]; then
+    echo "[ERROR] list --max 0 does not show all jobs"
+    ERROR=1
+fi
+LIST cancel "$ID13" > /dev/null
 
 # without --json: text, no JSON
 TXT=$(sak-job.py -w "$WORKDIR" status "$ID1" 2> /dev/null)

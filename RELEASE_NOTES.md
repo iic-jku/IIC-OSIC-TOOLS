@@ -64,6 +64,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-pex.py` leaves no netlist of an earlier run after a failed extraction, and `-s 0` also removes the continuation lines of the port list
 * [Fix] `sak-spice-model-red.py` writes model files that `ngspice` can load. A reduced corner of `sky130A` starts in about 1 s instead of 6 s (issue #614)
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
+* [Fix] `sak-job.py cancel` also stops commands in a process group of their own (e.g. under `timeout`) and refuses a job that runs in another container, and `sak-job.py list` shows the newest jobs and all running ones (issues #691, #692, #693)
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
