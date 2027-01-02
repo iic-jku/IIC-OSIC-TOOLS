@@ -433,7 +433,7 @@ def current_dir() -> str:
 
 
 def decompress(source: str, target: str, code: int) -> str:
-    """Decompress the layout ``source`` to ``target``, since Magic cannot read a gzipped layout.
+    """Decompress the layout ``source`` to ``target``, since Magic cannot read a gzipped GDS.
 
     An error stops the command with ``code``: the part read so far could give a clean verdict.
     """
@@ -444,6 +444,16 @@ def decompress(source: str, target: str, code: int) -> str:
         remove(target)
         error(code, f"Could not decompress <{source}> to <{target}>: {exc}!")
     return target
+
+
+def check_gzip(path: str, code: int) -> None:
+    """Stop with ``code`` if the gzipped layout ``path`` is corrupt. For a .mag.gz, which Magic reads itself and without an error for a wrong checksum."""
+    try:
+        with gzip.open(path, "rb") as src:
+            while src.read(1 << 20):
+                pass
+    except (OSError, EOFError, zlib.error) as exc:
+        error(code, f"Could not decompress <{path}>: {exc}!")
 
 
 def glob_match(pattern: str, text: str) -> bool:
@@ -678,6 +688,44 @@ def log_exit_status(log: str, status: int) -> None:
 # Magic scripts
 # ========================================================================
 
+# What Magic prints when it does not read a part of the layout, or reads it with the technology of another PDK. It goes on all the same, and the result of the rest can be clean.
+# A subcell of another technology is not listed: Magic reads its layers by their names, which fits the variants of a PDK, and reports an unknown one.
+UNREAD_LAYOUT = (
+    r"(?:Cell|File) .* couldn't be read",
+    r"Cell name contains illegal .*",
+    r"File .* contained format error",
+    r"Unrecognized layer \(type\) name .*",
+    r"Ignoring subcell .*",
+    r"Loading technology .*",
+    r"Error while reading cell .*: (?:Unexpected EOF|EOF when reading|GDS ended partway|Unexpected record type).*",
+)
+
+
+def check_layout_read(log: str, code: int, result: str = "") -> None:
+    """Stop with ``code`` if the ``log`` of Magic shows that it did not read all of the layout. The file ``result`` goes, so that nobody takes it for the result of the layout."""
+    text = read_text(log)
+    found = re.findall(rf"^[ \t]*({'|'.join(UNREAD_LAYOUT)})$", text, flags=re.M)
+    if not found:
+        # Magic looks for a cell that a GDS does not define in the current folder and in the cells of the PDK, and prints the first message above if it finds none
+        undefined = re.findall(r": cell (.*) was used but not defined\.$", text, flags=re.M)
+        others = re.findall(r"^[ \t]*Cell (\S+) read from (?:path )?(.+)$", text, flags=re.M)
+        taken = [f"{cell} from <{place}>" for cell, place in dict.fromkeys(others) if cell in undefined]
+        if taken:
+            print(f"[WARNING] The GDS does not define all its cells, Magic took {', '.join(taken)}.")
+        return
+    remove(result)
+    # every message once, in their order
+    found = list(dict.fromkeys(found))
+    more = [f"And {len(found) - 10} more."] if len(found) > 10 else []
+    error(code, f"Magic did not read all of the layout in the technology of the PDK, so there is no result, see <{log}>!",
+          *(f"Magic: {message}" for message in found[:10]), *more)
+
+
+def tcl_word(text: str) -> str:
+    """``text`` as one word of a Tcl script, for a path with blanks or other special characters."""
+    return re.sub(r"([^\w./+-])", r"\\\1", text)
+
+
 def tcl_read_gds(layout: str, cell: str, marker: str, flatglob: list[str] | None = None) -> list[str]:
     """Tcl lines that read a GDS and load ``cell``.
 
@@ -687,7 +735,7 @@ def tcl_read_gds(layout: str, cell: str, marker: str, flatglob: list[str] | None
     """
     return [
         *(f"gds flatglob {{{pattern}}}" for pattern in flatglob or []),
-        f"gds read {layout}",
+        f"gds read {tcl_word(layout)}",
         f"if {{[lsearch [cellname list topcells] {{{cell}}}] < 0}} {{",
         f"    set _fp [open {{{marker}}} w]",
         "    puts $_fp [cellname list topcells]",

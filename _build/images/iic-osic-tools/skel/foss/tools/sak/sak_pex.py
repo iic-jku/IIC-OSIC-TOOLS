@@ -37,9 +37,9 @@ import time
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, TEXT, Debug, Jobs, JsonResult, Option,
-    cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
+    cell_of_layout, check_gzip, check_layout_read, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
     parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, result_dir, run_command,
-    tcl_flatten, tcl_read_gds, write_lines, write_text)
+    tcl_flatten, tcl_read_gds, tcl_word, write_lines, write_text)
 
 ERR_GENERAL = 1
 ERR_FILE_NOT_FOUND = 2
@@ -408,17 +408,12 @@ class Pex:
             self._start()
             self.kpex()
         else:
-            # Magic cannot read a gzipped layout (kpex can).
-            # A .mag.gz must keep its cell name (<cell>.mag), so that Magic loads it as this cell. A private temp dir keeps that name without clobbering anything.
-            temp_dir = f"{self.dir}/.pextmp_{self.cell}_{os.getpid()}"
-            # a .gds.gz is decompressed into the result dir under a cell-specific name, so that runs do not collide
+            # Magic cannot read a gzipped GDS (kpex can), so it is decompressed into the result dir under a cell-specific name, so that runs do not collide
             temp_gds = f"{self.dir}/{self.cell}.pextmp.gds"
             temp = ""
             try:
                 if self.layout.endswith(".mag.gz"):
-                    temp = temp_dir
-                    os.makedirs(temp_dir, exist_ok=True)
-                    self.layout = decompress(self.layout, f"{temp_dir}/{self.cell}.mag", ERR_GENERAL)
+                    check_gzip(self.layout, ERR_GENERAL)
                 elif self.layout.endswith(".gds.gz"):
                     temp = temp_gds
                     self.layout = decompress(self.layout, temp_gds, ERR_GENERAL)
@@ -501,7 +496,7 @@ class Pex:
         if self.layout.endswith(".gds"):
             script += tcl_read_gds(self.layout, self.cell, marker)
         else:
-            script.append(f"load {self.layout}")
+            script.append(f"load {tcl_word(self.layout)}")
         # The layout is flattened so the PEX netlist is flat, the flat copy gets the PEX subcircuit name. The device cells that stay are the only subcircuits of the netlist.
         # Magic extracts no capacitance from the shapes of a device cell to the substrate, so the netlist has the device but not the capacitance of its plates to the substrate.
         # The kept cells are named in the log, where the error for a Magic crash in -m 3 looks for them.
@@ -542,6 +537,7 @@ class Pex:
                 remove(script)
 
         check_top_cell(marker, self.cell, ERR_GENERAL, "Rename the layout file/cell so they match, then re-run.")
+        check_layout_read(self.log, ERR_GENERAL, self.raw_netlist)
         if not os.path.isfile(self.raw_netlist):
             error(ERR_GENERAL, f"No PEX netlist produced, see <{self.log}>!")
 

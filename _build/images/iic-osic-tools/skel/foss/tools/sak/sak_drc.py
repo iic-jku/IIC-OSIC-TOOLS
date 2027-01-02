@@ -40,9 +40,9 @@ import sys
 
 from sak_common import (
     ERR_NO_PARAM, GDS_EXT, IHP, MAG_EXT, NO_MAGIC, Debug, Jobs, JsonResult, Option, Result,
-    cell_of_layout, check_top_cell, count_text, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
+    cell_of_layout, check_gzip, check_layout_read, check_top_cell, count_text, current_dir, decompress, error, files_below, find_layout, finish_check, glob_match, has_line,
     log_exit_status, magic_command, need_tools, new_dir, option_error, os_errors, parse_options, pdk_environment, pdk_family, read_text,
-    remove, remove_matching, result_dir, run_command, tcl_read_gds, write_lines)
+    remove, remove_matching, result_dir, run_command, tcl_read_gds, tcl_word, write_lines)
 
 ERR_DRC = 1
 ERR_FILE_NOT_FOUND = 2
@@ -360,9 +360,11 @@ class Drc:
                             "*.magic.drc", "*.klayout.drc", "*.gdscheck.drc", "*.davinci.drc")
         temp = ""
         try:
-            # Magic cannot read a gzipped layout, gdscheck and DaVinci do
-            if opts.engines & {"magic", "klayout"} and self.layout.endswith(".gz"):
-                temp = f"{self.dir}/{self.cell}.drctmp{'.mag' if self.layout.endswith(MAG_EXT) else '.gds'}"
+            if self.layout.endswith(".mag.gz"):
+                check_gzip(self.layout, ERR_NO_OUTPUT)
+            # Magic cannot read a gzipped GDS, gdscheck and DaVinci do
+            elif opts.engines & {"magic", "klayout"} and self.layout.endswith(".gz"):
+                temp = f"{self.dir}/{self.cell}.drctmp.gds"
                 self.debug(f"Decompressing <{self.layout}> to <{temp}>.")
                 self.layout = decompress(self.layout, temp, ERR_NO_OUTPUT)
             print(f"[INFO] Running DRC of <{self.layout}>.")
@@ -407,15 +409,15 @@ class Drc:
             print("[WARNING] -R does not reach Magic, which checks the recommended rules of its tech file (e.g. Pad.aR and Pad.bR of the IHP PDKs).")
         new_dir(self.magic_dir)
         script = ["crashbackups stop"]
-        if self.layout.endswith(".mag"):
+        if self.layout.endswith(MAG_EXT):
             self.debug("Magic runs DRC on the .mag file.")
-            script.append(f"load {self.layout}")
+            script.append(f"load {tcl_word(self.layout)}")
         else:
             self.debug("Magic runs DRC on the .gds file.")
             script += tcl_read_gds(self.layout, self.cell, self.magic_marker, self.set.flatglob)
         rule = "----------------------------------------"
         script += [
-            f"set drc_rpt_path {self.magic_dir}/{self.cell}.magic.drc.rpt",
+            f"set drc_rpt_path {tcl_word(f'{self.magic_dir}/{self.cell}.magic.drc.rpt')}",
             "set fout [open $drc_rpt_path w]",
             "set oscale [cif scale out]",
             f"set cell_name {self.cell}",
@@ -464,8 +466,10 @@ class Drc:
             remove(self.magic_script)
         check_top_cell(self.magic_marker, self.cell, ERR_NO_OUTPUT, "Rename the layout file/cell so they match, then re-run.")
         report = f"{self.magic_dir}/{self.cell}.magic.drc.rpt"
+        log = f"{self.magic_dir}/{self.cell}.magic.drc.log"
+        check_layout_read(log, ERR_NO_OUTPUT, report)
         if not os.path.isfile(report):
-            error(ERR_NO_OUTPUT, f"Magic DRC produced no report, see <{self.magic_dir}/{self.cell}.magic.drc.log>!")
+            error(ERR_NO_OUTPUT, f"Magic DRC produced no report, see <{log}>!")
         self.reports.append(report)
         if count_text("COUNT: 0", report):
             print("[INFO] Magic DRC is clean!")
