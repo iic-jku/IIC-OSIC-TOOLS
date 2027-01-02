@@ -45,7 +45,9 @@ and ``-s``, a macro) and judges each net in three stages:
   3. Solve: a static resistive solve on a pixel mesh of the drawn metal (pads
      or source labels at 0 V, loads where they enter). The current summed over
      each wire cross-section is held against the limit for its width, and the
-     worst single cut of each cut array against the limit per cut. Contacts and
+     worst single cut of each cut array against the limit per cut. The sections
+     lie on the lines of the mesh, and a neck or a corner between two lines gets
+     a section of its own where it is narrowest. Contacts and
      the device layers (diffusion, poly) are not in the solve: the floor and the
      screen check the contacts, and a solved net counts the contacts its screen
      could not clear in a note.
@@ -1095,6 +1097,21 @@ def edge_length(xb, y1, y2, xb1, xb2, xt1, xt2):
     return np.clip(hi - lo, 0.0, None) * (y2 - y1)
 
 
+def shortest_line(one, two) -> tuple:
+    """The shortest line between two edges as (x1, y1, x2, y2), in the middle where they are equally close."""
+    lines = {}
+    for swap, a, b in (False, one, two), (True, two, one):
+        dx, dy = b.x2 - b.x1, b.y2 - b.y1
+        for q in (a.p1, a.p2):
+            at = ((q.x - b.x1) * dx + (q.y - b.y1) * dy) / (dx * dx + dy * dy) if dx or dy else 0.0
+            at = min(1.0, max(0.0, at))
+            foot = (b.x1 + at * dx, b.y1 + at * dy)
+            line = (*foot, q.x, q.y) if swap else (q.x, q.y, *foot)
+            lines[line] = math.hypot(line[2] - line[0], line[3] - line[1])
+    near = min(lines.values()) + 0.5
+    return tuple(np.mean([line for line, length in lines.items() if length <= near], axis=0))
+
+
 class Mesh:
     """The metal of one net as convex pieces per pixel, solved for its loads.
 
@@ -1229,9 +1246,106 @@ class Mesh:
         idx = np.fromiter(weights.keys(), dtype=np.int64, count=len(weights))
         return idx, np.fromiter(weights.values(), dtype=float, count=len(weights))
 
+    def pieces_on(self, node: int, line: tuple) -> list:
+        """The pieces of a node that a line crosses."""
+        x1, y1, x2, y2 = line
+        s_ = self.s
+        p = self.pix[self.ext.node_cond[node]]
+        c0, c1 = math.floor(min(x1, x2) / p), math.floor(max(x1, x2) / p) + 1
+        found = []
+        for row in range(math.floor(min(y1, y2) / p), math.floor(max(y1, y2) / p) + 1):
+            for s in self.row_slices(node, row, c0, c1):
+                bottom, top = s_["y1"][s], s_["y2"][s]
+                left = [s_["xb1"][s] + (s_["xt1"][s] - s_["xb1"][s]) * (y - bottom) / (top - bottom) for y in (y1, y2)]
+                right = [s_["xb2"][s] + (s_["xt2"][s] - s_["xb2"][s]) * (y - bottom) / (top - bottom) for y in (y1, y2)]
+                # the stretch of the line inside the four sides
+                start, end = 0.0, 1.0
+                for a, b in (y1 - bottom, y2 - bottom), (top - y1, top - y2), (x1 - left[0], x2 - left[1]), \
+                        (right[0] - x1, right[1] - x2):
+                    if a < 0 and b < 0:
+                        end = -1.0
+                    elif a < 0:
+                        start = max(start, a / (a - b))
+                    elif b < 0:
+                        end = min(end, a / (a - b))
+                if (end - start) * math.hypot(x2 - x1, y2 - y1) < 1:
+                    continue
+                xa, xb = sorted((x1 + (x2 - x1) * start, x1 + (x2 - x1) * end))
+                found += [self.piece(s, col) for col in range(max(math.floor(xa / p), s_["c0"][s]),
+                                                              min(math.floor(xb / p) + 1, s_["c1"][s]))]
+        return found
+
+    def _necks(self, through: dict) -> list:
+        """Lines across the metal where it is narrowest, at most two pixels long in the direction of the current, as
+        (node, line). ``through`` bounds the current of each node, and only what is too narrow for it counts.
+
+        A longer narrow part always holds a section on a pixel line. A line on a pixel line is one.
+        """
+        ext = self.ext
+        found = []
+        for node, ma in through.items():
+            cond = ext.conductors[ext.node_cond[node]]
+            limit = cond.get("limit")
+            if not limit or ma <= (limit.get("flat_ma") or 0.0):
+                continue
+            p = self.pix[ext.node_cond[node]]
+            reach = int(math.ceil(ma / limit["ma_per_um"] / ext.dbu))
+            pairs = pya.Region(ext.node_poly[node]).width_check(reach, max_projection=2 * p)
+            lines = {tuple(round(v, 1) for v in shortest_line(pair.first, pair.second)) for pair in pairs.each()}
+            found += [(node, line) for line in sorted(lines) if math.hypot(line[2] - line[0], line[3] - line[1]) >= 1
+                      and not any(line[k] == line[k + 2] and line[k] % p == 0 for k in (0, 1))]
+        return found
+
+    def _neck_rows(self, necks: list, alias, blocked, links: tuple, loads: tuple) -> list:
+        """A section for each neck, with the current that enters the pieces on it from one side.
+
+        ``links`` are (a, b, current from a to b, x, y) with merged pieces a and b, ``loads`` (piece, current, x, y).
+        The current along a pin shape or a source (``blocked`` pieces) is not known, so a neck there has no section.
+        """
+        ext = self.ext
+        a, b, current, lx, ly = links
+        ends = np.concatenate([a, b])
+        order = np.argsort(ends, kind="stable")
+        sorted_ends = ends[order]
+        loads_at = defaultdict(list)
+        for piece, ma, x, y in zip(*loads):
+            loads_at[int(piece)].append((ma, x, y))
+        places = defaultdict(list)
+        for node, line in necks:
+            pieces = frozenset(int(alias[k]) for k in self.pieces_on(node, line))
+            if pieces and not any(blocked[k] for k in pieces):
+                places[(node, pieces)].append(line)
+        rows = []
+        for (node, pieces), lines in places.items():
+            lengths = [math.hypot(x2 - x1, y2 - y1) for x1, y1, x2, y2 in lines]
+            for (x1, y1, x2, y2), length in zip(lines, lengths):
+                def side(x, y):
+                    return (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) > 0
+
+                inflow = 0.0
+                for k in pieces:
+                    for e in order[np.searchsorted(sorted_ends, k):np.searchsorted(sorted_ends, k, "right")]:
+                        link = int(e) % len(a)
+                        other = int(b[link] if e < len(a) else a[link])
+                        if other not in pieces and side(lx[link], ly[link]):
+                            inflow += float(-current[link] if e < len(a) else current[link])
+                    inflow += sum(ma for ma, x, y in loads_at[k] if side(x, y))
+                # necks side by side in the same pieces share the current
+                width = length
+                for (x3, y3, x4, y4), more in zip(lines, lengths):
+                    xm, ym = (x3 + x4) / 2 - (x1 + x2) / 2, (y3 + y4) / 2 - (y1 + y2) / 2
+                    along = abs(xm * (x2 - x1) + ym * (y2 - y1)) / length
+                    across = abs(xm * (y2 - y1) - ym * (x2 - x1)) / length
+                    if along >= (length + more) / 2 and across < min(length, more) / 2:
+                        width += more
+                box = pya.Box(round(min(x1, x2)), round(min(y1, y2)), round(max(x1, x2)), round(max(y1, y2)))
+                if round(abs(inflow), SOLVE_DIGITS):
+                    rows.append(self._section_row(ext.node_cond[node], abs(inflow), width, False, box) | {"dir": 2})
+        return rows
+
     def _links(self):
         """Wire links: (a, b, g) arrays, the horizontal links with their slice, column and edge length, the vertical
-        links with their pair, column and edge length, the joins of touching pieces, and the section unions."""
+        links with their pair, center and edge length, the joins of touching pieces, and the section unions."""
         ext, s_ = self.ext, self.s
         rs = np.array([ext.conductors[ext.node_cond[n]]["rs"] for n in s_["node"]])
         # horizontal: across the column boundaries inside each slice
@@ -1249,7 +1363,7 @@ class Mesh:
         hb = [x + 1 for x in ha]
         hid = {(int(s), int(c)): i for i, (s, c) in enumerate(zip(hs, hcol))}
 
-        va, vb, vg, vpair, vcol, vlen = [], [], [], [], [], []
+        va, vb, vg, vpair, vx, vlen = [], [], [], [], [], []
         pairs = []  # (slice below, slice above, overlap from, overlap to, boundary y)
         join_a, join_b, unions = [], [], []
 
@@ -1309,7 +1423,8 @@ class Mesh:
         def connect(sa, sb, o1, o2, y, same_pixel):
             p = int(s_["pix"][sa])
             for col in range(math.floor(o1 / p), math.ceil(o2 / p)):
-                length = min(o2, (col + 1) * p) - max(o1, col * p)
+                from_x, to_x = max(o1, col * p), min(o2, (col + 1) * p)
+                length = to_x - from_x
                 if length <= 0:
                     continue
                 a, b = self.piece(sa, col), self.piece(sb, col)
@@ -1321,7 +1436,7 @@ class Mesh:
                     vb.append(b)
                     vg.append(length / p / rs[sa])
                     vpair.append(len(pairs))
-                    vcol.append(col)
+                    vx.append((from_x + to_x) / 2)
                     vlen.append(length)
             if not same_pixel:
                 pairs.append((sa, sb, o1, o2, y))
@@ -1365,12 +1480,13 @@ class Mesh:
             if above and below:
                 sweep(below, above, top, False)
         return (ha, hb, hg, hs, hcol, hlen), (np.array(va, dtype=np.int64), np.array(vb, dtype=np.int64),
-                                          np.array(vg), np.array(vpair, dtype=np.int64), np.array(vlen), pairs), \
+                                          np.array(vg), np.array(vpair, dtype=np.int64), np.array(vx),
+                                          np.array(vlen), pairs), \
             (join_a, join_b), unions
 
     def solve(self, spans: list = ()) -> list[dict]:
         ext, case = self.ext, self.case
-        (ha, hb, hg, hs, hcol, hlen), (va, vb, vg, vpair, vlen, pairs), (join_a, join_b), unions = self._links()
+        (ha, hb, hg, hs, hcol, hlen), (va, vb, vg, vpair, vx, vlen, pairs), (join_a, join_b), unions = self._links()
         cut_ids, cut_a, cut_b, cut_g = [], [], [], []
         for c in case.net.cuts:
             spec = ext.cut_specs[ext.cut_spec[c]]
@@ -1489,12 +1605,55 @@ class Mesh:
         rows_h = self._h_sections(current[:n_h], hs, hcol, hlen, unions)
         rows_v = self._v_sections(current[n_h:n_h + n_v], vpair, vlen, pairs)
         rows_c = self._cut_rows(current[n_h + n_v:], cut_ids)
-        case.span_worst = self._span_worst(rows_h + rows_v + rows_c, list(spans))
-        kept = self._worst_per_tile(rows_h + rows_v)
+        rows_n = []
+        necks = self._necks(self._through(cut_a, cut_b, current[n_h + n_v:], groups))
+        if necks:
+            blocked = fixed_m.copy()
+            for inj, idx in groups:
+                if inj.kind == "ideal":
+                    blocked[alias[idx]] = True
+            line_y = np.array([y for *_, y in pairs], dtype=float)
+            at_cuts = np.array([ext.cut_center[c] for c in cut_ids], dtype=float).reshape(-1, 2)
+            at_x = np.concatenate([(hcol + 1) * self.s["pix"][hs], vx, at_cuts[:, 0]])
+            at_y = np.concatenate([(self.s["y1"][hs] + self.s["y2"][hs]) / 2, line_y[vpair], at_cuts[:, 1]])
+            rows_n = self._neck_rows(necks, alias, blocked, (am, bm, current, at_x, at_y),
+                                     self._load_points(groups, inject, alias))
+        case.span_worst = self._span_worst(rows_h + rows_v + rows_n + rows_c, list(spans))
+        kept = self._worst_per_tile(rows_h + rows_v + rows_n)
         # a span's worst section can lose its tile to a worse one outside the span, keep it for the report
         ids = {id(r) for r in kept + rows_c}
         kept += [r for r in case.span_worst if r is not None and id(r) not in ids]
         return kept + rows_c
+
+    def _node_of(self, pieces) -> np.ndarray:
+        return self.s["node"][np.searchsorted(self.s["first"], np.asarray(pieces, dtype=np.int64), "right") - 1]
+
+    def _centers(self, pieces) -> tuple:
+        """The center of the pixel part of each piece."""
+        s_ = self.s
+        k = np.searchsorted(s_["first"], pieces, "right") - 1
+        return (s_["c0"][k] + pieces - s_["first"][k] + 0.5) * s_["pix"][k], (s_["y1"][k] + s_["y2"][k]) / 2
+
+    def _through(self, cut_a, cut_b, current, groups) -> dict:
+        """A bound on the current in any section of each node: what its cuts and loads bring in or take out."""
+        into, out = defaultdict(float), defaultdict(float)
+        for nodes, ma in (self._node_of(cut_a), -current), (self._node_of(cut_b), current):
+            for node, value in zip(nodes, ma):
+                (into if value > 0 else out)[int(node)] += abs(float(value))
+        for inj, idx in groups:
+            for node in np.unique(self._node_of(idx)):
+                (into if inj.ma > 0 else out)[int(node)] += abs(inj.ma)
+        return {node: max(into[node], out[node]) for node in sorted(into.keys() | out.keys())}
+
+    def _load_points(self, groups, inject, alias) -> tuple:
+        """The loads by merged piece, with their current and place."""
+        loaded = np.nonzero(inject)[0]
+        x, y = self._centers(loaded)
+        for inj, idx in groups:
+            k = np.searchsorted(loaded, idx[0])
+            if inj.kind == "point" and k < len(loaded) and loaded[k] == idx[0]:
+                x[k], y[k] = inj.point
+        return alias[loaded], inject[loaded], x, y
 
     @staticmethod
     def _span_worst(rows: list, spans: list) -> list:

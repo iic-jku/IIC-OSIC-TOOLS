@@ -134,6 +134,16 @@ def diagonal(ly, c):
     label(c, ly, M2_TEXT, "L", 15.7, 16.5)
 
 
+def plates(*boxes, load_y=5):
+    """Metal2 boxes around x 20 um. A pixel of 0.5 um has lines at 20.0 and 20.5, so a neck at 20.1 to 20.34 is between two."""
+    def build(ly, c):
+        for b in boxes:
+            box(c, ly, M2, *b)
+        label(c, ly, M2_TEXT, "S", 1, 5)
+        label(c, ly, M2_TEXT, "L", 39, load_y)
+    return build
+
+
 def pad(ly, c):
     """A TopMetal2 pad under a passivation opening feeds a 2 um TopMetal2 line (32 mA) to the load label."""
     box(c, ly, TM2, 0, 0, 10, 10)
@@ -710,6 +720,20 @@ def main():
     check_case("hairpin", hairpin, ONE_LOAD % "1.0", 1, "fail", "solve", 1.0 / 0.6, tol=0.03)
     # the 45 degree line is 1 um wide (2 mA), not the 1.414 um a pixel line crosses: 2.5 mA is 1.25 of it
     check_case("diagonal", diagonal, ONE_LOAD % "2.5", 1, "fail", "solve", 1.25, tol=0.06)
+    # a neck between two pixel lines: 0.4 um wide (0.8 mA) and 0.24 um long, in x and in y
+    left, right = (0, 0, 20.1, 10), (20.34, 0, 40, 10)
+    check_case("neck", plates(left, (20.1, 4.83, 20.34, 5.23), right), ONE_LOAD % "1.0", 1, "fail", "solve", 1.25)
+    check_case("neck_y", plates((0, 0, 40, 10.1), (19.83, 10.1, 20.23, 10.34), (0, 10.34, 40, 20), load_y=15),
+               ONE_LOAD % "1.0", 1, "fail", "solve", 1.25)
+    # two necks of 0.3 um side by side share the current (1.2 mA)
+    check_case("neck_two", plates(left, (20.1, 4, 20.34, 4.3), (20.1, 4.51, 20.34, 4.81), right), ONE_LOAD % "1.5", 1,
+               "fail", "solve", 1.25)
+    # two plates that overlap in a corner of 0.4 x 0.4 um: 0.566 um across (1.131 mA)
+    check_case("neck_corner", plates((0, 0, 20.1, 10.1), (19.7, 9.7, 40, 20), load_y=15), ONE_LOAD % "1.5", 1, "fail",
+               "solve", 1.5 / (0.8 * 2 ** 0.5))
+    # a neck to a dead end carries nothing: 1 mA through the 10 um beside it
+    check_case("neck_dead", plates((0, 0, 40, 10), (20.1, 10, 20.4, 10.24), (18, 10.24, 22, 12)), ONE_LOAD % "1.0", 0,
+               "pass", "solve", 0.05, tol=0.05)
     # a pad as the source: 40 mA through 2 um of TopMetal2 (32 mA)
     check_case("pad", pad, "nets:\n  P:\n    loads:\n      - {label: L, current_ma: 40, source: test}\n", 1, "fail",
                "solve", 40 / 32, tol=0.03, net="P")

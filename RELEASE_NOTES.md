@@ -72,6 +72,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
 * [Fix] `ics55`: the LibreLane chip flow works with the IO library (see `$PDK_ROOT/ics55/README.md`)
 * [Fix] Commands started without a login shell (`docker exec`, a CI step, `docker run --entrypoint`) find the tools, the Python modules and the default PDK `ihp-sg13g2` (issue #596)
+* [Fix] `sak-current-density.py` also checks necks and corners between the lines of its pixel grid, which it passed above their limit (issue #684)
 * [Fix] Verilator, also with `cocotb`, builds in a container with a read-only root file system, and the first build in a new container is several times faster (issue #614)
 * [Fix] Python starts in about half the time (issue #604)
 * [Fix] Python programs that ask for the user name, such as `gdsfactory`, run without a login shell or the entrypoint (issue #614)
