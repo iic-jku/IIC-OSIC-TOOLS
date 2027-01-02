@@ -76,7 +76,8 @@ check "start sleep" 0 "" start -- sleep 300
 ID3=$(id_of)
 check "wait timeout" 4 "d['state']=='running' and d['status']=='running' and d['end'] is None" wait "$ID3" --timeout 1
 check "status running" 4 "d['state']=='running'" status "$ID3"
-check "cancel" 0 "d['state']=='cancelled' and d['status']=='failed'" cancel "$ID3"
+# the slash as the shell completes the folder of a job
+check "cancel" 0 "d['state']=='cancelled' and d['status']=='failed'" cancel "$ID3/"
 check "status cancelled" 1 "d['state']=='cancelled' and d['status']=='failed'" status "$ID3"
 
 # 4: cancel takes the children along
@@ -217,7 +218,7 @@ for i in $(seq 10 34); do
 done
 LIST list > "$WORKDIR/list.txt"
 if [ "$(grep -c ': done' "$WORKDIR/list.txt")" -ne 20 ] || ! grep -q '^new-34: done' "$WORKDIR/list.txt" || ! grep -q "^$ID13: running" "$WORKDIR/list.txt" \
-    || [ "$(tail -n 1 "$WORKDIR/list.txt")" != "5 older jobs left out, --max 0 lists all" ]; then
+    || [ "$(tail -n 1 "$WORKDIR/list.txt")" != "older jobs left out: 5, --max 0 lists all" ]; then
     echo "[ERROR] list does not show the newest 20 jobs and the running one"
     ERROR=1
 fi

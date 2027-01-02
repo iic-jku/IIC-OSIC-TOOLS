@@ -44,10 +44,10 @@ of the JSON object is ``ok`` for ``done``, ``running`` for ``running``,
 unknown ID, while ``state`` keeps the precise state.
 
 Exit codes: 0 for ``done`` and for a ``start``, ``tail``, ``list`` or ``cancel``
-that worked. 1 for ``failed`` and ``cancelled``. 2 for an unknown ID and for
-``lost``. 3 for usage. 4 for ``running``, from ``status`` and from a ``wait``
-whose timeout passed, so that ``sak-job.py wait <id> && next-step`` never goes on
-at a timeout. Code 4 exists only in this script.
+that worked. 1 for ``failed`` and ``cancelled``. 2 for an unknown ID, for
+``lost`` and for a ``cancel`` of a job that runs in another container. 3 for
+usage. 4 for ``running``, from ``status`` and from a ``wait`` whose timeout
+passed, so that ``sak-job.py wait <id> && next-step`` never goes on at a timeout. Code 4 exists only in this script.
 """
 
 import argparse
@@ -104,12 +104,12 @@ def supervise(jobdir: str) -> None:
     lock = os.open(os.path.join(jobdir, "lock"), os.O_CREAT | os.O_RDWR, 0o644)
     fcntl.flock(lock, fcntl.LOCK_EX)
     cancel_requested = []
-    # the command gets the SIGTERM of cancel from the group signal itself, the supervisor stays alive (and keeps the
+    # the command gets the SIGTERM of cancel itself, the supervisor stays alive (and keeps the
     # lock) until the command has ended, so a concurrent status never sees a free lock without an rc
     signal.signal(signal.SIGTERM, lambda *_: cancel_requested.append(True))
     with open(os.path.join(jobdir, "cmd.json"), encoding="utf-8") as handle:
         spec = json.load(handle)
-    # the supervisor leads its session, so its PID is the process group ID that cancel signals
+    # the supervisor leads its session, so its PID is the session ID whose processes cancel signals
     write_atomic(os.path.join(jobdir, "pid"), f"{os.getpid()}\n")
     write_atomic(os.path.join(jobdir, "start"), f"{time.time():.3f}\n")
     with open(os.path.join(jobdir, "log"), "ab") as log:
@@ -248,7 +248,8 @@ def report(job: Job, as_json: bool) -> None:
 
 
 def find_job(args) -> Job:
-    job = Job(args.workdir, args.id)
+    # the shell completes an ID in the folder of the jobs to <id>/
+    job = Job(args.workdir, args.id.rstrip("/"))
     if not job.exists():
         sak_json.fail(TOOL, f"unknown job {args.id} in {os.path.join(args.workdir, JOBS_DIR)}",
                       args.json, sak_json.EXIT_INPUT)
@@ -314,8 +315,12 @@ def cmd_tail(args) -> None:
 
 
 def is_supervisor(pid: int, job_id: str) -> bool:
-    """True if ``pid`` is the supervisor of this job. In another container, the number belongs to another process or to none."""
+    """True if ``pid`` is the supervisor of this job and ours to signal.
+
+    In another container, the number belongs to another process or to none.
+    """
     try:
+        os.kill(pid, 0)
         with open(f"/proc/{pid}/cmdline", "rb") as handle:
             argv = handle.read().decode(errors="replace").split("\0")[:-1]
     except OSError:
@@ -324,7 +329,10 @@ def is_supervisor(pid: int, job_id: str) -> bool:
 
 
 def session_processes(session: int) -> list[int]:
-    """The living processes of a session. The process group of its leader is not enough: ``timeout`` opens one of its own."""
+    """The living processes of a session.
+
+    The process group of its leader is not enough: ``timeout`` opens one of its own.
+    """
     pids = []
     for name in os.listdir("/proc"):
         if not name.isdigit():
@@ -341,7 +349,7 @@ def session_processes(session: int) -> list[int]:
 
 
 def stop_session(session: int, signum: int, seconds: float) -> bool:
-    """Send ``signum`` once to each process of the session, also to one that starts meanwhile, and wait until all are gone."""
+    """Send ``signum`` once to each process of the session, also to one that starts meanwhile, and wait for them."""
     signalled: set[int] = set()
     deadline = time.time() + seconds
     while pids := session_processes(session):
@@ -379,7 +387,8 @@ def cmd_cancel(args) -> None:
         # without the supervisor, either the job has just ended or it runs in another container that shares the folder
         wait_lock_free(job, KILL_GRACE_S)
         if job.state()[0] == "running":
-            sak_json.fail(TOOL, f"{job.id} still runs, but not in this container or for another user. Cancel it where it was started.", args.json, sak_json.EXIT_INPUT)
+            sak_json.fail(TOOL, f"{job.id} still runs, but not in this container or for another user. "
+                          f"Cancel it where it was started.", args.json, sak_json.EXIT_INPUT)
         # the supervisor may have finished on its own just before the signal, its rc then stands
         if read_text(os.path.join(job.dir, "rc")) is None:
             write_atomic(os.path.join(job.dir, "rc"), CANCELLED + "\n")
@@ -405,7 +414,7 @@ def cmd_list(args) -> None:
     body = {"jobs": shown, "total": len(jobs), "cap": args.max}
     lines = [text_of(item) for item in shown] or ["no jobs"]
     if len(shown) < len(results):
-        lines.append(f"{len(results) - len(shown)} older jobs left out, --max 0 lists all")
+        lines.append(f"older jobs left out: {len(results) - len(shown)}, --max 0 lists all")
     text = "\n".join(lines)
     sak_json.emit(TOOL, "ok", [], body, args.json, text)
     sys.exit(sak_json.EXIT_OK)
