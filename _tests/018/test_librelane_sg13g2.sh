@@ -141,6 +141,37 @@ for tag, run, edit, expected, source in (
     if (os.path.basename(os.path.dirname(path)), os.path.basename(path)) != (folder, source):
         sys.exit(f"flow.log with {tag}: numbers read from {path}")
 
+
+def deferred(text):
+    """A checker that lets the flow run to its end and fails it then, with a line in the log or (timing) without one."""
+    def edit(lines):
+        last = max(i for i, line in enumerate(lines) if line.startswith("Running '"))
+        return [line for line in lines[:last] + text + lines[last:] if not line.startswith("Flow complete.")]
+    return edit
+
+
+if any("deferred" in finding for finding in design["findings"]):
+    sys.exit(f"design dir: a deferred error in {design['findings']}")
+xor = deferred(["12 XOR differences found. - deferred\n"])
+for tag, edit, expected in (
+        ("a deferred error", xor, "12 XOR differences found"),
+        ("a deferred error, then a viewer", lambda lines: xor(lines) + viewer, "12 XOR differences found"),
+        ("a deferred error without a line", deferred([]), "the log does not name them"),
+        ("a deferred error, then a full session", lambda lines: xor(lines) + lines, None)):
+    copy = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "018_deferred")
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(full, copy, symlinks=True)
+    with open(os.path.join(copy, "flow.log"), encoding="utf-8") as handle:
+        lines = handle.readlines()
+    with open(os.path.join(copy, "flow.log"), "w", encoding="utf-8") as handle:
+        handle.writelines(edit(lines))
+    code, result = summary(copy)
+    shutil.rmtree(copy, ignore_errors=True)
+    found = [finding for finding in result["findings"] if "deferred" in finding]
+    right = not found if expected is None else code == 1 and len(found) == 1 and expected in found[0]
+    if result.get("finished") is not True or not right:
+        sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}, findings {result['findings']}")
+
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "018_empty")
 os.makedirs(empty, exist_ok=True)
 code, none = summary(empty)

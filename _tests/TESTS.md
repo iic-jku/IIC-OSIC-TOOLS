@@ -71,7 +71,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 015      | Chisel with a simple example ALU                                                                                                |
 | 016      | VACASK with a Gilbert cell and a Miller OTA (operating point, DC, AC, noise, transient and harmonic balance, the operating points checked by value) |
 | 017      | Veryl                                                                                                                           |
-| 018      | LibreLane with ihp-sg13g2                                                                                                       |
+| 018      | LibreLane with ihp-sg13g2, and `sak-run-summary.py` on the finished run and on copies of it: stopped early, resumed, after a viewer session, with a deferred error, with unreadable metrics |
 | 019      | LibreLane with ihp-sg13cmos5l                                                                                                   |
 | 020      | [AMS chip template](https://github.com/iic-jku/ihp-sg13g2-ams-chip-template) with ihp-sg13g2                                    |
 | 021      | [analog circuit design](https://github.com/iic-jku/analog-circuit-design) xschem/ngspice simulation testbenches with ihp-sg13cmos5l |
