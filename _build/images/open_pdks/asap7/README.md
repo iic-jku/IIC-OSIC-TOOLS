@@ -35,7 +35,7 @@ The ASAP7 Calibre decks are licensed for academic use only and may not be redist
 
 ## Devices
 
-All simulators use the same subcircuits: `nmos_lvt`, `nmos_rvt`, `nmos_slvt`, `nmos_sram`, `pmos_lvt`, `pmos_rvt`, `pmos_slvt` and `pmos_sram` with the terminals `d g s b` and the parameters `l` (default 20 nm, the only drawn gate length), `nfin` (default 1) and the multiplier `m`. `w` is accepted for CDL compatibility and ignored. The drawn width is `nfin` times the fin pitch of 27 nm.
+All simulators use the same subcircuits: `nmos_lvt`, `nmos_rvt`, `nmos_slvt`, `nmos_sram`, `pmos_lvt`, `pmos_rvt`, `pmos_slvt` and `pmos_sram` with the terminals `d g s b` and the parameters `l` (default 20 nm, the only drawn gate length), `nfin` (default 1) and the multiplier `m`. Xyce ignores `m` for these devices without a message, since its BSIM-CMG has no multiplier. Use `nfin` = `nfin` · `m` there, which gives the same currents and capacitances. `w` is accepted for CDL compatibility and ignored. The drawn width is `nfin` times the fin pitch of 27 nm.
 
 `mm=1` on an instance adds threshold mismatch: σ(Vth) = 1.4 mV µm / √(gate area), the gate area being `nfin` · `m` · 70.5 nm · `l` (fin height 32 nm, fin thickness 6.5 nm), which is 21 mV for 3 fins. ASAP7 has no variability data. 1.4 mV µm is the n-FinFET value of a 14 nm SOI process (IEDM 2013, 0.7 mV µm for p-FinFETs there) and is used for both polarities, so this is an assumption. ngspice draws a new value per instance in every run, Xyce and VACASK give the nominal device unless their sampling is set up.
 

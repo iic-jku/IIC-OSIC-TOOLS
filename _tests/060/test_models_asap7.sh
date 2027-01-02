@@ -16,6 +16,8 @@
 # * The xschem inverter testbenches for ngspice and Xyce netlist and simulate,
 #   and so does the VACASK example, all with the switching point between
 #   0.30 V and 0.40 V.
+# * The FinFET symbols write the multiplier m into the SPICE, LVS and Spectre
+#   netlists, and m=4 gives 4 times the current in ngspice.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -181,6 +183,40 @@ if [ -z "$FAILED" ]; then
     cp "$LIBS/vacask/examples/inv_vtc.sim" .
     VM=$(vacask inv_vtc.sim 2>&1 | tee inv_vtc_vacask.log | sed -n 's/^switching point vm = \([0-9.]*\) V/\1/p')
     vm_ok "$VM" || FAILED="VACASK inverter switching point <$VM> not within 0.30 V to 0.40 V"
+fi
+
+# one instance of every FinFET symbol with m=4
+if [ -z "$FAILED" ]; then
+    {
+        echo "v {xschem version=3.4.8 file_version=1.2}"
+        i=0
+        for d in $DEVS nmos18_rvt pmos18_rvt; do
+            echo "C {$LIBS/xschem/asap7/$d.sym} $((i * 200)) 0 0 0 {name=M$i nfin=2 m=4 model=$d spiceprefix=X}"
+            i=$((i + 1))
+        done
+    } > mult.sch
+    XS=(xschem -q -x -n --rcfile "$LIBS/xschem/xschemrc" -o "$WORKDIR")
+    "${XS[@]}" -s -N mult.spice mult.sch > mult.xschem.log 2>&1
+    "${XS[@]}" -s -N mult.cdl --tcl "set lvs_netlist 1" mult.sch >> mult.xschem.log 2>&1
+    "${XS[@]}" --spectre -N mult.spectre mult.sch >> mult.xschem.log 2>&1
+    for f in mult.spice mult.cdl mult.spectre; do
+        n=$(grep -cE "^XM[0-9]+ .* nfin=2 m=4( |\$)" "$f" 2> /dev/null)
+        [ "$n" = "$i" ] || FAILED="m=4 in ${n:-0} of $i instances of $f"
+    done
+fi
+if [ -z "$FAILED" ]; then
+    {
+        echo "* ASAP7 multiplier"
+        echo ".lib $LIBS/ngspice/models/asap7.lib tt"
+        echo "vd d 0 0.7"
+        echo "v1 d d1 0"
+        echo "v4 d d4 0"
+        echo "x1 d1 d 0 0 nmos_rvt nfin=2 m=1"
+        echo "x4 d4 d 0 0 nmos_rvt nfin=2 m=4"
+        printf '%s\n' ".control" "op" "let ratio = i(v4) / i(v1)" "print ratio" ".endc" ".end"
+    } > mult_ng.sp
+    RATIO=$(ngspice -b mult_ng.sp 2>&1 | tee mult_ng.log | sed -n 's/^ratio *= *//p')
+    python3 -c "import sys; sys.exit(abs(float(sys.argv[1]) - 4) > 1e-3)" "$RATIO" 2> /dev/null || FAILED="ngspice current ratio <$RATIO> for m=4, want 4"
 fi
 
 if [ -n "$FAILED" ]; then
