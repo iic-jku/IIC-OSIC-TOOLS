@@ -20,11 +20,18 @@ fail() {
     ERROR=1
 }
 
-# A stand-in for the container engine that knows no container and no image, and one for the display, so the result does not depend on the host
+# A stand-in for the container engine that knows no image, and a container only with STUB_CONTAINER=<id>, and one for the display, so the result does not depend on the host
 mkdir -p "$TMP/bin" "$TMP/designs"
 touch "$TMP/xauth"
-printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/docker"
+printf '#!/bin/sh\n[ "$1" != ps ] || echo "$STUB_CONTAINER"\n' > "$TMP/bin/docker"
 chmod +x "$TMP/bin/docker"
+
+# start_in_tmp <mode> <DESIGNS> [<id of an existing container>]: with a container, the scripts wait for a key on /dev/tty, which setsid takes away
+start_in_tmp() {
+    (cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$2" STUB_CONTAINER="$3" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
+        ${3:+setsid -w} "$REPO/start_$1.sh" 2>&1 < /dev/null)
+}
+
 for mode in vnc x shell jupyter; do
     OUT=$(env PATH="$TMP/bin:$PATH" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$TMP/designs" DOCKER_USER=user DOCKER_IMAGE=image DOCKER_TAG=tag \
         XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
@@ -32,22 +39,26 @@ for mode in vnc x shell jupyter; do
     if ! grep -E '^\$ docker run ' <<< "$OUT" | grep -F -- "$TMP/designs:/foss/designs" | grep -qF 'user/image:tag'; then
         fail "start_$mode.sh does not print a run command with the image and the design directory: $OUT"
     fi
-    # a relative path, which Docker would take as the name of a volume, and a ~ that the shell did not replace
-    for designs in designs "~/designs" "~"; do
-        WANT=$TMP/designs
-        [ "$designs" = "~" ] && WANT=$TMP
-        OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$designs" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
-            "$REPO/start_$mode.sh" 2>&1 < /dev/null)
+    # a relative path, which Docker would take as the name of a volume, and a ~ that the shell did not replace (Docker refuses ~user)
+    for designs in designs "~/designs" "~" "~user/designs"; do
+        case $designs in "~") WANT=$TMP ;; "~user"*) WANT=$designs ;; *) WANT=$TMP/designs ;; esac
+        OUT=$(start_in_tmp "$mode" "$designs")
         grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- " $WANT:/foss/designs" || fail "start_$mode.sh does not mount DESIGNS=$designs: $OUT"
     done
     # a folder that does not exist yet, which Docker would create as root
-    OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS=new/designs XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
-        "$REPO/start_$mode.sh" 2>&1 < /dev/null)
+    OUT=$(start_in_tmp "$mode" new/designs)
     grep -qxF -- "\$ mkdir -p $TMP/new/designs" <<< "$OUT" || fail "start_$mode.sh does not create the folder of DESIGNS=new/designs: $OUT"
+    # macOS has no setsid
+    if command -v setsid > /dev/null; then
+        OUT=$(start_in_tmp "$mode" new/designs 1234)
+        grep -qF -- "mkdir -p $TMP/new" <<< "$OUT" && fail "start_$mode.sh creates a folder although the container exists: $OUT"
+    fi
 done
-for designs in designs "~/designs"; do
+for designs in designs "~/designs" "~"; do
+    WANT=$TMP/designs
+    [ "$designs" = "~" ] && WANT=$TMP
     OUT=$(cd "$TMP" && env DRY_RUN=1 DESIGNS="$designs" HOME="$TMP" "$REPO/start_enroot.sh" shell 2>&1 < /dev/null)
-    grep -qF -- "$TMP/designs:/foss/designs" <<< "$OUT" || fail "start_enroot.sh does not mount DESIGNS=$designs: $OUT"
+    grep -qF -- " $WANT:/foss/designs" <<< "$OUT" || fail "start_enroot.sh does not mount DESIGNS=$designs: $OUT"
 done
 
 if command -v shellcheck > /dev/null; then
