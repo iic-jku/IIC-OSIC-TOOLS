@@ -69,7 +69,6 @@ Return codes for script automation:
 """
 
 import argparse
-import math
 import os
 import sys
 from fractions import Fraction
@@ -159,15 +158,14 @@ def common_grid(dbu_a: float, dbu_b: float) -> tuple[float, int, int]:
     """The largest unit that both database units are whole multiples of, and these multiples."""
     if dbu_a == dbu_b:
         return dbu_a, 1, 1
-    # a unit is the nearest fraction, since a tool may write 0.001 with the
-    # few digits of a 32-bit float
-    a, b = (Fraction(dbu).limit_denominator(10 ** 6) for dbu in (dbu_a, dbu_b))
-    unit = Fraction(math.gcd(a.numerator * b.denominator,
-                             b.numerator * a.denominator),
-                    a.denominator * b.denominator)
-    if not a or not b or unit < Fraction(1, 10 ** 6):
-        die(f"The database units {dbu_a:g} um and {dbu_b:g} um have no common grid!")
-    return float(unit), int(a / unit), int(b / unit)
+    small, large = sorted((dbu_a, dbu_b))
+    ratio = Fraction(large / small if small > 0 else 0).limit_denominator(1000)
+    # a tool may write a unit with the few digits of a 32-bit float, but a
+    # larger deviation would hide a difference in a large layout
+    if not ratio or abs(ratio * small / large - 1) > 2 ** -23:
+        die(f"The database units {dbu_a:.9g} um and {dbu_b:.9g} um have no common grid!")
+    scale = {small: ratio.denominator, large: ratio.numerator}
+    return large / ratio.numerator, scale[dbu_a], scale[dbu_b]
 
 
 def check_range(cell, scale: int, path: str) -> None:

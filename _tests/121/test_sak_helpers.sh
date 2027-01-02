@@ -87,6 +87,7 @@ write("u2.gds", 0.002, 1)
 write("u1.gds", 0.001, 1)
 write("u1_wide.gds", 0.001, 1.002)
 write("u_odd.gds", 0.001 * 2 ** 0.5, 1)
+write("u_near.gds", 0.0010000004, 1)
 EOF
 for mode in "" -H; do
     for pair in "u5 u1" "u1 u5" "u5 u2" "u2 u5"; do
@@ -99,8 +100,11 @@ for mode in "" -H; do
         grep -q 'Layer 8/0: 3 difference(s), 0.0060 um^2' "xor_units_different$mode.log" || fail "sak-gds-xor.py $mode $pair does not report 3 slivers of 0.002 um^2"
     done
 done
-expect xor_units_odd 2 sak-gds-xor.py u1.gds u_odd.gds
-grep -q 'have no common grid' xor_units_odd.log || fail "sak-gds-xor.py does not say that two units have no common grid"
+# also two units that differ so little that a small layout is the same in both
+for odd in u_odd u_near; do
+    expect "xor_$odd" 2 sak-gds-xor.py u1.gds $odd.gds
+    grep -q 'have no common grid' "xor_$odd.log" || fail "sak-gds-xor.py does not say that the units of u1.gds and $odd.gds have no common grid"
+done
 
 # sak-sch2svg.sh needs a display for xschem. The labels of the schematic have to be in the SVG.
 # shellcheck source=/dev/null
