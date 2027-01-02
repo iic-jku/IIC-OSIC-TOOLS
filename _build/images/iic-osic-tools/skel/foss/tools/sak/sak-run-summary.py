@@ -45,7 +45,11 @@ Layout of a run directory, captured from a LibreLane flow of the image
                            --log-level above VERBOSE), "Skipping step '<name>'…" per
                            step it does not run (after "Gating variable for step
                            ..." if a config variable turned the step off), and
-                           "Saving views to ..." when it reaches its end
+                           "Saving views to ..." when it reaches its end. Then
+                           follows "Flow complete.", unless a checker found an
+                           error that it deferred ("<text> - deferred", without
+                           this line from the timing checkers). librelane fails
+                           with the deferred errors after the last step
       resolved.json, warning.log, error.log, tmp/
       final/               written when a session reaches its end, also when --to
                            or --reproducible stopped it early
@@ -64,7 +68,11 @@ stopped by --reproducible, or skipped the steps after the last one it ran
 without a gating line (--to, or --skip of the last steps). Without "Running"
 lines the log cannot tell leading from trailing skips, and the run counts as
 finished. A session without "Starting…" (--log-level above INFO, a flow that is
-not sequential) joins the one before it.
+not sequential) joins the one before it, and as the first one only its deferred
+errors count.
+
+A finished run with deferred errors is a finding, whether or not one of the
+metrics below shows them.
 
 Metric names, confirmed against the final/metrics.json of that run. A metric
 with a ``__corner:<name>`` suffix exists per timing corner, the name without
@@ -117,6 +125,8 @@ LOG_RUNNING = "Running '"
 LOG_GATED = "Gating variable for step '"
 LOG_SKIPPING = "Skipping step '"
 LOG_SAVED = "Saving views to '"
+LOG_COMPLETE = "Flow complete."
+LOG_DEFERRED = " - deferred"
 LOG_REPRODUCIBLE = "Reproducible created at: "
 LOG_GUI_RE = re.compile(r"^Running '[\w.]+\.OpenGUI'")
 UNSAVED = "its last librelane session did not reach its end"
@@ -174,7 +184,10 @@ def runtime_seconds(path: str):
 
 
 def flow_sessions(run_dir: str) -> list:
-    """Lines of flow.log per librelane session on the run, oldest first ([] without flow.log)."""
+    """Lines of flow.log per librelane session on the run, oldest first ([] without flow.log).
+
+    With --log-level WARNING or ERROR a session has no start line, so its lines are at the end of the one before.
+    """
     try:
         with open(os.path.join(run_dir, "flow.log"), encoding="utf-8", errors="replace") as handle:
             lines = handle.readlines()
@@ -182,36 +195,68 @@ def flow_sessions(run_dir: str) -> list:
         return []
     sessions = []
     for line in lines:
-        if line.startswith(LOG_START):
+        if line.startswith(LOG_START) or not sessions:
             sessions.append([])
-        if sessions:
-            sessions[-1].append(line)
+        sessions[-1].append(line)
     return sessions
 
 
-def unfinished_reason(run_dir: str):
-    """Why flow.log shows a run with final/ as not finished, None if it ran to its end or the log cannot tell."""
-    for session in reversed(flow_sessions(run_dir)):
-        running = [line for line in session if line.startswith(LOG_RUNNING)]
-        skips = any(line.startswith(LOG_SKIPPING) for line in session)
-        if not skips and all(LOG_GUI_RE.match(line) for line in running):
-            continue  # viewer flow on the run, its final/ copies the state it was given
-        if not any(line.startswith(LOG_SAVED) for line in session):
-            return UNSAVED
-        if any(line.startswith(LOG_REPRODUCIBLE) for line in session):
-            return "its last librelane session stopped at --reproducible"
-        skipped, gated = 0, False
+def is_viewer(session: list) -> bool:
+    """Whether a session is a viewer flow, whose final/ copies the state it was given, or shows no step at all."""
+    running = [line for line in session if line.startswith(LOG_RUNNING)]
+    return all(LOG_GUI_RE.match(line) for line in running) and \
+        not any(line.startswith(LOG_SKIPPING) for line in session)
+
+
+def last_session(sessions: list) -> list:
+    """Lines of the last session with a start line that is not a viewer flow."""
+    return next((session for session in reversed(sessions)
+                 if session[0].startswith(LOG_START) and not is_viewer(session)), [])
+
+
+def unfinished_reason(session: list):
+    """Why the last session shows a run with final/ as not finished, None if it ran to its end or it cannot tell."""
+    if not session:
+        return None
+    if not any(line.startswith(LOG_SAVED) for line in session):
+        return UNSAVED
+    if any(line.startswith(LOG_REPRODUCIBLE) for line in session):
+        return "its last librelane session stopped at --reproducible"
+    skipped, gated = 0, False
+    for line in session:
+        if line.startswith(LOG_RUNNING):
+            skipped, gated = 0, False
+        elif line.startswith(LOG_GATED):
+            gated = True
+        elif line.startswith(LOG_SKIPPING):
+            skipped += 0 if gated else 1
+            gated = False
+    if not skipped or not any(line.startswith(LOG_RUNNING) for line in session):
+        return None
+    return "its last step did not run" if skipped == 1 else f"its last {skipped} steps did not run"
+
+
+def deferred_errors(sessions: list):
+    """What librelane failed with after its last step, None if it completed or did not get there.
+
+    A session at --log-level WARNING or ERROR shows only an error with a line of its own, neither a timing violation nor
+    a good end.
+    """
+    texts = []
+    for session in sessions:
+        full = not is_viewer(session)
+        if full:
+            texts = []
         for line in session:
-            if line.startswith(LOG_RUNNING):
-                skipped, gated = 0, False
-            elif line.startswith(LOG_GATED):
-                gated = True
-            elif line.startswith(LOG_SKIPPING):
-                skipped += 0 if gated else 1
-                gated = False
-        if not running or not skipped:
-            return None
-        return "its last step did not run" if skipped == 1 else f"its last {skipped} steps did not run"
+            if line.rstrip().endswith(LOG_DEFERRED):
+                texts.append(line.strip().removesuffix(LOG_DEFERRED).rstrip("."))
+            elif full and line.startswith(LOG_COMPLETE):
+                texts = []
+    last = last_session(sessions)
+    if texts:
+        return f"librelane failed with deferred errors (flow.log: {', '.join(texts)})"
+    if any(line.startswith(LOG_SAVED) for line in last) and not any(line.startswith(LOG_COMPLETE) for line in last):
+        return "librelane did not complete after its last step (flow.log names no error, as with timing violations)"
     return None
 
 
@@ -308,7 +353,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
     """(body, inputs) for a run directory."""
     steps = step_dirs(run_dir)
     has_final = os.path.isfile(os.path.join(run_dir, "final", "metrics.json"))
-    unfinished = unfinished_reason(run_dir) if has_final else None
+    sessions = flow_sessions(run_dir) if has_final else []
+    unfinished = unfinished_reason(last_session(sessions))
     finished = has_final and unfinished is None
     # after a session that did not save its views, final/ holds the numbers of an earlier one
     metrics, metrics_path = pick_metrics(run_dir, steps, has_final and unfinished != UNSAVED)
@@ -334,6 +380,8 @@ def summarize(run_dir: str, limit: int) -> tuple:
         findings.append("run not finished (no final/metrics.json)")
     elif unfinished:
         findings.append(f"run not finished (flow.log: {unfinished})")
+    if finished and (deferred := deferred_errors(sessions)):
+        findings.append(deferred)
     findings += [f"{field} is {value}" for field, value in checks.items() if value not in (None, 0)]
     findings += [f"{field} is {timing[field]}" for field in ("setup_violations", "hold_violations")
                  if timing[field] not in (None, 0) and timing[field] > 0]

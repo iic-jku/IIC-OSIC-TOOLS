@@ -121,6 +121,8 @@ for tag, run, edit, expected, source in (
         ("no Running lines", full, without_running, True, "metrics.json"),
         ("--reproducible", full, reproducible, False, "metrics.json"),
         ("--reproducible, then a full session", full, resumed, True, "metrics.json"),
+        ("no start line, then a viewer", full,
+         lambda lines: ["Running 'Yosys.Synthesis' at 'x'…\n", "Flow complete.\n"] + viewer, True, "metrics.json"),
         ("interrupted session", full, lambda lines: lines + interrupted, False, "state_out.json"),
         ("viewer after --to", stop, lambda lines: lines + viewer, False, "metrics.json"),
         ("INFO viewer after --to", stop, lambda lines: lines + viewer_info, False, "metrics.json")):
@@ -140,6 +142,41 @@ for tag, run, edit, expected, source in (
     folder = "final" if source == "metrics.json" else result["last_step"]
     if (os.path.basename(os.path.dirname(path)), os.path.basename(path)) != (folder, source):
         sys.exit(f"flow.log with {tag}: numbers read from {path}")
+
+
+def deferred(text):
+    """A checker that lets the flow run to its end and fails it then, with a line in the log or (timing) without one."""
+    def edit(lines):
+        last = max(i for i, line in enumerate(lines) if line.startswith("Running '"))
+        return [line for line in lines[:last] + text + lines[last:] if not line.startswith("Flow complete.")]
+    return edit
+
+
+if any("librelane" in finding for finding in design["findings"]):
+    sys.exit(f"design dir: a failed librelane in {design['findings']}")
+xor_line = ["12 XOR differences found. - deferred\n"]
+xor = deferred(xor_line)
+for tag, edit, expected in (
+        ("a deferred error", xor, "12 XOR differences found"),
+        ("a deferred error, then a viewer", lambda lines: xor(lines) + viewer, "12 XOR differences found"),
+        ("a deferred error without a line", deferred([]), "names no error"),
+        ("a deferred error at --log-level WARNING", lambda lines: xor_line, "12 XOR differences found"),
+        ("a deferred error in a later session at --log-level WARNING", lambda lines: lines + xor_line,
+         "12 XOR differences found"),
+        ("a deferred error, then a full session", lambda lines: xor(lines) + lines, None)):
+    copy = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "018_deferred")
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(full, copy, symlinks=True)
+    with open(os.path.join(copy, "flow.log"), encoding="utf-8") as handle:
+        lines = handle.readlines()
+    with open(os.path.join(copy, "flow.log"), "w", encoding="utf-8") as handle:
+        handle.writelines(edit(lines))
+    code, result = summary(copy)
+    shutil.rmtree(copy, ignore_errors=True)
+    found = [finding for finding in result["findings"] if "librelane" in finding]
+    right = not found if expected is None else code == 1 and len(found) == 1 and expected in found[0]
+    if result.get("finished") is not True or not right:
+        sys.exit(f"flow.log with {tag}: exit {code}, finished {result.get('finished')!r}, findings {result['findings']}")
 
 empty = os.path.join(os.environ["RUNS_DIR"], os.environ["RAND"], "018_empty")
 os.makedirs(empty, exist_ok=True)

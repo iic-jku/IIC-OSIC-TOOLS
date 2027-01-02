@@ -89,6 +89,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `ics55`: the LibreLane chip flow works with the IO library (see `$PDK_ROOT/ics55/README.md`)
 * [Fix] Commands started without a login shell (`docker exec`, a CI step, `docker run --entrypoint`) find the tools, the Python modules and the default PDK `ihp-sg13g2` (issue #596)
 * [Fix] Verilator, also with `cocotb`, builds in a container with a read-only root file system, and the first build in a new container is several times faster (issue #614)
+* [Fix] `sak-run-summary.py` reports a finished LibreLane run that failed with deferred errors, e.g. too long wires, which it called clean (issue #690)
 * [Fix] Python starts in about half the time (issue #604)
 * [Fix] Python programs that ask for the user name, such as `gdsfactory`, run without a login shell or the entrypoint (issue #614)
 * [Fix] `ciel ls --pdk-family ihp-sg13g2` prints an empty list instead of stopping with `PermissionError` (issue #614)
