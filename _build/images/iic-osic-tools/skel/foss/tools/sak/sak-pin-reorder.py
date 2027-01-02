@@ -187,18 +187,23 @@ def parse_subckt_from_lines(
 
 def called_subckts(lines: list[str]) -> set[str]:
     """Names (in lower case) of the subcircuits that the X lines call."""
-    cards: list[list[str]] = []
+    cards: list[str] = []
     for line in lines:
-        line = re.sub(r'\s*=\s*', '=', line).strip()
+        line = re.sub(r'(^|\s)\$.*|;.*', '', line.strip())
         if line.startswith('+') and cards:
-            cards[-1] += line[1:].split()
+            cards[-1] += ' ' + line[1:]
         elif line and line[0] != '*':
-            cards.append(line.split())
+            cards.append(line)
     called = set()
     for card in cards:
-        if card and card[0][0] in 'xX':
-            # parameters follow the name of the subcircuit
-            words = [w for w in card[1:] if '=' not in w and w.lower() != 'params:']
+        if card[0] in 'xX':
+            # the name is the last word that is no parameter, and a value in
+            # quotes or brackets can hold blanks
+            inner = 1
+            while inner:
+                card, inner = re.subn(r"'[^']*'|\"[^\"]*\"|\{[^{}]*\}|\([^()]*\)", '0', card)
+            card = re.sub(r'\s*=\s*', '=', card)
+            words = [w for w in card.split()[1:] if '=' not in w and w.lower() != 'params:']
             if words:
                 called.add(words[-1].lower())
     return called

@@ -98,9 +98,12 @@ reorder "c2 c1" "$CAP.subckt top c1 c2\nX0 c1 c2\n* comment\n+ cap m = 2\n.ends\
 grep -qx '.subckt cap c1 c2' order.spice || fail "sak-pin-reorder.py changed the device cell"
 reorder "c2 c1" ".subckt top c1 c2\nX0 c1 c2 cap\n.ends\n$CAP" ".subckt top c2 c1"
 # a cell that the top cell calls keeps its pins, as the call would be wrong with new ones
-printf '%b' ".subckt top c1 c2 c3\nX0 c1 c2 cap\n.ends\n$CAP" > called.spice && cp called.spice called.orig
-expect reorder_called 1 sak-pin-reorder.py order.sym called.spice
-cmp -s called.spice called.orig || fail "sak-pin-reorder.py reorders a cell that another one calls"
+for call in "cap" "CAP w={2 * wn}" "cap params: w='wn + 1'" "cap w=(1u + 2*(1u + 1u)) \$ a comment" "cap ; a comment" "\$ a comment\n+ cap"; do
+    printf '%b' ".subckt top a b\nX0 a b $call\n.ends\n$CAP" > called.spice && cp called.spice called.orig
+    expect reorder_called 1 sak-pin-reorder.py order.sym called.spice
+    grep -q "'cap' is called in this netlist" reorder_called.log || fail "sak-pin-reorder.py does not see the call <$call>"
+    cmp -s called.spice called.orig || fail "sak-pin-reorder.py reorders a cell that is called as <$call>"
+done
 # no common pin is an error that leaves the netlist alone
 printf '%b' "$CAP" > other.spice && cp other.spice other.orig
 expect reorder_mismatch 1 sak-pin-reorder.py order.sym <(printf '.subckt top A B\n.ends\n') -o other.spice
