@@ -318,6 +318,8 @@ python3 "$PDK_SCRIPT_DIR/fix_sg13g2_vacask_converter.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
 python3 "$PDK_SCRIPT_DIR/fix_vacask_swsoa.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" \
+	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py"
 python3 "$PDK_SCRIPT_DIR/fix_sg13g2_vacask_va.py" \
 	"/tmp/${VACASK_NAME}/python/src/vacask/sg13g2tovc.py" "$PDK_ROOT/$PDK"
 
@@ -350,6 +352,7 @@ if [ "$INCLUDE_MISSING" -ne 0 ]; then
 	echo "[ERROR] The VACASK model conversion is incomplete."
 	exit 1
 fi
+python3 "$PDK_SCRIPT_DIR/fix_vacask_netlists.py" --check "$PDK_ROOT/$PDK"
 
 # Add the diode and MOSCAP corners to the "Add VACASK models symbol" menu
 # entry, which upstream limits to MOSlv, MOShv, HBT, RES and CAP. A local

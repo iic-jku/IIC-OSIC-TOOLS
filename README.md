@@ -9,7 +9,9 @@
 # IIC-OSIC-TOOLS
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.14387234.svg)](https://doi.org/10.5281/zenodo.14387234)
+[![Repository checks](https://github.com/iic-jku/IIC-OSIC-TOOLS/actions/workflows/repository-checks.yaml/badge.svg?branch=next_release)](https://github.com/iic-jku/IIC-OSIC-TOOLS/actions/workflows/repository-checks.yaml?query=branch%3Anext_release)
 [![Docker Hub pulls](https://img.shields.io/docker/pulls/hpretl/iic-osic-tools?label=Docker%20Hub%20pulls)](https://hub.docker.com/r/hpretl/iic-osic-tools)
+[![Nightly build](https://github.com/iic-jku/IIC-OSIC-TOOLS/actions/workflows/nightly.yaml/badge.svg?event=schedule)](https://github.com/iic-jku/IIC-OSIC-TOOLS/actions/workflows/nightly.yaml?query=event%3Aschedule)
 
 **IIC-OSIC-TOOLS** (Integrated Infrastructure for Collaborative Open Source IC Tools) is an all-in-one Docker/Podman container for open-source-based integrated circuit designs for analog and digital circuit flows. The CPU architectures `x86_64/amd64` and `aarch64/arm64` are natively supported based on Ubuntu 24.04 LTS (since release `2025.01`). This collection of tools is curated by the [**Department for Integrated Circuits (ICD), Johannes Kepler University (JKU)**](https://iic.jku.at).
 
