@@ -38,6 +38,10 @@ for mode in vnc x shell jupyter; do
             "$REPO/start_$mode.sh" 2>&1 < /dev/null)
         grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- "$TMP/designs:/foss/designs" || fail "start_$mode.sh does not mount DESIGNS=$designs: $OUT"
     done
+    # a folder that does not exist yet, which Docker would create as root
+    OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS=new/designs XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
+        "$REPO/start_$mode.sh" 2>&1 < /dev/null)
+    grep -qxF -- "\$ mkdir -p $TMP/new/designs" <<< "$OUT" || fail "start_$mode.sh does not create the folder of DESIGNS=new/designs: $OUT"
 done
 for designs in designs "~/designs"; do
     OUT=$(cd "$TMP" && env DRY_RUN=1 DESIGNS="$designs" HOME="$TMP" "$REPO/start_enroot.sh" shell 2>&1 < /dev/null)
