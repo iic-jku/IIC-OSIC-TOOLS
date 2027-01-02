@@ -79,7 +79,7 @@ Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|
           precheck: core FEOL and BEOL rules only
           macro: adds off-grid, pin, and zero-area checks, skips chip-level density and antenna
           regular: all checks (ics55: without the antenna rules, which are in a deck of their own, see the README of the PDK)
-          gdscheck: macro runs the core suite, regular runs main, precheck runs the PDK's precheck suite
+          gdscheck: macro runs the core suite, regular runs main (sky130A: both with the decks offgrid and zeroarea), precheck runs the PDK's precheck suite
           (IHP's includes the density rules) or core on gf180mcu, which has no precheck suite
           DaVinci: like KLayout, but regular leaves out the extra rules of its deck, which it does not compare with KLayout
           (davinci-drc-ihp --maximal runs them)
@@ -694,6 +694,11 @@ class Drc:
             select, rules = "deck", opts.decks
         elif opts.suite:
             select, rules = "suite", opts.suite
+        elif self.family == "sky130" and opts.level != "precheck":
+            # The suites core and main of gdscheck leave out the manufacturing grid and the shapes without area, which the PDK has as options and KLayout runs at these levels.
+            # gdscheck takes a suite or decks, so run their decks: main has all but floating (an option of the PDK as well, off in KLayout), core also leaves out the chip-level ones.
+            skip = {"floating"} if opts.level == "regular" else {"floating", "density", "antenna"}
+            select, rules = "deck", ",".join(deck for deck in first_words("gdscheck", "list-decks", "--process", self.pdk) if deck not in skip)
         else:
             # precheck: the PDK's precheck suite. IHP's is the published open-source subset and includes the density/fill rules unlike the KLayout precheck level, sky130A's matches that level. gf180mcu has none, so it runs core like macro.
             # macro: core suite, all geometric rules minus density/fill and antenna
