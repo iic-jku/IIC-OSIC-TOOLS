@@ -159,6 +159,31 @@ check "ihp: -w creates multi-level dir"    0 "$SAK" -w "$W/deep/a/b" "$D/$CELL.g
 check "ihp: nested netlist written"        0 bash -c "[ -f '$W/deep/a/b/$CELL.pex.spice' ]"
 check "ihp: -d debug run"                  0 "$SAK" -d -w "$W" "$D/$CELL.gds"
 
+# Magic's intermediate files go into a folder of the run, and the files of other cells in the result dir stay
+mkdir -p "$W/others/folder.ext"
+touch "$W/others/"{other.ext,other.res.ext,other.nodes,other.sim,folder.ext/data}
+(cd "$W/others" && find . | sort) > "$W/others.before"
+# the signal comes as soon as the folder of the run is there
+check "ihp: Ctrl-C beside other files"     0 python3 - "$W/others" "$SAK" -m 3 -w "$W/others" "$D/$CELL.gds" << 'EOF'
+import glob
+import signal
+import subprocess
+import sys
+import time
+
+# a background job of a shell script ignores SIGINT
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+run = subprocess.Popen(sys.argv[2:])
+while run.poll() is None and not glob.glob(f"{sys.argv[1]}/.pextmp_*"):
+    time.sleep(0.01)
+run.send_signal(signal.SIGINT)
+sys.exit(run.wait() != -signal.SIGINT)
+EOF
+check "ihp: -m 2 beside other .ext files"  0 "$SAK" -m 2 -w "$W/others" "$D/$CELL.gds"
+check "ihp: -m 3 beside other .ext files"  0 "$SAK" -m 3 -w "$W/others" "$D/$CELL.gds"
+check "ihp: failed run beside other files" 1 "$SAK" -m 3 -w "$W/others" "$D/${CELL}_wrongtop.gds"
+check "ihp: other files stay, no leftovers" 0 bash -c "cd '$W/others' && rm '$CELL.pex.spice' '$CELL.pex.log' '${CELL}_wrongtop.pex.log' && find . | sort | cmp - '$W/others.before'"
+
 # positional auto-derive (the cellname is resolved against the current dir only)
 mkdir -p "$W/auto"
 cp "$D/$CELL.gds" "$W/auto/$CELL.gds"

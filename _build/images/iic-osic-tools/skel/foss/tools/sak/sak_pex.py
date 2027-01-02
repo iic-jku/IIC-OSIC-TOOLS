@@ -33,12 +33,13 @@ run() takes the arguments of the command, returns the result and raises sak_comm
 
 import os
 import re
+import tempfile
 import time
 
 from sak_common import (
     ERR_NO_PARAM, IHP, MAG_EXT, TEXT, Debug, Jobs, JsonResult, Option,
     cell_of_layout, check_top_cell, current_dir, decompress, error, find_layout, magic_command, need_tools, option_error, os_errors,
-    parse_options, pdk_environment, pdk_family, read_text, remove, remove_matching, result_dir, run_command,
+    parse_options, pdk_environment, pdk_family, read_text, remove, result_dir, run_command,
     tcl_flatten, tcl_read_gds, write_lines, write_text)
 
 ERR_GENERAL = 1
@@ -494,8 +495,8 @@ class Pex:
                   f"Post-processing failed, the netlist of kpex stays in <{self.raw_netlist}> and its run directory in <{run_dir}>.")
         remove(self.raw_netlist, run_dir)
 
-    def _magic_script(self, marker: str) -> list[str]:
-        """The Tcl script that extracts the netlist."""
+    def _magic_script(self, marker: str, ext_dir: str) -> list[str]:
+        """The Tcl script that extracts the netlist, with the intermediate files of Magic in ``ext_dir``."""
         opts = self.set
         script = ["crashbackups stop", "drc off"]
         if self.layout.endswith(".gds"):
@@ -507,7 +508,7 @@ class Pex:
         # The kept cells are named in the log, where the error for a Magic crash in -m 3 looks for them.
         script.append("select top cell")
         script += tcl_flatten(self.cell, self.name, KEPT_CELLS)
-        script += [f"extract path {self.dir}", "ext2spice lvs"]
+        script += [f"extract path {ext_dir}", "ext2spice lvs"]
         if opts.mode == 3:
             # these settings replace the deprecated `extresist tolerance`, which Magic now ignores with a warning.
             # they default to Magic's own defaults and can be overridden with -t/-r/-y (see usage).
@@ -525,7 +526,7 @@ class Pex:
             ]
         else:
             script += (["extract no coupling"] if opts.mode == 1 else []) + ["extract all"]
-        return script + [f"ext2spice cthresh {opts.cthresh}", f"ext2spice -p {self.dir} -o {self.raw_netlist}", "quit -noprompt"]
+        return script + [f"ext2spice cthresh {opts.cthresh}", f"ext2spice -p {ext_dir} -o {self.raw_netlist}", "quit -noprompt"]
 
     def magic(self) -> None:
         """Extract the PEX netlist with Magic."""
@@ -534,10 +535,13 @@ class Pex:
         # GDS only: Magic writes this marker if the GDS top cell is not named like the file
         marker = f"{self.dir}/pex_{self.cell}.cellmismatch"
         remove(marker)
-        write_lines(script, self._magic_script(marker))
+        # a folder per run, since the result dir can hold .ext files of other cells and of runs at the same time
+        ext_dir = tempfile.mkdtemp(prefix=f".pextmp_{self.cell}_", dir=self.dir)
         try:
+            write_lines(script, self._magic_script(marker, ext_dir))
             self._extract(magic_command(script))
         finally:
+            remove(ext_dir)
             if not self.debug.on:
                 remove(script)
 
@@ -566,9 +570,6 @@ class Pex:
                 write_text(self.netlist, strip_wrapper(text, self.name))
             except NetlistError:
                 error(ERR_GENERAL, f"-s 0 found the .subckt line of <{self.name}> in <{self.netlist}> but no .ends, the netlist keeps its wrapper.")
-
-        # Magic writes its intermediate files into the result dir (via `extract path`)
-        remove_matching(self.dir, "*.ext", *(["*.nodes", "*.sim"] if opts.mode == 3 else []))
 
 
 @os_errors(ERR_GENERAL)
