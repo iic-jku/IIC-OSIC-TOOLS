@@ -445,13 +445,16 @@ class Subcircuit:
 
 
 def called_subcircuit(card: str) -> str:
-    """The subcircuit of an X card, its last word that is no parameter. A quoted value and one in brackets can hold blanks, CDL can have a / in front of the name and $ fields behind it."""
+    """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it."""
     card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
     inner = 1
     while inner:
         card, inner = re.subn(r"\([^()]*\)", "0", card)
-    card = re.sub(r"\s*=\s*", "=", re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0])
-    words = [word for word in card.split()[1:] if "=" not in word and word != "/"]
+    card = re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0]
+    operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/+-]+"
+    operator = r"(?:[<>!=]=|[-+*<>?:&|^]|/(?!\s+[A-Za-z_]))+"
+    card = re.sub(rf"[^\s=]+\s*=\s*{operand}(?:\s*{operator}\s*{operand})*", "", card)
+    words = [word for word in re.sub(r"\s*=\s*", "=", card).split()[1:] if "=" not in word and word != "/"]
     return words[-1] if words else ""
 
 
