@@ -20,13 +20,13 @@ fail() {
     ERROR=1
 }
 
-# A stand-in for the container engine that knows no image, and a container only with STUB_CONTAINER=<id>, and one for the display, so the result does not depend on the host
+# A stand-in for the container engine that knows no image, and a container only with STUB_CONTAINER=running or =stopped, and one for the display, so the result does not depend on the host
 mkdir -p "$TMP/bin" "$TMP/designs"
 touch "$TMP/xauth"
-printf '#!/bin/sh\n[ "$1" != ps ] || echo "$STUB_CONTAINER"\n' > "$TMP/bin/docker"
+printf '#!/bin/sh\ncase "$STUB_CONTAINER $1 $2" in "running ps -"*|"stopped ps -aq") echo 1234 ;; esac\n' > "$TMP/bin/docker"
 chmod +x "$TMP/bin/docker"
 
-# start_in_tmp <mode> <DESIGNS> [<id of an existing container>]: with a container, the scripts wait for a key on /dev/tty, which setsid takes away
+# start_in_tmp <mode> <DESIGNS> [running|stopped]: with a container, the scripts wait for a key on /dev/tty, which setsid takes away
 start_in_tmp() {
     (cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$2" STUB_CONTAINER="$3" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
         ${3:+setsid -w} "$REPO/start_$1.sh" 2>&1 < /dev/null)
@@ -50,8 +50,11 @@ for mode in vnc x shell jupyter; do
     grep -qxF -- "\$ mkdir -p $TMP/new/designs" <<< "$OUT" || fail "start_$mode.sh does not create the folder of DESIGNS=new/designs: $OUT"
     # macOS has no setsid
     if command -v setsid > /dev/null; then
-        OUT=$(start_in_tmp "$mode" new/designs 1234)
-        grep -qF -- "mkdir -p $TMP/new" <<< "$OUT" && fail "start_$mode.sh creates a folder although the container exists: $OUT"
+        for state in running stopped; do
+            OUT=$(start_in_tmp "$mode" new/designs $state)
+            grep -qE "Container (is running|.* exists)" <<< "$OUT" || fail "start_$mode.sh does not find the $state container: $OUT"
+            grep -q "mkdir -p .*new/designs" <<< "$OUT" && fail "start_$mode.sh creates a folder although there is a $state container: $OUT"
+        done
     fi
 done
 for designs in designs "~/designs" "~"; do
