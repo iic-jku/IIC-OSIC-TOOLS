@@ -72,7 +72,8 @@ Usage: {prog} [--json] [-d] [-m|-k|-b] [-H] [-F <cells>] [-B <cells>] [-D <model
        -l, and -c to point to the corresponding files and name the topcell.
 
        -m, --engine magic: Run Magic+Netgen LVS (default, not for ics55, asap7, nangate45 and TR-1um, which have no Magic technology)
-       -k, --engine klayout: Run KLayout LVS
+       -k, --engine klayout: Run KLayout LVS. A call of a subcircuit that the netlist does not define and the
+          deck does not know as a device fails the run
        -b, --engine magic,klayout: Run Magic+Netgen and KLayout LVS
        -H, --hierarchical: Magic+Netgen: extract the layout hierarchically, so that Netgen compares cell by cell.
           Under a top cell without ports (a fill wrapper) Netgen matches the pins of the design cell
@@ -138,6 +139,17 @@ ENGINE_LETTERS = {"m": "magic", "k": "klayout", "b": "magic,klayout"}
 SCHEMATIC_KINDS = {".sch": "xschem", ".spice": "spice", ".spc": "spice", ".cdl": "cdl", ".v": "verilog"}
 # the lookup order for a cell name
 SCHEMATIC_VIEWS = (".v", ".sch", ".spice", ".spc", ".cdl")
+
+# the X calls that a KLayout deck reads as devices: the deck and its lists of them. The decks of the other PDKs read none.
+DECK_DEVICES = {
+    "sky130": ("lvs/sky130.lvs", r"^DEVICE_LIST *= *\[(.*?)\]"),
+    "asap7": ("lvs/asap7.lvs", r"^(?:DEVICE|JUNCTION)_NAMES *= *\[(.*?)\]"),
+    "TR-1um": ("tech/lvs/04_Custom.lvs", r"\[([^]]*)\]\.include\?\(name\)"),
+}
+# the names that the asap7 deck builds itself
+ASAP7_PASSIVES = r"rtfr|rm\d|cmom_m\dm\d"
+# X calls without a device in the decks of the IHP PDKs: the taps, which -k does not extract, the bond pad and the parasitic capacitor for simulations
+IHP_NO_DEVICE = ("ptap1", "ntap1", "bondpad", "cparasitic")
 
 BLACK_BOX_LIST = "The following subcircuits were treated as black boxes"
 
@@ -433,6 +445,110 @@ def edit_netlist(src: str, dst: str, black_boxes: list[str], diode_models: list[
     return emptied, swapped, seen
 
 
+class Subcircuit:
+    """A subcircuit of a netlist: the schematic that xschem names in front of it, the subcircuits it calls by their names in lower case, and the symbols that xschem did not find, as (instance, symbol)."""
+
+    def __init__(self, name: str, schematic: str = ""):
+        self.name = name
+        self.schematic = schematic
+        self.calls: dict[str, str] = {}
+        self.missing: list[tuple[str, str]] = []
+        self.empty = True
+
+
+def called_subcircuit(card: str, klayout: bool = False) -> str:
+    """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it.
+
+    With ``klayout`` it is the one that KLayout takes, for which a $ and a ; within a word start no comment and a comma is a word.
+    """
+    card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
+    inner = 1
+    while inner:
+        card, inner = re.subn(r"\([^()]*\)", "0", card)
+    card = re.sub(r"\s*=\s*", "=", re.split(r"\s;|\sparams:" if klayout else r"\s\$|;|\sparams:", card, flags=re.I)[0])
+    comma = "," if klayout else ""
+    operand = rf"(?:[-+!]\s*)*[^\s=<>!&|?:^*/%{comma}+-]+"
+    operator = r"(?:[<>!=]=|&&|\|\||[-+*%<>?:^]|/(?!\s+[A-Za-z_]))+"
+    card = re.sub(rf"[^\s=]+={operand}(?:\s*{operator}\s*{operand})*", "", card)
+    words = [word for word in card.split()[1:] if "=" not in word and word not in ("/", "%")]
+    return words[-1] if words else ""
+
+
+def read_subcircuits(netlist: str, klayout: bool = False) -> dict[str, Subcircuit]:
+    """The subcircuits of ``netlist`` and of the files it includes, by their names in lower case. What is outside of them has the name "".
+
+    Of several subcircuits with one name the first one counts. Netgen takes it too, for a call in front of them, and KLayout refuses them.
+    With ``klayout`` the netlist is read as KLayout reads it, unlike Netgen: with the sections that .lib lines name, and a + line behind a comment belongs to the comment.
+    """
+    outside = Subcircuit("")
+    found = {"": outside}
+    files = set()
+
+    def read(path: str, current: Subcircuit, section: str = "") -> None:
+        if (os.path.realpath(path), section) in files:
+            return
+        files.add((os.path.realpath(path), section))
+        lines: list[str] = []
+        card = 0
+        for line in read_text(path).replace("\r\n", "\n").split("\n"):
+            # xschem folds a long comment with "*+" and a long card with "+"
+            if line.startswith("*+") and lines and lines[-1].startswith("*"):
+                lines[-1] += " " + line[2:]
+                continue
+            if line.lstrip().startswith("+") and lines:
+                lines[card] += " " + line.lstrip()[1:]
+                continue
+            lines.append(line)
+            if klayout or not line.startswith("*"):
+                card = len(lines) - 1
+        schematic = here = ""
+        for line in map(str.strip, lines):
+            key = line.split()[0].lower() if line else ""
+            file = name = ""
+            if key in (".include", ".inc", ".lib") and (m := re.match(r"\S+\s+(\"[^\"]+\"|'[^']+'|\S+)\s*((?!\$)[^\s;]*)", line)):
+                file, name = (word.strip("\"'") for word in m.groups())
+            # ".lib <section>" up to ".endl" is a section, and ".lib <file> <section>" reads it
+            if klayout and (key == ".endl" or key == ".lib" and not name):
+                here = "" if key == ".endl" else file.lower()
+                continue
+            if here != section:
+                continue
+            if line.startswith("*"):
+                if m := re.match(r"\*\* sch_path: (.+)", line):
+                    schematic = m.group(1)
+                elif m := re.match(r"\*\s+(\S+)\s+-\s+(.+?)\s+IS MISSING !!!!", line):
+                    current.missing.append((m.group(1), m.group(2)))
+            elif key in (".subckt", ".subcircuit"):
+                name = (line.split() + [""])[1]
+                current = Subcircuit(name, schematic)
+                schematic = ""
+                found.setdefault(name.lower(), current)
+            elif key == ".ends":
+                current = outside
+            elif key:
+                current.empty = False
+                if key[0] == "x":
+                    name = called_subcircuit(line, klayout)
+                    # a $ comment is no comment for KLayout, so the name can be a word of it
+                    text = f"{name} (the name that KLayout reads in <{line}>)" if name != called_subcircuit(line) else name
+                    current.calls.setdefault(name.lower(), text)
+                elif file and (klayout or key != ".lib"):
+                    read(os.path.join(os.path.dirname(path), file), current, name.lower() if key == ".lib" else "")
+
+    read(netlist, outside)
+    return found
+
+
+def below(found: dict[str, Subcircuit], top: str) -> list[Subcircuit]:
+    """The subcircuit ``top`` and all that it calls, or all of ``found`` if ``top`` is none of them."""
+    if top.lower() not in found:
+        return list(found.values())
+    names = [top.lower()]
+    for name in names:
+        names += sorted(call for call in found[name].calls if call in found and call not in names)
+    return [found[name] for name in names]
+
+
 def black_box_list(report: str) -> list[str]:
     """The lines of a Netgen report that name the subcircuits it treated as black boxes."""
     found, inside = [], False
@@ -583,6 +699,9 @@ class Lvs:
             # both netlists come first, so that a schematic without a netlist stops the run early
             spice = self.spice_netlist() if opts.magic else ""
             cdl = self.cdl_netlist() if opts.klayout else ""
+            if opts.schematic_kind != "verilog":
+                for netlist in filter(None, (spice, cdl)):
+                    self.check_netlist(netlist)
             if opts.magic:
                 magic_ok, property_errors = self.magic(spice)
             if opts.klayout:
@@ -671,6 +790,27 @@ class Lvs:
             cells = f"{self.pdk_dir}/libs.ref/asap7sc7p5t/cdl/asap7sc7p5t_28_{flavor}.cdl"
         write_text(target, self._add_std_cells(netlist, cells, ".END"))
         return target
+
+    def check_netlist(self, netlist: str) -> None:
+        """Stop if xschem left a part of the circuit out of ``netlist``. It goes on without a symbol or schematic that it does not find, and the rest can match a layout that misses the same part."""
+        found = read_subcircuits(netlist)
+        cells = below(found, self.top)
+        gaps = [f"The symbol <{symbol}> of the instance <{instance}> in <{cell.name or netlist}> was not found." for cell in cells for instance, symbol in cell.missing]
+        boxes = {box.lower() for box in self.set.black_boxes}
+        empty = [f"The schematic <{cell.schematic}> of <{cell.name}> does not exist, so the subcircuit is empty." for cell in cells
+                 if cell.empty and cell.schematic and not os.path.isfile(cell.schematic) and cell.name.lower() not in boxes]
+        top = found.get(self.top.lower())
+        if top and top.schematic and not os.path.isfile(top.schematic):
+            # a netlist from another place, where the schematics can exist
+            for text in empty:
+                print(f"[WARNING] {text}")
+            empty = []
+        if gaps + empty:
+            # the xschemrc of asap7 and TR-1um does not read the variable
+            variable = "XSCHEM_USER_LIBRARY_PATH"
+            folders = f" and the folders in {variable}" if variable in read_text(f"{self.pdk_dir}/libs.tech/xschem/xschemrc") else ""
+            error(ERR_NO_RESULT, f"xschem left out a part of the circuit in <{netlist}>, so there is no result!", *gaps, *empty,
+                  f"xschem searches the current folder{folders}. An instance that is not part of the circuit needs lvs_ignore=true.")
 
     # Magic+Netgen
     # ------------
@@ -886,6 +1026,38 @@ class Lvs:
         # reads simulation/<cell>.spice and writes <cell>.extracted relative to the working directory.
         return deck("tech/lvs/run.lvs", top_cell=self.top, circuit=netlist, report=report, extracted=extracted, run_mode="deep")
 
+    def _deck_devices(self) -> set[str]:
+        """The X calls that the KLayout deck reads as devices, or that need none, in lower case."""
+        if self.family in IHP:
+            return set(IHP_NO_DEVICE)
+        if self.family not in DECK_DEVICES:
+            return set()
+        path, pattern = DECK_DEVICES[self.family]
+        path = f"{os.environ['PDKPATH']}/libs.tech/klayout/{path}"
+        lists = re.findall(pattern, re.sub(r"#.*", "", read_text(path)), flags=re.M | re.S)
+        devices = {name.lower() for names in lists for name in re.findall(r'"([^"]+)"', names)}
+        if not devices:
+            print(f"[WARNING] No list of devices in the deck <{path}>, so a call of an undefined subcircuit in the netlist gets no message.")
+        return devices
+
+    def _all_defined(self, netlist: str) -> bool:
+        """False if ``netlist`` calls a subcircuit from the top cell on that it does not define. KLayout drops such a call without a message, unless the deck reads it as a device."""
+        devices = self._deck_devices()
+        if not devices and self.family in DECK_DEVICES:
+            return True
+        found = read_subcircuits(netlist, klayout=True)
+        calls = {key: name for cell in below(found, self.top) for key, name in cell.calls.items() if key and key not in found and key not in devices}
+        if self.family == "asap7":
+            calls = {key: name for key, name in calls.items() if not re.fullmatch(ASAP7_PASSIVES, key)}
+        if not calls:
+            return True
+        text = f"The netlist calls subcircuits that it does not define and that are no devices of the KLayout deck, so they were not compared: {' '.join(sorted(calls.values()))}"
+        self.notes.append(text)
+        print(f"[ERROR] {text}")
+        print("[ERROR] A block needs its .subckt in the netlist, and a device that the deck does not read as a subcircuit needs the LVS with Magic and Netgen (-m). "
+              "Only an instance that is not part of the circuit, such as a logo, can be left out (lvs_ignore=true in xschem).")
+        return False
+
     def klayout(self, netlist: str) -> bool:
         """Compare with KLayout, and return if it matches."""
         opts = self.set
@@ -901,9 +1073,11 @@ class Lvs:
         self.reports += reports
         if opts.joins or opts.wrapper:
             # the deck fails the comparison on the port mismatches that -J and -W accept, so the verdict comes from the report itself
-            return all([klayout_xref_verdict(report, opts.wrapper, opts.joins, self.top) for report in reports])
-        # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
-        return count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
+            match = all([klayout_xref_verdict(report, opts.wrapper, opts.joins, self.top) for report in reports])
+        else:
+            # the KLayout LVS decks print this exact line on a match (same string the IHP wrapper parses)
+            match = count_text("Congratulations! Netlists match", *files_below(self.klayout_dir, "")) > 0
+        return self._all_defined(netlist) and match
 
 
 @os_errors(ERR_NO_RESULT)
