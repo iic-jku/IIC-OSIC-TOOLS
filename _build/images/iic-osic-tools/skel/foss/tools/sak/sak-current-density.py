@@ -187,6 +187,8 @@ except ImportError as _exc:
     sak_json.fail(TOOL, f"missing Python module: {_exc}", "--json" in sys.argv[1:])
 
 TILE_UM = 20.0  # the report keeps the worst section per conductor, direction and tile of this size
+NECK_RATIO = 0.5  # a neck below this share of its limit gets no section, as it is below the default of --warn
+NECKS_MAX = 2000  # per net, the ones with the highest bound on their current first
 SOLVE_DIGITS = 9  # decimals kept of a ratio or drop (mV): the solve leaves noise of about 1e-15 that differs by CPU
 
 
@@ -1097,19 +1099,22 @@ def edge_length(xb, y1, y2, xb1, xb2, xt1, xt2):
     return np.clip(hi - lo, 0.0, None) * (y2 - y1)
 
 
-def shortest_line(one, two) -> tuple:
-    """The shortest line between two edges as (x1, y1, x2, y2), in the middle where they are equally close."""
-    lines = {}
-    for swap, a, b in (False, one, two), (True, two, one):
-        dx, dy = b.x2 - b.x1, b.y2 - b.y1
-        for q in (a.p1, a.p2):
-            at = ((q.x - b.x1) * dx + (q.y - b.y1) * dy) / (dx * dx + dy * dy) if dx or dy else 0.0
-            at = min(1.0, max(0.0, at))
-            foot = (b.x1 + at * dx, b.y1 + at * dy)
-            line = (*foot, q.x, q.y) if swap else (q.x, q.y, *foot)
-            lines[line] = math.hypot(line[2] - line[0], line[3] - line[1])
-    near = min(lines.values()) + 0.5
-    return tuple(np.mean([line for line, length in lines.items() if length <= near], axis=0))
+def shortest_lines(pairs) -> np.ndarray:
+    """The shortest line between the two edges of each edge pair as (x1, y1, x2, y2), in the middle where several are."""
+    e = np.array([(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)
+                  for a, b in ((pair.first, pair.second) for pair in pairs.each())], dtype=float).reshape(-1, 8)
+    one, two = (e[:, 0:2], e[:, 2:4]), (e[:, 4:6], e[:, 6:8])
+    lines = []
+    for (a, b), others, swap in (one, two, False), (two, one, True):
+        along = b - a
+        for end in others:
+            at = ((end - a) * along).sum(axis=1) / np.maximum((along ** 2).sum(axis=1), 1)
+            foot = a + np.clip(at, 0, 1)[:, None] * along
+            lines.append(np.hstack([end, foot] if swap else [foot, end]))
+    lines = np.stack(lines)
+    length = np.hypot(lines[..., 2] - lines[..., 0], lines[..., 3] - lines[..., 1])
+    near = length <= length.min(axis=0) + 0.5
+    return (lines * near[..., None]).sum(axis=0) / near.sum(axis=0)[:, None]
 
 
 class Mesh:
@@ -1275,26 +1280,81 @@ class Mesh:
                                                               min(math.floor(xb / p) + 1, s_["c1"][s]))]
         return found
 
-    def _necks(self, through: dict) -> list:
-        """Lines across the metal where it is narrowest, at most two pixels long in the direction of the current, as
-        (node, line). ``through`` bounds the current of each node, and only what is too narrow for it counts.
+    def _flow_under(self, node: int, flow: np.ndarray, rows: tuple):
+        """The largest current through a pixel of a node, and a function for the sum below each of some lines.
 
-        A longer narrow part always holds a section on a pixel line. A line on a pixel line is one.
+        ``flow`` is the current through each piece, ``rows`` the range of the slices of the node.
+        """
+        s_ = {k: self.s[k][slice(*rows)] for k in ("row", "c0", "c1", "first")}
+        p = self.pix[self.ext.node_cond[node]]
+        cols = s_["c1"] - s_["c0"]
+        at = np.arange(cols.sum()) + s_["first"][0]
+        pixel = np.repeat(s_["row"], cols) * 2 ** 32 + at - np.repeat(s_["first"] - s_["c0"], cols)
+        pixels, of = np.unique(pixel, return_inverse=True)
+        flows = np.zeros(len(pixels) + 1)  # the last one for a point beside the metal
+        np.maximum.at(flows, of, flow[at])
+
+        def under(lines: np.ndarray, length: np.ndarray) -> np.ndarray:
+            # points at most a quarter of a pixel apart
+            count = np.maximum(4, np.ceil(4 * length / p)).astype(np.int64)
+            line = np.repeat(np.arange(len(lines)), count)
+            part = ((np.arange(len(line)) - np.repeat(np.cumsum(count) - count, count) + 0.5) / count[line])[:, None]
+            x, y = np.floor((lines[line, :2] * (1 - part) + lines[line, 2:] * part) / p).astype(np.int64).T
+            key = y * 2 ** 32 + x
+            new = np.ones(len(key), dtype=bool)
+            new[1:] = (key[1:] != key[:-1]) | (line[1:] != line[:-1])
+            k = np.minimum(np.searchsorted(pixels, key[new]), len(pixels) - 1)
+            k[pixels[k] != key[new]] = len(pixels)
+            return np.bincount(line[new], weights=flows[k], minlength=len(lines))
+
+        return flows.max(), under
+
+    def _necks(self, through: dict, flow: np.ndarray) -> list:
+        """Lines across the metal where it is narrowest, at most two pixels long in the direction of the current, as
+        (node, line). A longer narrow part always holds a section on a pixel line. A line on a pixel line is one.
+
+        ``through`` bounds the current of each node, ``flow`` is the current through each piece.
         """
         ext = self.ext
-        found = []
+        of_slice = self.s["node"]
+        starts = [0, *(np.nonzero(np.diff(of_slice))[0] + 1).tolist(), len(of_slice)]
+        rows = {int(of_slice[i]): (i, j) for i, j in zip(starts, starts[1:])}
+        found, narrowest = [], {}
         for node, ma in through.items():
             cond = ext.conductors[ext.node_cond[node]]
             limit = cond.get("limit")
-            if not limit or ma <= (limit.get("flat_ma") or 0.0):
+            if not limit or ma < NECK_RATIO * (limit.get("flat_ma") or 0.0):
                 continue
             p = self.pix[ext.node_cond[node]]
-            reach = int(math.ceil(ma / limit["ma_per_um"] / ext.dbu))
-            pairs = pya.Region(ext.node_poly[node]).width_check(reach, max_projection=2 * p)
-            lines = {tuple(round(v, 1) for v in shortest_line(pair.first, pair.second)) for pair in pairs.each()}
-            found += [(node, line) for line in sorted(lines) if math.hypot(line[2] - line[0], line[3] - line[1]) >= 1
-                      and not any(line[k] == line[k + 2] and line[k] % p == 0 for k in (0, 1))]
-        return found
+            need = NECK_RATIO * limit["ma_per_um"] * ext.dbu
+            reach = int(math.ceil(ma / need))
+            most, under = self._flow_under(node, flow, rows[node])
+            # width_check gets slow with the distance, so widen it only while the pixels below a line, at most 1.5 per
+            # pixel of its length and 3 more, can hold the current that it takes
+            region, far, pairs = pya.Region(ext.node_poly[node]), 0, pya.EdgePairs()
+            while far < reach and (1.5 * far / p + 3) * most >= need * far:
+                if pairs.count() > NECKS_MAX:
+                    narrowest[cond["name"]] = min(far, narrowest.get(cond["name"], far))
+                    break
+                far = min(max(2 * far, 2 * p), reach)
+                pairs = region.width_check(far, max_projection=2 * p)
+            if pairs.is_empty():
+                continue
+            lines = np.unique(shortest_lines(pairs).round(1), axis=0)
+            length = np.hypot(lines[:, 2] - lines[:, 0], lines[:, 3] - lines[:, 1])
+            on_line = [(lines[:, k] == lines[:, k + 2]) & (lines[:, k] % p == 0) for k in (0, 1)]
+            use = (length >= 1) & ~on_line[0] & ~on_line[1]
+            lines, length = lines[use], length[use]
+            ratio = under(lines, length) / wire_limit(limit, length * ext.dbu)
+            found += [(ratio[i], node, tuple(lines[i])) for i in np.nonzero(ratio >= NECK_RATIO)[0]]
+        for name, far in narrowest.items():
+            self.case.notes.append(f"necks of {name} wider than {far * ext.dbu:.1f} um are checked only on the lines of "
+                                   f"the mesh, since the net has too many edges")
+        found.sort(key=lambda entry: -entry[0])
+        if len(found) > NECKS_MAX:
+            self.case.notes.append(f"{len(found) - NECKS_MAX} of {len(found)} places that can be a neck are checked only "
+                                   f"on the lines of the mesh")
+        return [(node, line) for _ratio, node, line in found[:NECKS_MAX]]
 
     def _neck_rows(self, necks: list, alias, blocked, links: tuple, loads: tuple) -> list:
         """A section for each neck, with the current that enters the pieces on it from one side.
@@ -1306,7 +1366,7 @@ class Mesh:
         a, b, current, lx, ly = links
         ends = np.concatenate([a, b])
         order = np.argsort(ends, kind="stable")
-        sorted_ends = ends[order]
+        start = np.concatenate([[0], np.cumsum(np.bincount(ends))])  # of the links of each piece in order
         loads_at = defaultdict(list)
         for piece, ma, x, y in zip(*loads):
             loads_at[int(piece)].append((ma, x, y))
@@ -1324,7 +1384,7 @@ class Mesh:
 
                 inflow = 0.0
                 for k in pieces:
-                    for e in order[np.searchsorted(sorted_ends, k):np.searchsorted(sorted_ends, k, "right")]:
+                    for e in order[start[k]:start[k + 1]] if k + 1 < len(start) else ():
                         link = int(e) % len(a)
                         other = int(b[link] if e < len(a) else a[link])
                         if other not in pieces and side(lx[link], ly[link]):
@@ -1606,12 +1666,16 @@ class Mesh:
         rows_v = self._v_sections(current[n_h:n_h + n_v], vpair, vlen, pairs)
         rows_c = self._cut_rows(current[n_h + n_v:], cut_ids)
         rows_n = []
-        necks = self._necks(self._through(cut_a, cut_b, current[n_h + n_v:], groups))
+        blocked = fixed_m.copy()
+        for inj, idx in groups:
+            if inj.kind == "ideal":
+                blocked[alias[idx]] = True
+        # half of what flows in and out of a piece
+        flow = (np.bincount(am, np.abs(current), m) + np.bincount(bm, np.abs(current), m) +
+                np.bincount(alias, np.abs(inject), m)) / 2
+        flow[blocked] = 0
+        necks = self._necks(self._through(cut_a, cut_b, current[n_h + n_v:], groups), flow[alias])
         if necks:
-            blocked = fixed_m.copy()
-            for inj, idx in groups:
-                if inj.kind == "ideal":
-                    blocked[alias[idx]] = True
             line_y = np.array([y for *_, y in pairs], dtype=float)
             at_cuts = np.array([ext.cut_center[c] for c in cut_ids], dtype=float).reshape(-1, 2)
             at_x = np.concatenate([(hcol + 1) * self.s["pix"][hs], vx, at_cuts[:, 0]])
