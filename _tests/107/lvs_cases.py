@@ -5,7 +5,8 @@
 
     lvs_cases.py <pdk> <library.gds> <library.cdl> <inverter> <out dir>
 
-Writes <case>.gds and <case>.cdl and prints "<case> match" or "<case> differ".
+Writes <case>.gds and <case>.cdl and prints "<case> match" or "<case> differ", and behind it the
+cells that have to be black boxes, if any.
 """
 
 import re
@@ -28,12 +29,13 @@ pins = inverter.split("\n")[0].split()[2:]
 IN, OUT = (p for p in pins if p not in ("VDD", "VSS", "VNW", "VPW"))
 
 
-def case(name, layout, top, netlist, match):
+def case(name, layout, top, netlist, match, boxes=""):
     options = db.SaveLayoutOptions()
     options.select_cell(top.cell_index())
     layout.write(f"{out}/{name}.gds", options)
     open(f"{out}/{name}.cdl", "w").write(netlist + "\n")
-    print(name, "match" if match else "differ")
+    # xargs -L1 joins a line that ends with a blank with the next one
+    print(f"{name} {'match' if match else 'differ'} {boxes}".rstrip())
 
 
 # One inverter
@@ -86,10 +88,31 @@ case("rails_joined_flat", library, top, flat, True)
 block(1)
 case("rails_apart_flat", library, top, flat, False)
 block(0)
-if pdk == "nangate45":
-    # An empty macro on a signal: nothing would check its connections
-    macro = ".SUBCKT RAM Q VDD VSS\n.ENDS\n" + netlist.replace("\nX0 ", "\nXR A VDD VSS RAM\nX0 ")
-    case("macro", library, top, macro, False)
+# An empty macro on a signal, and one with only a filler in it: nothing would check its connections
+design = netlist.replace("\nX0 ", "\nXR A VDD VSS RAM\nX0 ")
+macro = ".SUBCKT RAM Q VDD VSS\n.ENDS\n" + design
+case("macro", library, top, macro, False)
+macro_filler = ".SUBCKT FILL VDD VSS\n.ENDS\n.SUBCKT RAM Q VDD VSS\nXF VDD VSS FILL\n.ENDS\n"
+case("macro_filler", library, top, macro_filler + design, False)
+# The same macro in a cell that the block does not use, and in one that it uses
+wrapper = macro_filler + ".SUBCKT WRAPPER Q VDD VSS\nXR Q VDD VSS RAM\n.ENDS\n"
+case("macro_unused", library, top, wrapper + netlist, True)
+case("macro_used", library, top, wrapper + netlist.replace("\nX0 ", "\nXW A VDD VSS WRAPPER\nX0 "), False)
+# The filler itself has only supply pins and is no error
+case("filler", library, top, ".SUBCKT FILL VDD VSS\n.ENDS\n" + netlist.replace("\nX0 ", "\nXF VDD VSS FILL\nX0 "), True)
+if pdk == "ics55":
+    # The macro in the layout as a black box, with its pin on the net of the netlist and on another one
+    for name, pin in (("box", IN), ("box_wrong", OUT)):
+        ram = library.create_cell("RAM")
+        for net, on in (("Q", pin), ("VDD", "VDD"), ("VSS", "VSS")):
+            info, label = labels[on]
+            center = label.trans.disp
+            ram.shapes(library.layer(*TECH["m1"])).insert(db.DBox(center.x - 0.03, center.y - 0.03, center.x + 0.03, center.y + 0.03))
+            ram.shapes(library.layer(info)).insert(db.DText(net, label.trans))
+        block(0)
+        top.insert(db.DCellInstArray(ram.cell_index(), db.DTrans()))
+        case(name, library, top, macro, pin == IN, "RAM")
+        library.delete_cell(ram.cell_index())
 
 # Two stacks of four NMOS between OUT and VSS. A gate that both stacks have is one poly line.
 W, L = 0.5, TECH["length"]

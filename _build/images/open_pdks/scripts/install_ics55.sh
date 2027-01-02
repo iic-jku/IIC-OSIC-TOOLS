@@ -294,7 +294,7 @@ cp "$PORT_TECH/ics55.drc" "$PORT_TECH/ics55_antenna.drc" "$PDK_DIR/libs.tech/kla
 # references of the cells, so KLayout cannot show the markers of a subcell in
 # the top cell, and does not hand edge_merge to the processes. The antenna deck
 # loses 10 of its 28 rules with jobs=<n>, so it ignores the option.
-patch --no-backup-if-mismatch -d "$PDK_DIR/libs.tech/klayout/drc" -p1 < "$PDK_SCRIPT_DIR/../patches/ics55-drc-jobs.patch"
+patch --fuzz=0 --no-backup-if-mismatch -d "$PDK_DIR/libs.tech/klayout/drc" -p1 < "$PDK_SCRIPT_DIR/../patches/ics55-drc-jobs.patch"
 cp "$WORK_DIR/icsprout55-openpdk/LICENSE" "$PDK_DIR/libs.tech/klayout/drc/LICENSE"
 mkdir -p "$PDK_DIR/libs.tech/openrcx"
 cp "$WORK_DIR"/icsprout55-openpdk/icsprout55/libs.tech/librelane/rcx/*.rules "$PDK_DIR/libs.tech/openrcx/"
