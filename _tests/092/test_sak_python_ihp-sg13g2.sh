@@ -134,6 +134,7 @@ cut_magic() { env PATH="$WORKDIR/cut:$PATH" CUT_EXIT="$1" CUT_FILE="$2" CUT_TEXT
 PEX=("$SAK_DIR/sak-pex.sh" -m 1 -w cut_out "$GOOD")
 check "sak-pex.sh with a whole netlist"            0 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n.ends\n\n" "${PEX[@]}"
 check "sak-pex.sh with a cut-off netlist"          1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n" "${PEX[@]}"
+check "sak-pex.sh with a netlist cut off behind a device cell" 1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt cap_cell A\nC0 A 0 1f\n.ends\n\n" "${PEX[@]}"
 check "sak-pex.sh with an empty netlist"           1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" "" "${PEX[@]}"
 check "sak-pex.sh with a crash behind the netlist" 1 cut_magic 139 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n.ends\n" "${PEX[@]}"
 ls cut_out/*.spice* > /dev/null 2>&1 && fail "sak-pex.sh leaves a netlist after a failed run"

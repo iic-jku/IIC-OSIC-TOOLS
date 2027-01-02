@@ -66,7 +66,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
-* [Fix] `sak-drc.py` and `sak-pex.py` stop with an error when Magic or the DRC script of an IHP PDK is killed or the disk is full, where a cut-off report read as clean and a cut-off netlist as complete (issues #681 and #689)
+* [Fix] `sak-drc.py` and `sak-pex.py` stop with an error when Magic or the DRC script of an IHP PDK is killed or the disk is full, where a cut-off report of the IHP script read as clean, one of Magic as errors, and a cut-off netlist as complete (issues #681 and #689)
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block

@@ -346,7 +346,7 @@ class Drc:
         self.magic_marker = f"{self.magic_dir}/drc_{self.cell}.cellmismatch"
         # the parts of the KLayout run, which the evaluation goes through
         self.parts: list[str] = []
-        # the exit codes of gdscheck and DaVinci
+        # the exit codes of gdscheck, DaVinci and the run_drc.py parts
         self.status: dict[str, int] = {}
         self.reports: list[str] = []
         self.clean = True

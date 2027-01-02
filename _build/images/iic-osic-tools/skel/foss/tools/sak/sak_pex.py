@@ -446,7 +446,7 @@ class Pex:
         try:
             write_text(self.netlist, text)
         except OSError:
-            remove(self.netlist)
+            remove(self.netlist, self.raw_netlist)
             raise
 
     def kpex(self) -> None:
@@ -552,9 +552,12 @@ class Pex:
         check_top_cell(marker, self.cell, ERR_GENERAL, "Rename the layout file/cell so they match, then re-run.")
         if not os.path.isfile(self.raw_netlist):
             error(ERR_GENERAL, f"No PEX netlist produced, see <{self.log}>!")
-        # Magic does not notice a full disk and exits with 0. A netlist without ports ends with .end.
-        raw = read_text(self.raw_netlist)
-        if status != 0 or raw.rstrip().rpartition("\n")[2].lower() not in (".ends", ".end"):
+        # Defensive cleanup: should the rename in Magic not have taken effect, the flattened cell still appears as "<cell>_flat".
+        # Only that exact name goes, since other names may contain "_flat" too (e.g. a port "vout_flat").
+        raw = read_text(self.raw_netlist).replace(f"{self.cell}_flat", self.name)
+        # Magic does not notice a full disk and exits with 0. The cell comes last, behind the device cells it keeps, and without ports the netlist ends with .end.
+        end = raw.rstrip().rpartition("\n")[2].lower()
+        if status != 0 or end != ".end" and (end != ".ends" or f"\n{raw}".rpartition("\n.subckt ")[2].split()[0].lower() != spice_name(self.name)):
             remove(self.raw_netlist)
             error(ERR_GENERAL, f"Magic did not finish the PEX netlist (exit code {status}, or no space left for it), see <{self.log}>!")
 
@@ -562,9 +565,6 @@ class Pex:
         if opts.mode == 3:
             header += f", extresist threshold={opts.threshold} mOhm, minres={opts.minres} mOhm, mindelay={opts.mindelay} ps"
         text = f"{header})\n{raw}"
-        # Defensive cleanup: should the rename in Magic not have taken effect, the flattened cell still appears as "<cell>_flat".
-        # Only that exact name goes, since other names may contain "_flat" too (e.g. a port "vout_flat").
-        text = text.replace(f"{self.cell}_flat", self.name)
 
         kept = next((line[len(KEPT_CELLS):] for line in read_text(self.log).split("\n") if line.startswith(KEPT_CELLS)), "")
         if kept:
