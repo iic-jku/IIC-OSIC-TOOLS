@@ -89,7 +89,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 033      | FPGA place-and-route flows (an iCE40, ECP5, GateMate and Gowin blinky through synthesis, place-and-route and bitstream packing) |
 | 034      | KLayout GUI DRC/LVS run directory patch of both IHP PDKs (resolved against the layout file, `%top_cell%` placeholder)           |
 | 035      | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) PEX bench (Magic, kpex 2.5D) with all PDKs  |
-| 036      | VACASK model conversion of both IHP PDKs (corner sections and xschem symbol load, MOSCAP/MoM/svaricap/Schottky/HBT and three xschem symbols against ngspice) |
+| 036      | VACASK model conversion of both IHP PDKs (corner sections, xschem symbol and cell libraries load, MOSCAP/MoM/svaricap/Schottky/HBT and three xschem symbols against ngspice) |
 | 037      | VACASK `absdelay` (OSDI 0.5 compiler and shipped models, compiler found without `$TOOLS/bin` on `PATH`, ideal line delay)       |
 | 038      | KLayout cell libraries of both IHP PDKs (standard cells, IO cells, SRAM and EZ130 8T registered for the Instance dialog)        |
 | 039      | PyOPUS with ngspice (performance evaluator, cost report, threaded PySide6 plotter, GUI import)                                  |
