@@ -3,7 +3,7 @@
 # Johannes Kepler University, Department for Integrated Circuits
 # SPDX-License-Identifier: Apache-2.0
 #
-# Test the SAK helper scripts sak-layconv.sh, sak-gds-xor.py, sak-sch2svg.sh and sak-vlint.sh on small inputs, each with a good and a bad case.
+# Test the SAK helper scripts sak-layconv.sh, sak-gds-xor.py, sak-sch2svg.sh, sak-pin-reorder.py and sak-vlint.sh on small inputs, each with a good and a bad case.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -80,6 +80,34 @@ for label in in out VDD; do
     grep -q ">$label<" inv.svg 2> /dev/null || fail "the label $label is missing in the SVG of sak-sch2svg.sh"
 done
 expect sch2svg_missing 1 sak-sch2svg.sh none.sch
+
+# sak-pin-reorder.py <symbol pins> <netlist> <expected .subckt line>: the netlist may hold device cells in front of the cell or behind it
+reorder() {
+    local pin
+    for pin in $1; do echo "B 5 0 0 1 1 {name=$pin dir=inout}"; done > order.sym
+    printf '%b' "$2" > order.spice
+    expect reorder 0 sak-pin-reorder.py order.sym order.spice
+    grep -qxF -- "$3" order.spice || fail "sak-pin-reorder.py does not write <$3>"
+    [ "$(grep -v '^\.subckt' order.spice)" = "$(printf '%b' "$2" | grep -v '^\.subckt')" ] || fail "sak-pin-reorder.py changed more than the pin order in <$3>"
+}
+CAP='.subckt cap c1 c2\n.ends\n'
+reorder "PLUS MINUS" '.subckt top MINUS PLUS\nR0 PLUS MINUS 1k\n.ends\n' ".subckt top PLUS MINUS"
+reorder "PLUS MINUS" "$CAP.subckt top MINUS PLUS\nX0 PLUS MINUS cap\n.ends\n" ".subckt top PLUS MINUS"
+# the same pins as the device cell: it is the cell that the other one calls, here with a parameter on a continuation line behind a comment
+reorder "c2 c1" "$CAP.subckt top c1 c2\nX0 c1 c2\n* comment\n+ cap m = 2\n.ends\n" ".subckt top c2 c1"
+grep -qx '.subckt cap c1 c2' order.spice || fail "sak-pin-reorder.py changed the device cell"
+reorder "c2 c1" ".subckt top c1 c2\nX0 c1 c2 cap\n.ends\n$CAP" ".subckt top c2 c1"
+# a cell that the top cell calls keeps its pins, as the call would be wrong with new ones
+for call in "cap" "CAP w={2 * wn}" "cap params: w='wn + 1'" "cap w=(1u + 2*(1u + 1u)) \$ a comment" "cap ; a comment" "\$ a comment\n+ cap"; do
+    printf '%b' ".subckt top a b\nX0 a b $call\n.ends\n$CAP" > called.spice && cp called.spice called.orig
+    expect reorder_called 1 sak-pin-reorder.py order.sym called.spice
+    grep -q "'cap' is called in this netlist" reorder_called.log || fail "sak-pin-reorder.py does not see the call <$call>"
+    cmp -s called.spice called.orig || fail "sak-pin-reorder.py reorders a cell that is called as <$call>"
+done
+# no common pin is an error that leaves the netlist alone
+printf '%b' "$CAP" > other.spice && cp other.spice other.orig
+expect reorder_mismatch 1 sak-pin-reorder.py order.sym <(printf '.subckt top A B\n.ends\n') -o other.spice
+cmp -s other.spice other.orig || fail "sak-pin-reorder.py writes a netlist although the pins do not match"
 
 # sak-vlint.sh exits with 0 also if a linter finds an error, so compare the messages
 echo 'module m (input logic a, output logic y); assign y = ~a; endmodule' > m.sv

@@ -74,6 +74,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-lvs.py` without `-H` and `sak-pex.py` keep cells that Magic extracts as one device, such as `cap_cmomi` and `cap_cmomf` of `ihp-sg13cmos5l`, where LVS found no device and PEX gave only the metal coupling. The PEX netlist has no capacitance from their plates to the substrate
 * [Fix] `sak-pex.py` leaves no netlist of an earlier run after a failed extraction, and `-s 0` also removes the continuation lines of the port list
 * [Fix] `sak-spice-model-red.py` writes model files that `ngspice` can load. A reduced corner of `sky130A` starts in about 1 s instead of 6 s (issue #614)
+* [Fix] `sak-pin-reorder.py` reorders the subcircuit that belongs to the symbol, where it took the first one in the netlist, such as a device cell that `sak-pex.py` keeps (issue #687)
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
