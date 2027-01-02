@@ -137,6 +137,10 @@ if [ -z ${DESIGNS+z} ]; then
 	fi
 	[ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Design directory auto-set to $DESIGNS."
 fi
+# a relative path starts here: Docker takes a name without a slash as a volume, which is empty (C:/ is a path in Git Bash)
+if [[ -n "$DESIGNS" && "$DESIGNS" != /* && "$DESIGNS" != [A-Za-z]:* ]]; then
+	DESIGNS="$PWD/$DESIGNS"
+fi
 
 # Set the host ports, and disable them with 0. Only used if not set as shell variables!
 if [ -z ${WEBSERVER_PORT+z} ]; then

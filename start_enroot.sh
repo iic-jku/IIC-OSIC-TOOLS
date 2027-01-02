@@ -89,6 +89,10 @@ if [ -z ${DESIGNS+z} ]; then
 	info "Design directory auto-set to $DESIGNS."
 	[ -d "$DESIGNS" ] || run mkdir -p "$DESIGNS"
 fi
+# a relative path starts here, as in the other start scripts
+if [[ -n "$DESIGNS" && "$DESIGNS" != /* ]]; then
+	DESIGNS="$PWD/$DESIGNS"
+fi
 
 # --- Image and container root filesystem ---
 
