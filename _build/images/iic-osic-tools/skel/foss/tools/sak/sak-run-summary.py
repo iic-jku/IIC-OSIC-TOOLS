@@ -68,7 +68,8 @@ stopped by --reproducible, or skipped the steps after the last one it ran
 without a gating line (--to, or --skip of the last steps). Without "Running"
 lines the log cannot tell leading from trailing skips, and the run counts as
 finished. A session without "Starting…" (--log-level above INFO, a flow that is
-not sequential) joins the one before it.
+not sequential) joins the one before it, and as the first one only its deferred
+errors count.
 
 A finished run with deferred errors is a finding, whether or not one of the
 metrics below shows them.
@@ -208,8 +209,9 @@ def is_viewer(session: list) -> bool:
 
 
 def last_session(sessions: list) -> list:
-    """Lines of the last session that is not a viewer flow."""
-    return next((session for session in reversed(sessions) if not is_viewer(session)), [])
+    """Lines of the last session with a start line that is not a viewer flow."""
+    return next((session for session in reversed(sessions)
+                 if session[0].startswith(LOG_START) and not is_viewer(session)), [])
 
 
 def unfinished_reason(session: list):

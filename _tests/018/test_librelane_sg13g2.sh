@@ -121,6 +121,8 @@ for tag, run, edit, expected, source in (
         ("no Running lines", full, without_running, True, "metrics.json"),
         ("--reproducible", full, reproducible, False, "metrics.json"),
         ("--reproducible, then a full session", full, resumed, True, "metrics.json"),
+        ("no start line, then a viewer", full, lambda lines: lines[lines.index("Starting…\n") + 1:] + viewer, True,
+         "metrics.json"),
         ("interrupted session", full, lambda lines: lines + interrupted, False, "state_out.json"),
         ("viewer after --to", stop, lambda lines: lines + viewer, False, "metrics.json"),
         ("INFO viewer after --to", stop, lambda lines: lines + viewer_info, False, "metrics.json")):
