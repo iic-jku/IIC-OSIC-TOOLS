@@ -34,7 +34,8 @@ TARGET_DIR="${PDK_ROOT:?PDK_ROOT is not set}/$PDK"
 PDK_DIR="$TARGET_DIR.new"
 
 OPENROAD_FLOW_SCRIPTS_REPO_URL="${OPENROAD_FLOW_SCRIPTS_REPO_URL:-https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git}"
-OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="${OPENROAD_FLOW_SCRIPTS_REPO_COMMIT:-e6d1da77a540ea5a06ab35155dd2dccda34c57bf}"
+# No default, as it would go stale: the version bumps only change the Dockerfile.
+OPENROAD_FLOW_SCRIPTS_REPO_COMMIT="${OPENROAD_FLOW_SCRIPTS_REPO_COMMIT:?is not set}"
 FREEPDK45_REPO_URL="${FREEPDK45_REPO_URL:-https://foss-eda-tools.googlesource.com/third_party/freepdk45}"
 FREEPDK45_REPO_COMMIT="${FREEPDK45_REPO_COMMIT:-356e90646f5ef26ea09b1ed8ce4796871403a0c7}"
 
@@ -88,7 +89,7 @@ cp "$SRC/FreePDK45.lyp" "$TECH/klayout/tech/nangate45.lyp"
 echo "[INFO] Installing the ORFS platform."
 ORFS="$TECH/orfs/nangate45"
 cp "$SRC"/{config.mk,cells_adders.v,cells_clkgate.v,cells_latch.v,fakeram.cfg,fakeram.tcl,fastroute.tcl,global_connect.tcl,grid_strategy-M1-M4-M7.tcl,LICENSE,make_tracks.tcl,setRC.tcl,tapcell.tcl,template_pga.cfg} "$ORFS/"
-patch --no-backup-if-mismatch -d "$ORFS" -p1 < "$PDK_SCRIPT_DIR/../patches/nangate45-orfs-config.patch"
+patch --fuzz=0 --no-backup-if-mismatch -d "$ORFS" -p1 < "$PDK_SCRIPT_DIR/../patches/nangate45-orfs-config.patch"
 mkdir "$ORFS"/{cdl,gds,lef,lib}
 cp "$SRC"/lef/fakeram45_*.lef "$ORFS/lef/"
 cp "$SRC"/lib/fakeram45_*.lib "$ORFS/lib/"

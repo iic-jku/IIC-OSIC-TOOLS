@@ -35,8 +35,11 @@ cd "$WORKDIR" || fail "cannot enter $WORKDIR"
 # shellcheck source=/dev/null
 source sak-pdk-script.sh nangate45 > /dev/null
 [ "$PDK" = "nangate45" ] || fail "sak-pdk did not select nangate45"
-# The flow scripts and the clone that KNOWN_ISSUES.md describes are one version.
-grep -q "^openroad-flow-scripts $(cat "$TOOLS/openroad/ORFS_COMMIT")$" "$TOOLS/openroad/SOURCES" || fail "ORFS_COMMIT is not the installed version"
+# The flow scripts come with the OpenROAD image, the platform with the PDK image. Both have to be of one version.
+ORFS_COMMIT=$(cat "$TOOLS/openroad/ORFS_COMMIT")
+[[ $ORFS_COMMIT =~ ^[0-9a-f]{40}$ ]] || fail "ORFS_COMMIT is no commit: $ORFS_COMMIT"
+PLATFORM=$(awk '$1 == "openroad-flow-scripts" { print $3 }' "$PDKPATH/SOURCES")
+[ "$PLATFORM" = "$ORFS_COMMIT" ] || fail "the platform of the PDK is from ORFS ${PLATFORM:-(no entry)}, the flow scripts are from $ORFS_COMMIT"
 # The licenses of the scripts and the platform ask for a copy.
 for f in LICENSE_BUILD_RUN_SCRIPTS flow/platforms/nangate45/LICENSE; do
     [ -s "$TOOLS/openroad/orfs/$f" ] || fail "$f is missing"
