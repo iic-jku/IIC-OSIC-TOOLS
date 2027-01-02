@@ -456,13 +456,16 @@ class Subcircuit:
         self.empty = True
 
 
-def called_subcircuit(card: str) -> str:
-    """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it."""
+def called_subcircuit(card: str, klayout: bool = False) -> str:
+    """The subcircuit of an X card, its last word that is no parameter. A value can hold blanks in quotes, in brackets and around its operators, CDL can have a / in front of the name and $ fields behind it.
+
+    With ``klayout`` it is the one that KLayout takes, for which a $ and a ; within a word start no comment.
+    """
     card = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "0", card)
     inner = 1
     while inner:
         card, inner = re.subn(r"\([^()]*\)", "0", card)
-    card = re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0]
+    card = re.split(r"\s;|\sparams:" if klayout else r"\s\$|;|\sparams:", card, flags=re.I)[0]
     operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/+-]+"
     operator = r"(?:[<>!=]=|[-+*<>?:&|^]|/(?!\s+[A-Za-z_]))+"
     card = re.sub(rf"[^\s=]+\s*=\s*{operand}(?:\s*{operator}\s*{operand})*", "", card)
@@ -470,11 +473,11 @@ def called_subcircuit(card: str) -> str:
     return words[-1] if words else ""
 
 
-def read_subcircuits(netlist: str, libs: bool = False) -> dict[str, Subcircuit]:
+def read_subcircuits(netlist: str, klayout: bool = False) -> dict[str, Subcircuit]:
     """The subcircuits of ``netlist`` and of the files it includes, by their names in lower case. What is outside of them has the name "".
 
     Of several subcircuits with one name the first one counts. Netgen takes it too, for a call in front of them, and KLayout refuses them.
-    With ``libs`` the sections that .lib lines name count too, which KLayout reads and Netgen does not.
+    With ``klayout`` the netlist is read as KLayout reads it, unlike Netgen: with the sections that .lib lines name, and a + line behind a comment belongs to the comment.
     """
     outside = Subcircuit("")
     found = {"": outside}
@@ -495,7 +498,7 @@ def read_subcircuits(netlist: str, libs: bool = False) -> dict[str, Subcircuit]:
                 lines[card] += " " + line.lstrip()[1:]
                 continue
             lines.append(line)
-            if not line.startswith("*"):
+            if klayout or not line.startswith("*"):
                 card = len(lines) - 1
         schematic = here = ""
         for line in map(str.strip, lines):
@@ -504,7 +507,7 @@ def read_subcircuits(netlist: str, libs: bool = False) -> dict[str, Subcircuit]:
             if key in (".include", ".inc", ".lib") and (m := re.match(r"\S+\s+(\"[^\"]+\"|'[^']+'|\S+)\s*((?!\$)[^\s;]*)", line)):
                 file, name = (word.strip("\"'") for word in m.groups())
             # ".lib <section>" up to ".endl" is a section, and ".lib <file> <section>" reads it
-            if libs and (key == ".endl" or key == ".lib" and not name):
+            if klayout and (key == ".endl" or key == ".lib" and not name):
                 here = "" if key == ".endl" else file.lower()
                 continue
             if here != section:
@@ -524,9 +527,11 @@ def read_subcircuits(netlist: str, libs: bool = False) -> dict[str, Subcircuit]:
             elif key:
                 current.empty = False
                 if key[0] == "x":
-                    name = called_subcircuit(line)
-                    current.calls.setdefault(name.lower(), name)
-                elif file and (libs or key != ".lib"):
+                    name = called_subcircuit(line, klayout)
+                    # a $ comment is no comment for KLayout, so the name can be a word of it
+                    text = f"{name} (the name that KLayout reads in <{line}>)" if name != called_subcircuit(line) else name
+                    current.calls.setdefault(name.lower(), text)
+                elif file and (klayout or key != ".lib"):
                     read(os.path.join(os.path.dirname(path), file), current, name.lower() if key == ".lib" else "")
 
     read(netlist, outside)
@@ -1039,7 +1044,7 @@ class Lvs:
         devices = self._deck_devices()
         if not devices and self.family in DECK_DEVICES:
             return True
-        found = read_subcircuits(netlist, libs=True)
+        found = read_subcircuits(netlist, klayout=True)
         calls = {key: name for cell in below(found, self.top) for key, name in cell.calls.items() if key and key not in found and key not in devices}
         if self.family == "asap7":
             calls = {key: name for key, name in calls.items() if not re.fullmatch(ASAP7_PASSIVES, key)}

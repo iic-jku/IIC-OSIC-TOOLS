@@ -72,7 +72,7 @@ UNDEFINED="are no devices of the KLayout deck, so they were not compared:"
 
 lvs 0 "$CDL" "$GDS" $CELL ""
 
-netlist "$CDL" block "Xbias A Y my_bias gain = 2 w='1u * 2' \$ a comment"
+netlist "$CDL" block "Xbias A Y my_bias gain = 2 w='1u * 2'"
 lvs 1 "$TMP/block.cdl" "$GDS" $CELL "$UNDEFINED my_bias"
 # the same verdict in the --json object
 "$SAK" -k --json -w "$TMP/json" -s "$TMP/block.cdl" -l "$GDS" -c $CELL 2>> "$LOG" > "$TMP/block.json"
@@ -92,12 +92,23 @@ lvs 1 "$TMP/nested.cdl" "$GDS" $CELL "$UNDEFINED My_Bias"
 # defined in another file or behind the call, or called by a cell that the inverter does not use
 printf '.subckt my_bias A Y\n.ends\n' > "$TMP/my_bias.inc"
 printf '.subckt my_dac A Y\n.ends\n' > "$TMP/my_dac.inc"
-# also on an indented continuation line and in front of a value in brackets
+# also on an indented continuation line and in front of values with blanks
 netlist "$CDL" defined "Xbias A Y
   + MY_BIAS
-Xdac A Y my_dac l = (1u + 2*(1u + 1u))
+Xdac A Y my_dac w = 2 * 1u l = (1u + 2*(1u + 1u))
 Xlogo my_logo" ".include '$TMP/my_bias.inc'" ".inc my_dac.inc" ".subckt my_logo" ".ends" ".subckt other A" "Xbias A nothing" ".ends"
 lvs 0 "$TMP/defined.cdl" "$GDS" $CELL ""
+
+# KLayout does not find the name of a block in front of a $ comment or behind a comment line, so it drops a transistor here
+BLOCK=(".subckt my_off D G S" "MN1 D G S S sg13_lv_nmos m=1 w=740.00n l=130.00n ng=1" ".ends")
+netlist "$CDL" off "Xoff Y VSS VSS my_off" "${BLOCK[@]}"
+lvs 1 "$TMP/off.cdl" "$GDS" $CELL ""
+netlist "$CDL" dollar "Xoff Y VSS VSS my_off \$ a comment" "${BLOCK[@]}"
+lvs 1 "$TMP/dollar.cdl" "$GDS" $CELL "$UNDEFINED comment (the name that KLayout reads in <Xoff Y VSS VSS my_off \$ a comment>)"
+netlist "$CDL" comment "Xoff Y VSS VSS
+* a comment
++ my_off" "${BLOCK[@]}"
+lvs 1 "$TMP/comment.cdl" "$GDS" $CELL "$UNDEFINED VSS"
 
 # calls of the PDK for which the deck has no device
 netlist "$CDL" pdk "Xtap VSS sub ptap1 a=1p
