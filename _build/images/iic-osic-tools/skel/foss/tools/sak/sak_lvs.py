@@ -450,11 +450,11 @@ def called_subcircuit(card: str) -> str:
     inner = 1
     while inner:
         card, inner = re.subn(r"\([^()]*\)", "0", card)
-    card = re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0]
-    operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/+-]+"
-    operator = r"(?:[<>!=]=|[-+*<>?:&|^]|/(?!\s+[A-Za-z_]))+"
-    card = re.sub(rf"[^\s=]+\s*=\s*{operand}(?:\s*{operator}\s*{operand})*", "", card)
-    words = [word for word in re.sub(r"\s*=\s*", "=", card).split()[1:] if "=" not in word and word != "/"]
+    card = re.sub(r"\s*=\s*", "=", re.split(r"\s\$|;|\sparams:", card, flags=re.I)[0])
+    operand = r"(?:[-+!]\s*)*[^\s=<>!&|?:^*/%+-]+"
+    operator = r"(?:[<>!=]=|&&|\|\||[-+*%<>?:^]|/(?!\s+[A-Za-z_]))+"
+    card = re.sub(rf"[^\s=]+={operand}(?:\s*{operator}\s*{operand})*", "", card)
+    words = [word for word in card.split()[1:] if "=" not in word and word not in ("/", "%")]
     return words[-1] if words else ""
 
 

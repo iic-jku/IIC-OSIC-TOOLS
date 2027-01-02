@@ -160,7 +160,7 @@ lvs 0 "$NET/unused.spice" "" -m
 # the call of the empty cell in other forms: folded, with quoted values, as CDL
 netlist folded "$HERE" $'x9\n* a comment\n+ A\n+ blk' "${EMPTY[@]}"
 lvs 5 "$NET/folded.spice" "The schematic </nowhere/blk.sch> of <blk> does not exist" -m
-netlist values "$HERE" "x9 A blk w='1u * 2' l = \"a + b\" m={2 + 1} n = 2 * 1" "${EMPTY[@]}"
+netlist values "$HERE" "x9 A blk w='1u * 2' l = \"a + b\" m={2 + 1} n = 2 * 1 k=5 % 2 j=1,i=3" "${EMPTY[@]}"
 lvs 5 "$NET/values.spice" "The schematic </nowhere/blk.sch> of <blk> does not exist" -m
 netlist cdl "$HERE" "x9 A / blk \$PINS A=A" "${EMPTY[@]}"
 lvs 5 "$NET/cdl.spice" "The schematic </nowhere/blk.sch> of <blk> does not exist" -m
