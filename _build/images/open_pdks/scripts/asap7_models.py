@@ -92,7 +92,7 @@ HEADER = """{c} ASAP7 7 nm FinFET predictive PDK, BSIM-CMG models for {sim}
 {c} Parameters: l (gate length, default {l}, the only length of ASAP7 and of
 {c}   the model fit. 24n, 28n, 36n, 60n and 80n can be drawn as well and are
 {c}   an extrapolation of the model), nfin (fins, default 1),
-{c}   w (ignored, accepted for CDL compatibility), m (multiplier),
+{c}   w (ignored, accepted for CDL compatibility), m ({m}),
 {c}   mm (1 adds threshold mismatch, sigma = 1.4 mV um / sqrt(gate area),
 {c}   an assumption: ASAP7 has no variability data)
 {c} Corners (library sections): tt ff ss
@@ -184,7 +184,7 @@ def osdi_params(pol, params):
 
 
 def ngspice_lib(corners, par):
-    out = HEADER.format(c="*", sim="ngspice (OSDI)", l=DEFAULT_L).splitlines()
+    out = HEADER.format(c="*", sim="ngspice (OSDI)", l=DEFAULT_L, m="multiplier").splitlines()
     out += asap7_passives.header(par, "*")
     out += ["*", "* Needs bsimcmg.osdi loaded, the PDK .spiceinit does that.", ""]
     for corner, models in corners.items():
@@ -209,7 +209,8 @@ def ngspice_lib(corners, par):
 
 
 def xyce_lib(corners, par):
-    out = HEADER.format(c="*", sim="Xyce (built-in BSIM-CMG 107)", l=DEFAULT_L).splitlines()
+    out = HEADER.format(c="*", sim="Xyce (built-in BSIM-CMG 107)", l=DEFAULT_L,
+                        m="ignored by Xyce,\n*   whose BSIM-CMG has no multiplier, so use nfin = nfin * m instead").splitlines()
     out += asap7_passives.header(par, "*")
     out.append("")
     for corner, models in corners.items():
@@ -233,7 +234,7 @@ def xyce_lib(corners, par):
 
 
 def vacask_lib(corners, par):
-    out = HEADER.format(c="//", sim="VACASK (OSDI)", l=DEFAULT_L).splitlines()
+    out = HEADER.format(c="//", sim="VACASK (OSDI)", l=DEFAULT_L, m="multiplier").splitlines()
     out += asap7_passives.header(par, "//")
     out += [
         "//",
