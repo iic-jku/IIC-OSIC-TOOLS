@@ -89,7 +89,8 @@ if [ -z ${DESIGNS+z} ]; then
 	info "Design directory auto-set to $DESIGNS."
 	[ -d "$DESIGNS" ] || run mkdir -p "$DESIGNS"
 fi
-# a relative path starts here, as in the other start scripts
+# a relative path starts here, as in the other start scripts, and the shell leaves a quoted ~ as it is
+DESIGNS="${DESIGNS/#\~\//$HOME/}"
 if [[ -n "$DESIGNS" && "$DESIGNS" != /* ]]; then
 	DESIGNS="$PWD/$DESIGNS"
 fi

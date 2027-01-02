@@ -32,13 +32,17 @@ for mode in vnc x shell jupyter; do
     if ! grep -E '^\$ docker run ' <<< "$OUT" | grep -F -- "$TMP/designs:/foss/designs" | grep -qF 'user/image:tag'; then
         fail "start_$mode.sh does not print a run command with the image and the design directory: $OUT"
     fi
-    # a relative path, which Docker would take as the name of a volume
-    OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS=designs XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
-        "$REPO/start_$mode.sh" 2>&1 < /dev/null)
-    grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- "$TMP/designs:/foss/designs" || fail "start_$mode.sh does not mount a relative design directory: $OUT"
+    # a relative path, which Docker would take as the name of a volume, and a ~ that the shell did not replace
+    for designs in designs "~/designs"; do
+        OUT=$(cd "$TMP" && env PATH="$TMP/bin:$PATH" HOME="$TMP" CONTAINER_ENGINE=docker DRY_RUN=1 DESIGNS="$designs" XSOCK="$TMP" DISP=:0 XAUTH="$TMP/xauth" \
+            "$REPO/start_$mode.sh" 2>&1 < /dev/null)
+        grep -E '^\$ docker run ' <<< "$OUT" | grep -qF -- "$TMP/designs:/foss/designs" || fail "start_$mode.sh does not mount DESIGNS=$designs: $OUT"
+    done
 done
-OUT=$(cd "$TMP" && env DRY_RUN=1 DESIGNS=designs HOME="$TMP" "$REPO/start_enroot.sh" shell 2>&1 < /dev/null)
-grep -qF -- "$TMP/designs:/foss/designs" <<< "$OUT" || fail "start_enroot.sh does not mount a relative design directory: $OUT"
+for designs in designs "~/designs"; do
+    OUT=$(cd "$TMP" && env DRY_RUN=1 DESIGNS="$designs" HOME="$TMP" "$REPO/start_enroot.sh" shell 2>&1 < /dev/null)
+    grep -qF -- "$TMP/designs:/foss/designs" <<< "$OUT" || fail "start_enroot.sh does not mount DESIGNS=$designs: $OUT"
+done
 
 if command -v shellcheck > /dev/null; then
     shellcheck --severity=error ./*.sh _tests/*.sh _tests/*/test*.sh || fail "shellcheck found errors"

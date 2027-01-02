@@ -34,6 +34,8 @@ IF NOT DEFINED DESIGNS SET DESIGNS=%DEFAULT_DESIGNS%
 :: a relative path starts here: Docker takes a name without a slash as a volume, which is empty
 SET "DESIGNS=%DESIGNS:"=%"
 IF NOT "%DESIGNS:~0,1%"=="/" FOR %%I IN ("%DESIGNS%") DO SET "DESIGNS=%%~fI"
+:: a backslash at the end would escape the quote behind it
+IF "%DESIGNS:~-1%"=="\" SET "DESIGNS=%DESIGNS:~0,-1%/"
 echo Using/creating designs directory: %DESIGNS%
 if not exist "%DESIGNS%" %ECHO_IF_DRY_RUN% mkdir "%DESIGNS%" 
 

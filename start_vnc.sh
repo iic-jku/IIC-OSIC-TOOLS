@@ -137,7 +137,9 @@ if [ -z ${DESIGNS+z} ]; then
 	fi
 	[ -z "${IIC_OSIC_TOOLS_QUIET}" ] && echo "[INFO] Design directory auto-set to $DESIGNS."
 fi
-# a relative path starts here: Docker takes a name without a slash as a volume, which is empty (C:/ is a path in Git Bash)
+# a relative path starts here: Docker takes a name without a slash as a volume, which is empty (C:/ is a path in Git Bash).
+# The shell leaves a quoted ~ as it is.
+DESIGNS="${DESIGNS/#\~\//$HOME/}"
 if [[ -n "$DESIGNS" && "$DESIGNS" != /* && "$DESIGNS" != [A-Za-z]:* ]]; then
 	DESIGNS="$PWD/$DESIGNS"
 fi
