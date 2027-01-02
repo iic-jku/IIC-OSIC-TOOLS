@@ -98,7 +98,7 @@ A number that is missing here belonged to a removed test and is not used again.
 | 042      | Verilator with UVM (`--binary` hello-world `uvm_test` against `$UVM_HOME`, package with and without DPI)                        |
 | 043      | `run_palace` with two MPI processes (ihp-sg13g2 inductor example meshed by gds2palace, one frequency at order 1)                |
 | 044      | `USER` in a login shell started like a `docker exec`, without nss_wrapper (one line, matches `getpass.getuser()`)               |
-| 045      | `buildxyceplugin` compiles a Verilog-A model into a Xyce plugin (ihp-sg13g2 `r3_cmc`, same results as the PDK's prebuilt one)   |
+| 045      | `buildxyceplugin` compiles a Verilog-A model into a Xyce plugin (ihp-sg13g2 `r3_cmc`, same results as the PDK's prebuilt one), and the aliases `xyce` and `Xyce` simulate a MOSFET with a resistor of both IHP PDKs |
 | 046      | KQCircuits standalone export (non-root, output paths, layout and simulation inputs, scikit-rf postprocessing)                 |
 | 047      | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) (DRC, LVS, PEX) with gf180mcuD              |
 | 048      | [open-pdks regression tests](https://github.com/iic-jku/open-pdks-regression-tests) (DRC, LVS, PEX) with sky130A                |

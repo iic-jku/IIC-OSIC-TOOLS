@@ -36,9 +36,10 @@ alias lmagic='MAGTYPE=maglef magic'
 alias k='klayout'
 alias ke='klayout -e'
 
-# IHP-SG13G2 needs this plugin, using an alias seems to the the only proper solution for now
-alias xyce='xyce -plugin $PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_PSP103_VA.so'
-alias Xyce='Xyce -plugin $PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_PSP103_VA.so'
+# The MOSFETs and the resistors of both IHP PDKs need these plugins, using an alias seems to be the only proper solution for now.
+# Xyce takes them in one option, and not more than two (https://github.com/Xyce/Xyce/issues/148).
+alias xyce='xyce -plugin $PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_PSP103_VA.so,$PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_r3_cmc.so'
+alias Xyce='Xyce -plugin $PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_PSP103_VA.so,$PDK_ROOT/ihp-sg13g2/libs.tech/xyce/plugins/Xyce_Plugin_r3_cmc.so'
 
 # Show hint that OpenLane has been removed
 alias flow.tcl='printf "[INFO] OpenLane has been depreciated.\n[INFO] Please use LibreLane (start with <librelane>).\n"'

@@ -12,6 +12,9 @@
 # libs.tech/verilog-a/adms-compile-va.sh. The r3_cmc model of ihp-sg13g2 is
 # compiled the way that script does it, and the plugin has to reproduce the
 # PDK's prebuilt one on the rsil, rppd and rhigh resistors, within 1e-6.
+#
+# The aliases xyce and Xyce of an interactive shell have to load the plugins of
+# the MOSFETs and of the resistors, for both IHP PDKs.
 
 if [ -z "${RAND}" ]; then
     RAND=$(hexdump -v -e '/1 "%02x"' -n4 < /dev/urandom)
@@ -115,6 +118,29 @@ else
         echo "[INFO] Rebuilt and prebuilt r3_cmc plugins are $SAME, at 1 V: $(tail -1 rebuilt.csv)"
     fi
 fi
+
+for PDK_NAME in ihp-sg13g2 ihp-sg13cmos5l; do
+    cat > "alias_$PDK_NAME.cir" << EOF
+* LV NMOS with a source resistor
+.lib $PDK_ROOT/$PDK_NAME/libs.tech/xyce/models/cornerMOSlv.lib mos_tt
+.lib $PDK_ROOT/$PDK_NAME/libs.tech/xyce/models/cornerRES.lib res_typ
+VD d 0 1.2
+VG g 0 1.2
+XM1 d g s 0 sg13_lv_nmos w=1u l=0.13u ng=1 m=1
+XR1 s 0 0 rsil w=0.5u l=0.5u b=0 m=1
+.dc VD 0 1.2 0.6
+.print dc V(s) I(VD)
+.end
+EOF
+    for NAME in xyce Xyce; do
+        # Not with -i, since interactive shells in parallel jobs of one terminal stop each other.
+        if ! bash -O expand_aliases -c ". /headless/.bashrc"$'\n'"$NAME alias_$PDK_NAME.cir" > "$NAME.$PDK_NAME.log" 2>&1; then
+            echo "[ERROR] The alias $NAME cannot simulate a MOSFET with a resistor of $PDK_NAME:"
+            grep -m 4 -iE "error|unrecognized" "$NAME.$PDK_NAME.log"
+            ERROR=1
+        fi
+    done
+done
 
 if [ $ERROR -eq 1 ]; then
     echo "[ERROR] Test <Xyce plugin build with ihp-sg13g2> FAILED."

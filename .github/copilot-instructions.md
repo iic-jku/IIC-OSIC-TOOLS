@@ -104,7 +104,7 @@ Tests verify: LibreLane RTL2GDS flows, DRC/LVS, SPICE simulation, RISC-V toolcha
 - **Magic**: `magic -T <tech>` for layout editing (tech files in `$PDKPATH/libs.tech/magic/`)
 - **Netgen**: `netgen -batch lvs` for LVS checking
 - **ngspice**: Auto-loads PDK models from `$SPICE_USERINIT_DIR`
-- **Xyce**: Use alias `xyce` which preloads IHP PSP103 plugin for SG13G2
+- **Xyce**: Use alias `xyce` which preloads the plugins for the MOSFETs (PSP103) and resistors (r3_cmc) of the IHP PDKs
 
 ## Critical Implementation Details
 
