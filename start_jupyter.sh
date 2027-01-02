@@ -19,8 +19,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # ========================================================================
 
-NB_STARTED=0
-
 if [ -n "${DRY_RUN}" ]; then
 	echo "[INFO] This is a dry run, all commands will be printed to the shell (Commands printed but not executed are marked with $)!"
 	# Print to a copy of stdout, since some commands send their output to /dev/null
@@ -325,7 +323,7 @@ elif [ "$(${CONTAINER_ENGINE} ps -aq -f name="${CONTAINER_NAME}")" ]; then
 			selinux_failure_hint
 			exit 1
 		fi
-		NB_STARTED=1
+		echo "[INFO] Jupyter Notebook is running, point your browser to <http://localhost:${JUPYTER_PORT}>."
 	elif [[ $k = r ]] ; then
 		${ECHO_IF_DRY_RUN} "${CONTAINER_ENGINE}" rm "${CONTAINER_NAME}"
 	fi
@@ -349,7 +347,5 @@ else
 		selinux_failure_hint
 		exit 1
 	fi
-	NB_STARTED=1
+	echo "[INFO] Jupyter Notebook is running, point your browser to <http://localhost:${JUPYTER_PORT}>."
 fi
-
-[ $NB_STARTED = 1 ] && echo "[INFO] Jupyter Notebook is running, point your browser to <http://localhost:${JUPYTER_PORT}>."
