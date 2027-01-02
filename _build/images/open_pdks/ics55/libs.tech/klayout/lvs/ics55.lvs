@@ -366,11 +366,26 @@ names.each do |name|
   boxes.each(&:blank)
 end
 
-# Circuits without devices drop out below, and with them the check of their
-# connections. This is intended for the IO pads, other cells need a look.
-schematic.each_circuit do |c|
-  next if c.each_device.any? || c.each_subcircuit.any? || c.each_ref.none? || c.dont_purge
-  puts "WARNING : #{c.name} has no devices in the schematic, its connections are not checked"
+# Circuits without devices in them or below them drop out below, and with them the
+# check of their connections. This is intended for cells that only have supply pins
+# (fillers and taps). Any other one in the design has to be a black box. The IO
+# netlist has empty resistor cells in pads that the design does not use, so only
+# the circuits below the top cell count.
+filled = {}
+schematic.each_circuit_bottom_up do |c|
+  filled[c.name] = c.dont_purge || c.each_device.any? || c.each_child.any? { |child| filled[child.name] }
+end
+reached = [top_circuit].compact
+reached.each { |c| c.each_child { |child| reached << child unless reached.any? { |r| r.name == child.name } } }
+without, supply_only = reached.drop(1).reject { |c| filled[c.name] }.partition do |c|
+  c.each_pin.any? { |pin| !%w[VDD VSS VNW VPW].include?(pin.expanded_name.upcase) }
+end
+supply_only.each { |c| puts "WARNING : #{c.name} has no devices in the schematic, its connections are not checked" }
+without.each { |c| puts "ERROR : #{c.name} has no devices in the schematic and is no black box of the layout, its connections cannot be checked" }
+# The run stops here, as a report would show a match.
+unless without.empty?
+  puts "ERROR : Netlists don't match"
+  raise "#{without.map(&:name).join(", ")} without devices"
 end
 
 # A rail or an output with two terminals is no middle node. The pins show it, which
