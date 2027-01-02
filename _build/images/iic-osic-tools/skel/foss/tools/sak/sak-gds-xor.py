@@ -42,9 +42,13 @@ picked from the file extension, as usual for KLayout.
 
 Notes:
 
-  - Differing database units are handled: layout B is scaled to the
-    database unit of layout A, which is also the database unit of the
-    output layout.
+  - Differing database units are handled: both layouts are compared on
+    the largest grid that holds both units (the finer unit if it divides
+    the other one), which is also the database unit of the output layout.
+    Nothing is rounded to the coarser unit, so the order of the layouts
+    does not matter. Paths and magnified instances become polygons on that
+    grid, so they can differ from a copy that was flattened at the coarser
+    unit.
   - Layers referenced by name only (no layer/datatype number) cannot be
     matched between layouts and are skipped (reported with ``-d``).
   - ``-H`` switches KLayout to deep (hierarchical) mode, which is much
@@ -67,6 +71,7 @@ Return codes for script automation:
 import argparse
 import os
 import sys
+from fractions import Fraction
 
 ERR_NONE = 0
 ERR_DIFF = 1
@@ -149,6 +154,28 @@ def collect_layers(layout: pya.Layout, path: str,
     return pairs
 
 
+def common_grid(dbu_a: float, dbu_b: float) -> tuple[float, int, int]:
+    """The largest unit that both database units are whole multiples of, and these multiples."""
+    if dbu_a == dbu_b:
+        return dbu_a, 1, 1
+    small, large = sorted((dbu_a, dbu_b))
+    ratio = Fraction(large / small if small > 0 else 0).limit_denominator(1000)
+    # a tool may write a unit with the few digits of a 32-bit float, but a
+    # larger deviation would hide a difference in a large layout
+    if not ratio or abs(ratio * small / large - 1) > 2 ** -23:
+        die(f"The database units {dbu_a:.9g} um and {dbu_b:.9g} um have no common grid!")
+    scale = {small: ratio.denominator, large: ratio.numerator}
+    return large / ratio.numerator, scale[dbu_a], scale[dbu_b]
+
+
+def check_range(cell, scale: int, path: str) -> None:
+    """Stop if the scaled coordinates do not fit into KLayout's 32 bits."""
+    box = cell.bbox()
+    if not box.empty() and scale * max(
+            abs(v) for v in (box.left, box.bottom, box.right, box.top)) >= 2 ** 31:
+        die(f"{path} is too large for the common grid of both database units!")
+
+
 def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
             hierarchical: bool = False, debug: bool = False) -> int:
     """XOR two layouts and write the differences to ``output``.
@@ -168,16 +195,19 @@ def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
         print(f"[WARNING] Comparing different cells "
               f"('{cell_a.name}' vs. '{cell_b.name}')!")
 
-    # All geometry is handled in database units, so layout B has to be
-    # scaled when the two layouts disagree on the database unit.
-    scale = layout_b.dbu / layout_a.dbu
-    do_scale = abs(scale - 1.0) > 1e-9
-    if do_scale:
-        print(f"[WARNING] Database units differ ({layout_a.dbu} um vs. "
-              f"{layout_b.dbu} um), scaling layout B by {scale}!")
+    # All geometry is handled in whole database units. With different units,
+    # both layouts are scaled to a common one, since scaling to the coarser
+    # unit would round small differences away.
+    unit, scale_a, scale_b = common_grid(layout_a.dbu, layout_b.dbu)
+    units = f"{layout_a.dbu:.9g}", f"{layout_b.dbu:.9g}"
+    if units[0] != units[1]:
+        print(f"[WARNING] Database units differ ({units[0]} um vs. "
+              f"{units[1]} um), comparing on a grid of {unit:g} um!")
+        check_range(cell_a, scale_a, file_a)
+        check_range(cell_b, scale_b, file_b)
 
     out_layout = pya.Layout()
-    out_layout.dbu = layout_a.dbu
+    out_layout.dbu = unit
     out_cell = out_layout.create_cell(f"XOR_{cell_a.name}")
 
     # Deep mode keeps the hierarchy during the boolean operations, which is
@@ -187,11 +217,15 @@ def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
     if debug and hierarchical:
         print("[INFO] Deep (hierarchical) mode is enabled.")
 
-    def region_of(cell, layer_index):
+    # The scale goes into the constructor: after Region.transform in deep
+    # mode, KLayout 0.30.14 finds differences in subcells that are equal.
+    def region_of(cell, layer_index, scale):
         if layer_index is None:
             return pya.Region()
         shapes = cell.begin_shapes_rec(layer_index)
-        return pya.Region(shapes, dss) if dss else pya.Region(shapes)
+        trans = pya.ICplxTrans(scale)
+        return (pya.Region(shapes, dss, trans) if dss
+                else pya.Region(shapes, trans))
 
     layer_pairs = (collect_layers(layout_a, file_a, debug)
                    | collect_layers(layout_b, file_b, debug))
@@ -200,10 +234,10 @@ def gds_xor(file_a: str, file_b: str, output: str, top_cell: str | None = None,
     diff_layers = 0
 
     for layer_num, datatype in sorted(layer_pairs):
-        region_a = region_of(cell_a, layout_a.find_layer(layer_num, datatype))
-        region_b = region_of(cell_b, layout_b.find_layer(layer_num, datatype))
-        if do_scale:
-            region_b.transform(pya.ICplxTrans(scale))
+        region_a = region_of(
+            cell_a, layout_a.find_layer(layer_num, datatype), scale_a)
+        region_b = region_of(
+            cell_b, layout_b.find_layer(layer_num, datatype), scale_b)
 
         xor_region = region_a ^ region_b
         count = xor_region.count()
