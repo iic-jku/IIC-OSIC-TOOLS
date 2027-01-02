@@ -67,6 +67,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
+* [Fix] `sak-gds-xor.py` no longer reports two layouts as identical whose difference is smaller than the database unit of the first one (issue #683)
 * [Fix] Magic DRC no longer reports false errors on `npn13G2L` and `npn13G2V` of `ihp-sg13g2` (`illegal_type_in_npn`) and on the bond pads of `ihp-sg13cmos5l` (`Slt.c`)
 * [Fix] `ics55`: the LEF files have the via, line-end and wide-metal spacing rules the vendor files lack, so routed blocks pass the KLayout DRC, and seal-ring rules are no longer checked on a block
 * [Fix] `ics55`: routing no longer stops with `DRT-0073`, LibreLane estimates wires with calibrated resistances and capacitances, and filler and tap cells no longer count as logic (utilization of 100 %)
