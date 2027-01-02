@@ -34,6 +34,7 @@ This document summarizes the most important changes of the individual releases o
 * [Update] `door`: the Library Manager renames cells and views, edits categories and copies cells with a wizard, also from the Command Line
 * [Update] Magic and Netgen support the MoM capacitors `cap_cmomi` and `cap_cmomf` in both IHP PDKs, drawn in Magic or placed as KLayout PCells
 * [Update] KLayout DRC of `ihp-sg13cmos5l` runs about twice as fast on a filled chip
+* [Update] `sak-drc.py --extra-rules` adds the extra rules of both IHP PDKs (e.g. `NW.a`, `M1.d` and `M2.c`) to the level `macro`, and a clean run without them says so (issue #678)
 * [Update] KLayout DRC of `ics55` runs in parallel processes (`sak-drc.py -j`, LibreLane and OpenROAD-flow-scripts)
 * [Update] LibreLane with `ics55` runs OpenRCX, the post-route STA and the IR drop report. To use them in an existing design, remove `OpenROAD.RCX`, `OpenROAD.STAPostPNR` and `OpenROAD.IRDropReport` from `substituting_steps`
 * [Update] `ics55`: cells of several threshold voltages can be used in one Verilog simulation
