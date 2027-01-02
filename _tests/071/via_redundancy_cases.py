@@ -198,17 +198,20 @@ def on_metal2(c, ly, name, x, y):
     label(c, ly, M2_TEXT, name, x, y)
 
 
-def mom(marker):
+def mom(marker, pins=True):
     # a Metal1 finger capacitor under the marker of a MoM capacitor, each plate with a pin shape and on one Via1, and a
-    # Metal3 wire on one Via2 that only crosses it
+    # Metal3 wire on one Via2 that only crosses it. Without pin shapes the wire could be a plate too, so it is left out.
     def build(c, ly):
         box(c, ly, (99, marker), 0, 0, 10, 6)
         for k, y in enumerate((0, 5.4)):
             box(c, ly, M1, 0, y, 10, y + 0.6)
-            box(c, ly, (8, 2), 0, y, 10, y + 0.6)
+            if pins:
+                box(c, ly, (8, 2), 0, y, 10, y + 0.6)
             for x in range(k, 10, 2):
                 box(c, ly, M1, x, 0.6 if k == 0 else 1, x + 0.3, 5 if k == 0 else 5.4)
             on_metal2(c, ly, "AB"[k], 4, y + 0.3)
+        if not pins:
+            return
         box(c, ly, (30, 0), -5, 2.5, 15, 3)
         box(c, ly, M2, -5, 2.5, -4.5, 3)
         via(c, ly, -4.75, 2.75, (29, 0), 0.19)
@@ -360,6 +363,7 @@ CASES = [  # name, builder, opening cuts, with room, dangling cuts, extra argume
     ("abutting", abutting, 0, 0, 0, ["-b", "abta", "-b", "abtb"]),
     ("cmomi", mom(39), 2, 0, 0, []),
     ("cmomf", mom(40), 2, 0, 0, []),
+    ("cmomi_no_pins", mom(39, pins=False), 2, 0, 0, []),
     ("cmomi_cmos5l", mom(39), 2, 0, 0, ["-t", "ihp-sg13cmos5l"]),
     ("cmomf_cmos5l", mom(40), 2, 0, 0, ["-t", "ihp-sg13cmos5l"]),
     ("resistor", resistor, 2, 0, 0, []),

@@ -543,7 +543,8 @@ class Extraction:
                               ("dc_terminal_with", "body")):
                 other = self._region(cond.get(key, ()))
                 if key == "pin_terminal_with" and not other.is_empty():
-                    other &= self._region([cond["pin"]])
+                    pins = self._region([c["pin"] for c in self.conductors if c.get(key)])
+                    other = (other & self._region([cond["pin"]])) + (other - other.overlapping(pins))
                 if other.is_empty():
                     continue
                 region = pya.Region()

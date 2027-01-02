@@ -94,10 +94,11 @@ def layer_names(pdk: str, pdk_root: str) -> dict[tuple[int, int], str]:
 # black box stay apart across one, as LVS keeps them), terminal ("all": every polygon is a device terminal),
 # dc_terminal (those terminals pass DC: the diffusion), terminal_with (a polygon that interacts with these layers is
 # a device terminal without DC, a gate or a capacitor plate), pin_terminal_with (the same where its pin layer lies on
-# them, which leaves out a wire that only crosses the device), dc_terminal_with (the same as terminal_with for a
-# terminal that passes DC and has no conductor of this table under it, as the base and emitter of an HBT), pin and
-# label (pin shapes and net labels), rs (sheet resistance in Ohm/sq, None keeps the conductor out of the resistive
-# solve), min_width, limit (flat_ma up to flat_um wide, ma_per_um x width above, None if the PDK publishes no limit).
+# them, which leaves out a wire that only crosses the device, and as terminal_with on a shape of these layers without
+# any pin), dc_terminal_with (the same as terminal_with for a terminal that passes DC and has no conductor of this
+# table under it, as the base and emitter of an HBT), pin and label (pin shapes and net labels), rs (sheet resistance
+# in Ohm/sq, None keeps the conductor out of the resistive solve), min_width, limit (flat_ma up to flat_um wide,
+# ma_per_um x width above, None if the PDK publishes no limit).
 # Cut keys: layers (joined), and_layers (intersected), minus, lower (conductor names), upper, r (Ohm per cut),
 # imax (mA per cut), size, space, enc_lower and enc_upper as (all sides, endcap on two opposite sides).
 # Stack keys for pads: io_cells (pattern of the IO cells, a pad belongs to the nearest within a quarter of its
