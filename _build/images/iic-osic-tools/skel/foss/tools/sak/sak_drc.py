@@ -87,8 +87,8 @@ Usage: {prog} [--json] [-d] [-m|-k|-b|-g|-i] [-c] [-l <level>] [-R] [-s <suite>|
           KLayout and DaVinci run them on ihp-sg13g2 and ihp-sg13cmos5l at macro and regular, precheck always leaves them out
           -R changes nothing for the other KLayout decks and the gdscheck level suites (gdscheck -s recommended runs them),
           and it does not reach Magic, whose full style checks Pad.aR and Pad.bR of the IHP PDKs
-       -s, --suite <suite>: gdscheck suite, overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p $PDK' lists them)
-       -D, --decks <decks>: gdscheck rule decks instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p $PDK' lists them)
+       -s, --suite <suite>: gdscheck suite (only with -g), overrides the -l mapping (e.g. density or antenna, 'gdscheck list-suites -p $PDK' lists them)
+       -D, --decks <decks>: gdscheck rule decks (only with -g) instead of a suite, comma-separated (e.g. activ,gatpoly, 'gdscheck list-decks -p $PDK' lists them)
           the ihp layer decks include their fill and density rules (e.g. AFil.g in activ, M1.j in metal1), which a single cell can fail although it passes macro
        -j, --jobs <n>: Run at most <n> KLayout processes at once (default: 4, or the CPU count if lower)
           without -j the sky130 decks all start at once
@@ -195,6 +195,9 @@ class Settings:
             elif flag == "w":
                 self.workdir = result_dir(value)
 
+        # without this, another engine would run its usual checks and report the layout clean
+        if "gdscheck" not in self.engines and (self.suite or self.decks):
+            option_error(ERR_NO_PARAM, "--suite (-s) and --decks (-D) select checks of gdscheck and need --engine gdscheck (-g)")
         if self.level not in LEVELS:
             error(ERR_NO_PARAM, f"Unknown KLayout/gdscheck/DaVinci DRC level <{self.level}> (expected precheck, macro, or regular)!")
         # What more KLayout processes bring, measured on a 32-thread server (layouts from 0.012 mm2 to a 4 mm2 SoC, details in the pull request that added -j):

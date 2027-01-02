@@ -49,6 +49,7 @@ This document summarizes the most important changes of the individual releases o
 * [Changing] Xyce gives the poly resistors of both IHP PDKs the width, contact resistance, corners and `m` of `ngspice`, and MOS transistors with several gates their full junction capacitance, so results change
 * [Changing] The xschem symbols `ptap1_ring` and `ntap1_ring` of both IHP PDKs count the perimeter once, so their resistance nearly doubles, and `pnpMPA` passes the size of its collector, so the collector capacitance changes
 * [Changing] The default core ring of `ihp-sg13cmos5l` in LibreLane is the one of `ihp-sg13g2` (width 5 um, spacing 2 um, offset 4.5 um), since the old one failed. A design that sets only width and spacing gets an offset of 4.5 um instead of 2 um
+* [Changing] `sak-drc.py`, `sak-lvs.py` and `sak-pex.py` stop with an error on a second cell name, `sak-lvs.py` also on a cell name next to `-s`, `-l` and `-c`, and `sak-drc.py` on `--suite` or `--decks` without gdscheck, where they checked only the first cell or ran other checks and reported the layout clean (issues #679 and #680)
 * [Changing] KLayout LVS of `ics55` also compares port names and the multiplier `M`, and rejects a block whose rails are only connected by name
 * [Changing] `TR-1um`: the ngspice models moved from `libs.tech/spice/models` to `libs.tech/ngspice/models`, so adapt `.include` lines. xschem now writes netlists to `simulation/` next to the schematic
 * [Changing] `kpex` corrects the resistance of bends, contact pads and adjacent contacts, so extracted values can change
