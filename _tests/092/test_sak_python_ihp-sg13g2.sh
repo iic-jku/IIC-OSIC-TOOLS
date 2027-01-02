@@ -126,6 +126,33 @@ fi
 mkdir -p bin && printf '\177ELF' > bin/magic && chmod +x bin/magic
 check "sak-drc.sh with a broken Magic" 7 env PATH="$WORKDIR/bin:/usr/bin:/bin" "$SAK_DIR/sak-drc.sh" -m -w broken "$GOOD"
 
+# a tool that was killed or that had no disk space left leaves a part of its result, which must not pass: stand-ins that write it and end
+mkdir -p cut cut_out cut_pdk/libs.tech/klayout/tech/drc
+printf '#!/bin/sh\nprintf "$CUT_TEXT" > "$CUT_FILE"\nexit "$CUT_EXIT"\n' > cut/magic && chmod +x cut/magic
+# cut_magic <exit code of Magic> <file it writes> <text> <command...>
+cut_magic() { env PATH="$WORKDIR/cut:$PATH" CUT_EXIT="$1" CUT_FILE="$2" CUT_TEXT="$3" "${@:4}"; }
+PEX=("$SAK_DIR/sak-pex.sh" -m 1 -w cut_out "$GOOD")
+check "sak-pex.sh with a whole netlist"            0 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n.ends\n\n" "${PEX[@]}"
+check "sak-pex.sh with a cut-off netlist"          1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n" "${PEX[@]}"
+check "sak-pex.sh with a netlist cut off behind a device cell" 1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt cap_cell A\nC0 A 0 1f\n.ends\n\n" "${PEX[@]}"
+check "sak-pex.sh with a netlist cut off in .ends" 1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n.end" "${PEX[@]}"
+check "sak-pex.sh with an empty netlist"           1 cut_magic 0 "cut_out/$CELL.pex.spice.tmp" "" "${PEX[@]}"
+check "sak-pex.sh with a crash behind the netlist" 1 cut_magic 139 "cut_out/$CELL.pex.spice.tmp" ".subckt $CELL A\nX0 A\n.ends\n" "${PEX[@]}"
+ls cut_out/*.spice* > /dev/null 2>&1 && fail "sak-pex.sh leaves a netlist after a failed run"
+REPORT=cut_out/$CELL.magic.drc/$CELL.magic.drc.rpt
+check "sak-drc.sh -m with a whole report"          0 cut_magic 0 "$REPORT" "$CELL\n[INFO] COUNT: 0\n" "$SAK_DIR/sak-drc.sh" -m -w cut_out "$GOOD"
+check "sak-drc.sh -m with a cut-off report"        7 cut_magic 0 "$REPORT" "$CELL\n" "$SAK_DIR/sak-drc.sh" -m -w cut_out "$GOOD"
+# run_drc.py is killed after the first clean report
+cat > cut_pdk/libs.tech/klayout/tech/drc/run_drc.py <<'EOF'
+import os, signal, sys
+run_dir = next(a.partition("=")[2] for a in sys.argv if a.startswith("--run_dir="))
+open(f"{run_dir}/part.lyrdb", "w").write("<report-database/>\n")
+if os.environ["CUT_EXIT"] != "0":
+    os.kill(os.getpid(), signal.SIGKILL)
+EOF
+check "sak-drc.sh -k with a finished run_drc.py"   0 env CUT_EXIT=0 PDKPATH="$WORKDIR/cut_pdk" "$SAK_DIR/sak-drc.sh" -k -j 8 -w cut_out "$GOOD"
+check "sak-drc.sh -k with a killed run_drc.py"     7 env CUT_EXIT=1 PDKPATH="$WORKDIR/cut_pdk" "$SAK_DIR/sak-drc.sh" -k -j 8 -w cut_out "$GOOD"
+
 cat > use_sak.py <<'EOF'
 import contextlib
 import io

@@ -75,6 +75,7 @@ This document summarizes the most important changes of the individual releases o
 * [Fix] `sak-run-summary.py` reports a LibreLane run stopped with `--to` or `--reproducible`, or with an unfinished `--last-run` session, as not finished (issue #558)
 * [Fix] `sak-pdk` returns 0 after a successful switch, and returns 1 and keeps the selected PDK for a missing PDK or unknown standard cell library (issue #604)
 * [Fix] `gds3d.sh` finds the `sky130A` techfile, which was missing in the image
+* [Fix] `sak-drc.py` and `sak-pex.py` stop with an error when Magic or the DRC script of an IHP PDK is killed or the disk is full, where a cut-off report of the IHP script read as clean, one of Magic as errors, and a cut-off netlist as complete (issues #681 and #689)
 * [Fix] KLayout DRC of `ihp-sg13cmos5l` applies the rule values given with `--drc_json`
 * [Fix] KLayout LVS of both IHP PDKs passes a schematic with the `sub!` symbol in the strict port check, a flat varactor in any orientation, and a MoM capacitor with a pin of the parent cell on its port, and extracts touching MoM capacitors as separate devices
 * [Fix] Taps, `pnpMPA`, `lvsres` and, for LVS, the HBTs `npn13G2l` and `npn13G2v` of the IHP PDKs stay in the xschem netlist when they are on a bus net such as `D[3]` or an array. They were missing without an error
